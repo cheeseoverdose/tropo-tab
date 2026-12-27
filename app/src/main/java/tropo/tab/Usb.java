@@ -98,7 +98,7 @@ public final class Usb {
             if (m.hasPermission(d.getDevice())) continue;
             Intent i = new Intent(ALLOWED).setPackage(c.getPackageName());
             // (Android fills in the answer, so it has to be able to change it)
-            int flags = Build.VERSION.SDK_INT >= 31 ? 0x02000000 /* FLAG_MUTABLE */ : 0;
+            int flags = Build.VERSION.SDK_INT >= 31 ? PendingIntent.FLAG_MUTABLE : 0;
             m.requestPermission(d.getDevice(), PendingIntent.getBroadcast(c, d.getDevice().getDeviceId(), i, flags));
             n++;
         }

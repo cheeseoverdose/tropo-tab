@@ -218,31 +218,20 @@ class Install:
         os.replace(self.at("state.json.part"), self.at("state.json"))
 
     def go(self):
-        n = self.a.step or self.kept["step"]
-        if n > 1 and not self.a.step:
-            say("You were at step %d of %d: %s." % (n, len(self.steps), self.steps[n - 1][0]))
-            if ask("Enter to go on from there, or a step's number:") or "" != "":
-                pass
-        # (the tools are wanted at every step, and the way they are found can have changed)
-        for i in range(n, len(self.steps) + 1):
+        i = self.a.step or self.kept["step"]
+        if i > 1 and not self.a.step:
+            say("You were at step %d of %d: %s." % (i, len(self.steps), self.steps[i - 1][0]))
+            n = ask("Enter to go on from there, or the number of the step to begin at:")
+            if n.isdigit() and 1 <= int(n) <= len(self.steps):
+                i = int(n)
+        while i <= len(self.steps):
             name, does = self.steps[i - 1]
             say()
             say("=== Step %d of %d: %s" % (i, len(self.steps), name))
             self.keep(step=i)
             if i > 1 and not self.t.adb:
                 self.t.ready()
-            back = does()
-            while back:                         # a step that has to be done again from an earlier one
-                say()
-                say("=== Again, from step %d: %s" % (back, self.steps[back - 1][0]))
-                for j in range(back, i + 1):
-                    if j > back:
-                        say()
-                        say("=== Step %d of %d: %s" % (j, len(self.steps), self.steps[j - 1][0]))
-                    self.keep(step=j)
-                    back = self.steps[j - 1][1]()
-                    if back:
-                        break
+            i = does() or i + 1             # (a step gives the number of an earlier one, where it has to go back to that)
         self.keep(step=1)
 
     def what(self):
@@ -389,17 +378,19 @@ Read the small text. It has to be so:
             raise Stop("Heimdall can't talk to the tablet, and nothing was written:\n%s\nLeave Download Mode (hold Power + Volume Down), start again, and "
                        "try another cable or port." % out[-600:])
         with open(pit, "rb") as f:
-            same = hashlib.sha256(f.read(TABLE[1])).hexdigest() == TABLE[0]
-        code, out = self.t.run("print-pit", "--file", pit, tool=self.t.heimdall)
+            if hashlib.sha256(f.read(TABLE[1])).hexdigest() == TABLE[0]:
+                say("  The tablet's storage is laid out exactly as on the tablet that LineageOS was tried on.")
+                return
+        out = self.t.run("print-pit", "--file", pit, tool=self.t.heimdall)[1]
         sizes = {}
         for e in re.split(r"(?m)^--- Entry #\d+ ---\s*$", out)[1:]:
             n, c = re.search(r"(?m)^Partition Name: (.+)$", e), re.search(r"(?m)^Partition Block Count: (\d+)$", e)
             if n and c:
                 sizes[n.group(1).strip().upper()] = int(c.group(1)) * 512
-        off = ["%s is %s bytes, and should be %d" % (n, sizes.get(n, "missing or 0"), s) for n, s in SIZES.items() if sizes.get(n) != s]
+        off = ["%s has %s bytes, and should have %d" % (n, sizes.get(n) or "no", s) for n, s in SIZES.items() if sizes.get(n) != s]
         if off:
             raise Stop("The tablet's storage is laid out in another way than this LineageOS needs. Nothing was written.\n  - " + "\n  - ".join(off))
-        say("  The tablet's storage is laid out as it has to be%s." % (", exactly as on the tablet it was tried on" if same else ""))
+        say("  The tablet's storage is laid out as it has to be. (Its table isn't the very same as that of the tablet LineageOS was tried on.)")
 
     def recovery(self):
         if self.t.heimdall:
@@ -407,7 +398,8 @@ Read the small text. It has to be so:
             say("  This is the first thing that is written to the tablet: from here on the Knox flag is set.")
             wait_for("write", "Write the new recovery?")
             self.keep(written=True)
-            code, out = self.t.run("flash", "--resume", "--no-reboot", "--RECOVERY", self.at("recovery.img"), tool=self.t.heimdall, timeout=300)
+            code, out = self.t.run("flash", "--resume", "--no-reboot", "--pit", self.at("tablet.pit"), "--RECOVERY", self.at("recovery.img"),
+                                  tool=self.t.heimdall, timeout=300)
             if "RECOVERY upload successful" not in out:
                 say(out[-900:])
                 say("  It isn't certain that it was written. That does no harm to Samsung's Android.")

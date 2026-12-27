@@ -108,7 +108,7 @@ public final class PanelService extends Service {
         f.addAction(Intent.ACTION_BATTERY_CHANGED);
         f.addAction(Usb.ALLOWED);
         // (From Android 14 on an app has to say whether other apps may send it these: only Android itself, and this app)
-        if (Build.VERSION.SDK_INT >= 33) registerReceiver(news, f, 4 /* RECEIVER_NOT_EXPORTED */);
+        if (Build.VERSION.SDK_INT >= 33) registerReceiver(news, f, Context.RECEIVER_NOT_EXPORTED);
         else registerReceiver(news, f);
         idleFrom = SystemClock.elapsedRealtime();
         look.run();

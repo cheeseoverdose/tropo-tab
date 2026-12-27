@@ -41,6 +41,8 @@ android {
     lint {
         // Not for the Play Store: its wishes about newer Androids don't hold here. What does is checked by :app:lintRelease
         disable += listOf("ExpiredTargetSdkVersion", "OldTargetApi")
+        // (What needs a permission is asked about before: Ble.trouble(), Tablet.may())
+        disable += "MissingPermission"
         checkReleaseBuilds = false
         textReport = true
     }

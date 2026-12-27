@@ -1,0 +1,252 @@
+#!/usr/bin/env python3
+# test_install.py - Tropo OS's installer (os/install.py) from its first question to its last, with a pretend tablet: "adb" and
+# "heimdall" here are small programs that answer as the real ones do, and whoever is at the keyboard does on the tablet what the
+# installer says. And the ways it can go wrong: another tablet, an old bootloader, an account left on it, a file that came damaged.
+
+import functools
+import hashlib
+import json
+import os
+import re
+import stat
+import subprocess
+import sys
+import tempfile
+import threading
+import unittest
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+TOP = os.path.dirname(HERE)
+sys.path.insert(0, os.path.join(TOP, "os"))
+import stamp  # noqa: E402
+
+ROM = "lineage-24.0-20261208-UNOFFICIAL-gta2swifi.zip"
+GOOD = {"mode": "android", "props": {"ro.product.model": "SM-T380", "ro.bootloader": "T380DXS4CUD3", "ro.boot.revision": "5",
+                                     "ro.build.version.release": "9", "sys.oem_unlock_allowed": "0"},
+        "battery": 84, "data": "2621440:4096", "accounts": ["com.google", "com.osp.app.signin"], "did": [], "allowed": False,
+        "table": {"BOOT": 65536, "RECOVERY": 65536, "SYSTEM": 7176192, "CACHE": 614400, "HIDDEN": 163840, "USERDATA": 0}}
+
+TOOL = r'''#!{python}
+import json, os, sys
+P = {state!r}
+s = json.load(open(P)); a = sys.argv[1:]
+def keep(): json.dump(s, open(P, "w"))
+def end(text="", code=0): print(text); sys.exit(code)
+if os.path.basename(sys.argv[0]) == "adb":
+    if a == ["devices"]:
+        m = s["mode"]
+        print("List of devices attached")
+        if m == "android": print("5200abcdef\t" + ("device" if s["allowed"] else "unauthorized"))
+        if m == "sideload": print("5200abcdef\tsideload")
+        s["allowed"] = True; keep(); sys.exit(0)
+    assert a[0] == "-d", a
+    a = a[1:]
+    if a[0] == "sideload":
+        if s["mode"] != "sideload": end("adb: sideload connection failed", 1)
+        s["did"].append("sideload " + os.path.basename(a[1])); s["mode"] = "recovery"; keep(); end("serving: 47%")
+    if s["mode"] != "android": end("error: no devices/emulators found", 1)
+    if a == ["reboot", "download"]: s["mode"] = "download"; s["did"].append("download"); keep(); end()
+    if a[:2] == ["shell", "getprop"]: end(s["props"].get(a[2], ""))
+    if a == ["shell", "dumpsys", "battery"]: end("Current Battery Service state:\n  AC powered: false\n  level: %d\n  scale: 100" % s["battery"])
+    if a == ["shell", "stat", "-f", "-c", "%b:%S", "/data"]: end(s["data"])
+    if a == ["shell", "dumpsys", "account"]: end("User UserInfo{{0:Owner:13}}:\n  Accounts: %d\n" % len(s["accounts"]) + "\n".join("    Account {{name=me@x, type=%s}}" % t for t in s["accounts"]))
+    raise SystemExit("adb? " + " ".join(a))
+if s["mode"] != "download" and a[0] != "print-pit": end("ERROR: Failed to detect compatible download-mode device.", 1)
+if a[0] == "download-pit":
+    open(a[a.index("--output") + 1], "wb").write(b"table"); s["did"].append("pit"); keep(); end("PIT file download successful.")
+if a[0] == "print-pit":
+    end("".join("--- Entry #%d ---\nPartition Name: %s\nPartition Block Count: %d\n\n" % (i, n, c) for i, (n, c) in enumerate(s["table"].items())))
+if a[0] == "flash":
+    assert "--no-reboot" in a and "--repartition" not in a and [x for x in a if x[:2] == "--" and x.isupper()] == ["--RECOVERY"], a
+    assert open(a[a.index("--RECOVERY") + 1], "rb").read().startswith(b"recovery")
+    if s.get("flaky"): s["flaky"] -= 1; s["mode"] = "off"; keep(); end("Uploading RECOVERY\nERROR: Failed to send file part packet!", 1)
+    s["did"].append("flash recovery"); s["written"] = True; keep(); end("Uploading RECOVERY\n100%\nRECOVERY upload successful\nEnding session...")
+raise SystemExit("heimdall? " + " ".join(a))
+'''
+
+
+class Quiet(SimpleHTTPRequestHandler):
+    def log_message(self, *a):
+        pass
+
+
+class Installer(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory(prefix="tropo-os-test-")
+        self.addCleanup(self.tmp.cleanup)
+        at = functools.partial(os.path.join, self.tmp.name)
+        for d in ("web", "bin", "here"):
+            os.mkdir(at(d))
+        self.web = {"recovery.img": b"recovery" * 5000, ROM: b"rom" * 90000, "tropo-os.zip": b"ours" * 1000}
+        for n, d in self.web.items():
+            with open(at("web", n), "wb") as f:
+                f.write(d)
+        hub = ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(Quiet, directory=at("web")))
+        threading.Thread(target=hub.serve_forever, daemon=True).start()
+        self.addCleanup(hub.server_close)
+        self.addCleanup(hub.shutdown)
+        url = "http://127.0.0.1:%d/" % hub.server_port
+        base = {"page": "https://github.com/x/y/releases/tag/z", "from": url, "recovery_says": ["Version 24.0 (20261208)", "Product name - gta2swifi"],
+                "files": {n: {"bytes": len(d), "sha256": hashlib.sha256(d).hexdigest()} for n, d in self.web.items() if n != "tropo-os.zip"}}
+        with open(at("base.json"), "w") as f:
+            json.dump(base, f)
+        self.script = at("tropo-os-install.py")
+        stamp.stamp(self.script, at("web", "tropo-os.zip"), url + "tropo-os.zip", at("base.json"))
+        self.state = at("tablet.json")
+        self.tablet(**GOOD)
+        for n in ("adb", "heimdall"):
+            with open(at("bin", n), "w") as f:
+                f.write(TOOL.format(python=sys.executable, state=self.state))
+            os.chmod(at("bin", n), stat.S_IRWXU)
+        self.at = at
+
+    def tablet(self, **new):
+        s = {}
+        if os.path.exists(self.state):
+            with open(self.state) as f:
+                s = json.load(f)
+        s.update(json.loads(json.dumps(new)))
+        with open(self.state, "w") as f:
+            json.dump(s, f)
+        return s
+
+    def go(self, answers, *args):
+        """The installer run to its end, whoever is at the keyboard answering by what it asks: [(what it says, what they do on the
+        tablet or None, what they type)], each used once, in any order it asks. (its exit code, all it said)"""
+        env = dict(os.environ, PATH=self.at("bin") + os.pathsep + os.environ["PATH"], TROPO_OS_TRY="1", PYTHONUNBUFFERED="1")
+        p = subprocess.Popen([sys.executable, self.script, *args], cwd=self.at("here"), env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                             stderr=subprocess.STDOUT, bufsize=0)
+        out, seen, left = b"", 0, list(answers)
+        killer = threading.Timer(60, p.kill)
+        killer.start()
+        while True:
+            b = p.stdout.read(4096)
+            if not b:
+                break
+            out += b
+            new = out[seen:].decode("utf-8", "replace")
+            if re.search(r'(or "stop":|The number:|begin at:) $', new):
+                seen = len(out)
+                for i, (said, does, types) in enumerate(left):
+                    if re.search(said, new, re.S):
+                        del left[i]
+                        if does:
+                            does()
+                        p.stdin.write((types + "\n").encode())
+                        break
+                else:
+                    p.kill()
+                    self.fail("nobody knows what to answer to:\n" + out.decode()[-1500:])
+        killer.cancel()
+        text = out.decode("utf-8", "replace")
+        self.assertEqual([a[0] for a in left], [], text[-2500:])
+        p.stdin.close()
+        p.stdout.close()
+        return p.wait(), text
+
+    def sideloads(self):
+        self.tablet(mode="sideload")
+
+    # What somebody who does as it says answers, in this order
+    def all_well(self):
+        unlocked = dict(GOOD["props"], **{"sys.oem_unlock_allowed": "1"})
+        return [("tablet erased", None, "erase"),
+                ("Both of them", lambda: self.tablet(accounts=[]), "done"),                      # ... but OEM unlocking forgotten
+                ("still off", lambda: self.tablet(props=unlocked), "done"),
+                ("What does it say", None, "1"),
+                ("Write the new recovery", None, "write"),
+                ("What came", lambda: self.tablet(mode="recovery"), "1"),
+                ("What did it say", self.sideloads, "1"),
+                ("Wait until the tablet is done", self.sideloads, "1"),
+                ("What does the tablet say", None, "1")]
+
+    def test_from_the_first_question_to_the_last(self):
+        code, said = self.go(self.all_well())
+        self.assertEqual(code, 0, said[-2000:])
+        self.assertEqual(self.tablet()["did"], ["download", "pit", "flash recovery", "sideload " + ROM, "sideload tropo-os.zip"])
+        self.assertIn("Allow USB debugging", said)
+        self.assertIn("The first start takes", said)
+        with open(self.at("here", "tropo-os", "state.json")) as f:
+            self.assertEqual(json.load(f)["step"], 1)
+
+    def test_a_tablet_it_isnt_for(self):
+        for change, why in (({"props": dict(GOOD["props"], **{"ro.product.model": "SM-T385"})}, "It is a SM-T385"),
+                            ({"props": dict(GOOD["props"], **{"ro.bootloader": "T380DXU2BSC1"})}, "Its bootloader is T380DXU2BSC1"),
+                            ({"props": dict(GOOD["props"], **{"ro.boot.revision": "3"})}, "revision 3"),
+                            ({"props": dict(GOOD["props"], **{"ro.build.version.release": "7.1.1"})}, "Android 7.1.1"),
+                            ({"battery": 31}, "31 %"), ({"data": "6291456:4096"}, "24.0 GB")):
+            self.tablet(**dict(GOOD, **change))
+            code, said = self.go([("tablet erased", None, "erase")], "--step", "1")
+            self.assertEqual(code, 1)
+            self.assertIn(why, said)
+            self.assertIn("Nothing has been changed", said)
+            self.assertEqual(self.tablet()["did"], [])
+
+    def test_storage_laid_out_in_another_way(self):
+        self.tablet(table=dict(GOOD["table"], SYSTEM=6000000))
+        code, said = self.go(self.all_well()[:4])
+        self.assertEqual(code, 1)
+        self.assertIn("SYSTEM has 3072000000 bytes", said)
+        self.assertEqual(self.tablet()["did"], ["download", "pit"])
+
+    def test_an_account_left_on_it(self):
+        def google_only():
+            self.tablet(accounts=["com.google"])
+        code, said = self.go([("tablet erased", None, "erase"), ("Both of them", google_only, "done"), ("There is still an account", None, "stop")])
+        self.assertEqual(code, 1)
+        self.assertIn("There is still an account on it: Google.", said)
+        # ... and on from there another day
+        self.tablet(accounts=[], props=dict(GOOD["props"], **{"sys.oem_unlock_allowed": "1"}))
+        code, said = self.go([("You were at step 4", None, ""), ("Both of them", None, "done"), ("What does it say", None, "3")])
+        self.assertEqual(code, 1)
+        self.assertIn("Prenormal", said)
+        self.assertEqual(self.tablet()["did"], ["download"])
+
+    def test_the_recovery_has_to_be_written_twice(self):
+        """It broke off once, and once Samsung's Android came in between and put its own back"""
+        def android():
+            self.tablet(mode="android")
+        self.tablet(flaky=1)
+        way = self.all_well()
+        twice = [("What does it say", None, "1"), ("Write the new recovery", None, "write"), ("Both of them", None, "done")]
+        code, said = self.go(way[:5] + [("When it is there", android, "again")] + twice +
+                             [("What came", None, "2"), ("Let Samsung's Android start", android, "again")] + twice + way[5:])
+        self.assertEqual(code, 0, said[-2000:])
+        self.assertEqual(self.tablet()["did"], ["download", "pit", "download", "pit", "flash recovery", "download", "pit", "flash recovery",
+                                                "sideload " + ROM, "sideload tropo-os.zip"])
+
+    def test_a_file_that_isnt_what_it_should_be(self):
+        with open(self.at("web", ROM), "r+b") as f:
+            f.seek(1000)
+            f.write(b"x")
+        code, said = self.go([("tablet erased", None, "erase")])
+        self.assertEqual(code, 1)
+        self.assertIn("came damaged", said)
+        self.assertEqual(self.tablet()["did"], [])
+        self.assertFalse(os.path.exists(self.at("here", "tropo-os", ROM)))
+
+    def test_a_download_goes_on_where_it_broke_off(self):
+        os.makedirs(self.at("here", "tropo-os"))
+        with open(self.at("here", "tropo-os", ROM + ".part"), "wb") as f:
+            f.write(self.web[ROM][:100000])
+        code, said = self.go([("tablet erased", None, "erase"), ("Both of them", None, "stop")])
+        self.assertEqual(code, 1)
+        with open(self.at("here", "tropo-os", ROM), "rb") as f:
+            self.assertEqual(f.read(), self.web[ROM])
+        # The tar that Odin takes
+        import tarfile
+        with tarfile.open(self.at("here", "tropo-os", "recovery.tar")) as t:
+            self.assertEqual(t.getnames(), ["recovery.img"])
+            self.assertEqual(t.extractfile("recovery.img").read(), self.web["recovery.img"])
+
+    def test_lineageos_sent_again(self):
+        way = self.all_well()
+        code, said = self.go(way[:7] + [("Wait until the tablet is done", None, "3"), ("Send it once more", self.sideloads, "1"),
+                                        ("Wait until the tablet is done", self.sideloads, "1"), way[8]])
+        self.assertEqual(code, 0, said[-2000:])
+        self.assertEqual(self.tablet()["did"][-3:], ["sideload " + ROM] * 2 + ["sideload tropo-os.zip"])
+
+
+if __name__ == "__main__":
+    unittest.main()
