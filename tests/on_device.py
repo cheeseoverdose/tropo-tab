@@ -82,9 +82,9 @@ class Device:
                 raise RuntimeError("it didn't start")
             time.sleep(1)
         said = mine("cat files/run/panel.log").strip().splitlines()
-        at = next(re.search(r"http://127\.0\.0\.1:(\d+)", s).group(1) for s in said if "http://" in s)
-        adb("forward", "tcp:%d" % PORT, "tcp:" + at)
-        print("Started: %s (%.0f s from the tap)" % (next(s for s in said if "http://" in s), time.monotonic() - t), flush=True)
+        at = [s for s in said if "http://" in s][-1]
+        adb("forward", "tcp:%d" % PORT, "tcp:" + re.search(r"http://127\.0\.0\.1:(\d+)", at).group(1))
+        print("Started: %s (%.0f s from the tap)" % (at, time.monotonic() - t), flush=True)
 
     @staticmethod
     def log(n=120):
@@ -201,9 +201,7 @@ def works(d, radio):
         step("no camera here: " + cam["why"])
 
     # A PDF's pages by Android's own renderer
-    pdf = io.BytesIO()
-    Image.new("RGB", (400, 560), (255, 255, 255)).save(pdf, "PDF", save_all=True, append_images=[Image.new("RGB", (400, 560), (0, 0, 200))])
-    adb_put(pdf.getvalue(), "files/data/nzart/files/Plan-2026.pdf")
+    adb_put(pdf(), "files/data/nzart/files/Plan-2026.pdf")
     assert d.ask("/tab/pdf/Plan-2026.pdf", raw=True).count(b"<img") == 2
     im = Image.open(io.BytesIO(d.ask("/tab/pdf/Plan-2026.pdf/2.png", raw=True))).convert("RGB")
     assert im.getpixel((im.width // 2, im.height // 2))[2] > 150, im.getpixel((im.width // 2, im.height // 2))
@@ -220,8 +218,25 @@ def works(d, radio):
     assert v["others"]["on"] and len(v["others"]["code"]) == 6
     d.ask("/api/tab/set", {"others": False})
     step("open to other devices at %s, and closed again" % " ".join(v["others"]["addresses"]))
-    mem = sh("dumpsys meminfo -s %s 2>/dev/null | head -3; dumpsys meminfo | grep tropotab | head -8" % APP, check=False)
-    print(mem, flush=True)
+    print(sh("dumpsys meminfo | grep -m4 tropotab", check=False), flush=True)
+    # Killed by Android, or stopped, and opened again: sooner than the first time, with all it had
+    sh("am force-stop " + APP)
+    mine("rm -f files/run/pass")
+    t = time.monotonic()
+    d.start()
+    assert d.ask("/api/memos")["recordings"] and d.ask("/api/status")["settings"]["callsign"] == "ZL1ABC"
+    if radio:
+        up()
+    step("closed and opened again: the page was there after %.0f s, and all as it was" % (time.monotonic() - t))
+
+
+def pdf():
+    """Two pages: one white with a red square on it, one blue"""
+    from PIL import Image
+    b, one = io.BytesIO(), Image.new("RGB", (400, 560), (255, 255, 255))
+    one.paste((200, 0, 0), (100, 100, 300, 300))
+    one.save(b, "PDF", save_all=True, append_images=[Image.new("RGB", (400, 560), (0, 0, 200))])
+    return b.getvalue()
 
 
 def adb_put(data, where):
@@ -238,12 +253,12 @@ class Page:
     """The window's page through Android's own browser part (Chrome's DevTools over adb: a debug build lets it): says run(),
     and what the page complained of"""
 
-    def __init__(self):
+    def __init__(self, path="/"):
         import websocket
         name = re.findall(r"@(webview_devtools_remote_\d+)", sh("cat /proc/net/unix"))[-1]
         adb("forward", "tcp:19222", "localabstract:" + name)
         self.make, self.n, self.said = websocket.create_connection, 0, []
-        self.to("/")
+        self.to(path)
 
     def to(self, path):
         """The window whose page is there"""
@@ -283,6 +298,86 @@ class Page:
         return r["result"].get("value")
 
 
+def tap(text):
+    """A button of Android's, or of the app's own (not the page's), by what is on it"""
+    sh("uiautomator dump /sdcard/u.xml", check=False)
+    m = re.search(r'text="%s"[^>]*?bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"' % re.escape(text), sh("cat /sdcard/u.xml", check=False), re.I)
+    assert m, "no button says " + text
+    x0, y0, x1, y1 = map(int, m.groups())
+    sh("input tap %d %d" % ((x0 + x1) // 2, (y0 + y1) // 2))
+
+
+def in_front():
+    return sh("dumpsys window | grep -m1 mCurrentFocus", check=False).strip()
+
+
+def hands(d, g):
+    """What passes between the page and Android around it: files saved, a window over the page, the microphone, the picker of
+    files, Android's back and home buttons"""
+    def saved():
+        return sh("ls /sdcard/Download", check=False).split()
+
+    # A track, saved as a browser downloads one
+    g.run("go('s-gps')")
+    g.run("document.querySelector('a[href=\"/gps/all.gpx\"]').click()")
+    got = d.until(saved, lambda n: any(x.endswith(".gpx") for x in n), 30, "the GPX in Downloads")
+    print("Saved in Downloads: %s" % " ".join(got), flush=True)
+    # A PDF: its pages in a window over the page, and its file kept by that window's Save
+    adb_put(pdf(), "files/data/nzart/files/Plan-2026.pdf")
+    g.run("window.open('/tab/pdf/Plan-2026.pdf', '_blank')")
+    p = Page("/tab/pdf/Plan-2026.pdf")
+    d.until(lambda: p.run("document.images.length && document.images[0].naturalWidth"), bool, 30, "the PDF's first page")
+    time.sleep(3)
+    d.shot("pdf")
+    tap("Save")
+    d.until(saved, lambda n: "Plan-2026.pdf" in n, 20, "the PDF in Downloads")
+    assert sh("head -c 4 /sdcard/Download/Plan-2026.pdf") == "%PDF"
+    sh("input keyevent 4")
+    d.until(in_front, lambda w: "MainActivity" in w, 20, "back from the PDF")
+    # RadioFoundry's editor opens in one too, and gives the cable back when it is closed
+    if d.ask("/api/firmware")["editor"]:
+        g.run("window.open('/editor/codeplug/', '_blank')")
+        e = Page("/editor/codeplug/")
+        time.sleep(8)
+        d.shot("editor")
+        said = [x for x in e.said if "Error" in x]
+        assert not said, said
+        sh("input keyevent 4")
+        d.until(in_front, lambda w: "MainActivity" in w, 20, "back from the editor")
+        print("RadioFoundry's editor opened in its own window, and closed", flush=True)
+    # A memo spoken into the tablet
+    g.run("go('s-msg'); mSeg('voice')")
+    n = len(d.ask("/api/memos")["recordings"])
+    g.run("document.getElementById('tab-rec').click()")
+    d.until(lambda: g.run("document.getElementById('tab-rec').textContent"), lambda t: re.match(r"Stop: [3-9]", t), 40, "recording")
+    d.shot("recording")
+    g.run("document.getElementById('tab-rec').click()")
+    r = d.until(lambda: d.ask("/api/memos")["recordings"], lambda r: len(r) > n, 30, "the recording kept")
+    print("Recorded by the page: %s, %d ms" % (r[0]["name"], r[0]["ms"]), flush=True)
+    # A photo picked: Android's own picker comes, and going back from it leaves the page as it was
+    g.run("go('s-send'); document.getElementById('file').click()")
+    print("The picker: %s" % d.until(in_front, lambda w: "MainActivity" not in w and "u0" in w, 20, "Android's picker"), flush=True)
+    time.sleep(2)
+    d.shot("picker")
+    sh("input keyevent 4")
+    d.until(in_front, lambda w: "MainActivity" in w, 20, "back from the picker")
+    # Android's back button: a page under another goes to that, that to the Summary, and from there the app goes to the back,
+    # running on; opened again it is where it was
+    g.run("go('s-wx')")
+    for want in ("s-more", "s-sum"):
+        sh("input keyevent 4")
+        d.until(lambda: g.run("cur"), lambda c: c == want, 10, "back to " + want)
+    sh("input keyevent 4")
+    d.until(in_front, lambda w: "tropotab" not in w, 20, "out of the way")
+    time.sleep(5)
+    assert d.ask("/api/status")["bridge"]["service"] == "active"
+    assert "isForeground=true" in sh("dumpsys activity services " + APP)
+    sh("am start -W -n %s/tropo.tab.MainActivity" % APP)
+    d.until(in_front, lambda w: "MainActivity" in w, 20, "in front again")
+    assert g.run("cur") == "s-sum"
+    print("Back, away and here again: the bridge ran on", flush=True)
+
+
 def looks(d, radio):
     """The window on each of its pages, both ways up, as Android draws it; the 3D sea floor with its map fetched for it"""
     time.sleep(6)
@@ -301,6 +396,8 @@ def looks(d, radio):
             assert wide <= 0, "%s is %d px wider than the window" % (name, wide)
             d.shot(name + ("-sideways" if way else ""))
     sh(turn % 0)
+    time.sleep(3)
+    hands(d, g)
     if d.a.sea3d:
         t = time.monotonic()
         d.ask("/api/maps/3d/fetch", {})
