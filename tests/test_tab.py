@@ -160,9 +160,13 @@ class Tab(unittest.TestCase):
     def status(self):
         return self.ask("/api/status")
 
-    def radio_up(self):
+    def radio_up(self, after=False):
+        """The bridge has the radio, and all its GPS. after: a job had the cable (what the bridge said before it can be told
+        half a second longer, tropo_pi.bridge_status, and a job with a simulated radio takes less)"""
         if not self.radio:
             self.skipTest("needs a Tropo checkout with cpsSim and navSim built (RFOUNDRY_CHECKOUT)")
+        if after:
+            time.sleep(0.6)
         st = until(self.status, lambda s: (s["bridge"].get("gps") or {}).get("state") == "up to date")
         self.assertEqual(st["bridge"]["gps"]["state"], "up to date", st["bridge"].get("gps"))
         return st
@@ -258,7 +262,7 @@ class Tab(unittest.TestCase):
         self.assertEqual(uid, bytes(range(0x30, 0x3C)).hex())
         self.assertIsNone(j["cable"])
         # The bridge is back at the radio by itself
-        self.radio_up()
+        self.radio_up(after=True)
         # The codeplug edited on the page, then written
         ed = self.ask("/api/cpedit")
         name = ed["model"]["channels"][0]["name"]
@@ -266,7 +270,7 @@ class Tab(unittest.TestCase):
         self.ask("/api/cpedit/write", {})
         j = until(lambda: self.ask("/api/radio/job"), lambda j: j["job"]["kind"] == "cpwrite" and not j["job"]["running"], 90)
         self.assertIsNone(j["job"]["error"], j["job"])
-        self.radio_up()
+        self.radio_up(after=True)
         self.assertEqual(self.ask("/api/cpedit")["model"]["channels"][0]["name"], "Tab test")
         self.assertNotEqual(name, "Tab test")
 
@@ -303,7 +307,7 @@ class Tab(unittest.TestCase):
         self.assertEqual(j["result"]["git"], git, j)
         self.assertTrue([n for n in j["log"] if "40 sector(s) written" in str(n)], j["log"])
         # The bridge has the radio again, with the new firmware in it
-        self.radio_up()
+        self.radio_up(after=True)
 
     def test_the_bridge_stops_and_starts(self):
         self.radio_up()
@@ -461,7 +465,10 @@ class Tab(unittest.TestCase):
         self.ask("/api/tab/set", {"stay": False, "boot": False})
         self.assertEqual(self.h.ask("/api/tab/set", {"nonsense": True})[0], 400)
         self.assertEqual(self.h.ask("/api/tab/set", {"camera": 3})[0], 400)
-        s = until(lambda: json.load(open(os.path.join(self.files, "state.json"))), lambda s: s["text"] != "", 10)
+        def notice():
+            with open(os.path.join(self.files, "state.json")) as f:
+                return json.load(f)
+        s = until(notice, lambda s: s["text"] != "", 10)
         self.assertIn("able", s["text"])
 
     def test_an_update(self):
