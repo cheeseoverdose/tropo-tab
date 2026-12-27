@@ -373,7 +373,8 @@ def hands(d, g):
     sh("input keyevent 4")
     d.until(in_front, lambda w: "MainActivity" in w, 20, "back from the PDF")
     # RadioFoundry's editor opens in one too, and gives the cable back when it is closed
-    if d.ask("/api/firmware")["editor"]:
+    d.ask("/api/firmware/check", {})
+    if d.until(lambda: d.ask("/api/firmware"), lambda f: not f["check"]["running"] and (f["editor"] or f["state"]["error"]), 240, "the editor")["editor"]:
         g.run("void window.open('/editor/codeplug/', '_blank')")
         e = Page("/editor/codeplug/")
         time.sleep(8)
@@ -383,15 +384,16 @@ def hands(d, g):
         sh("input keyevent 4")
         d.until(in_front, lambda w: "MainActivity" in w, 20, "back from the editor")
         print("RadioFoundry's editor opened in its own window, and closed", flush=True)
-    # A memo spoken into the tablet
-    g.run("go('s-msg'); mSeg('voice')")
+    # A memo spoken into the tablet. (An emulator without a sound card hears nothing at all: then the panel says so of it)
+    g.run("go('s-msg'); mSeg('voice'); window.said = []; { const was = toast; window.toast = t => { said.push(t); was(t); }; } 0")
     n = len(d.ask("/api/memos")["recordings"])
     g.run("document.getElementById('tab-rec').click()")
     d.until(lambda: g.run("document.getElementById('tab-rec').textContent"), lambda t: re.match(r"Stop: [3-9]", t), 40, "recording")
     d.shot("recording")
     g.run("document.getElementById('tab-rec').click()")
-    r = d.until(lambda: d.ask("/api/memos")["recordings"], lambda r: len(r) > n, 30, "the recording kept")
-    print("Recorded by the page: %s, %d ms" % (r[0]["name"], r[0]["ms"]), flush=True)
+    r = d.until(lambda: [d.ask("/api/memos")["recordings"], g.run("said")], lambda r: len(r[0]) > n or r[1], 30, "the recording kept")
+    assert len(r[0]) > n or r[1] == ["That recording is silent"], r[1]
+    print("Recorded by the page: %s" % ("%s, %d ms" % (r[0][0]["name"], r[0][0]["ms"]) if len(r[0]) > n else "three seconds of silence"), flush=True)
     # A photo picked: Android's own picker comes, and going back from it leaves the page as it was
     g.run("go('s-send'); document.getElementById('file').click()")
     print("The picker: %s" % d.until(in_front, lambda w: "MainActivity" not in w and "u0" in w, 20, "Android's picker"), flush=True)
