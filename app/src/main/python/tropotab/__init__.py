@@ -17,3 +17,7 @@
 #   update.py      new versions of Tropo Tab from GitHub
 #   panel.py       the app's main process: the panel's web server, mail, what is fetched each hour
 #   worker.py      the bridge, or the SSTV receiver, each in a process of its own
+
+import os
+
+os.environ.setdefault("OPENBLAS_NUM_THREADS", "1")      # numpy's matrix library takes memory for each thread it may start

@@ -9,9 +9,7 @@ import shutil
 import subprocess
 import threading
 
-import numpy as np
-
-from . import droid, native, paths, sound
+from . import droid           # (native and sound where they are used: they bring numpy, which the bridge's process does without)
 
 _real = subprocess.Popen
 _which = shutil.which
@@ -186,12 +184,14 @@ def ffmpeg(*args):
     """The one thing the Pi's code asks of it but pictures: a recording to 16-bit samples of one channel, on stdout"""
     if _after(args, "-f") != "s16le" or args[-1] != "-":
         return 1, "", "only sound here"
+    from . import native, sound
     rate, x = sound.load(_after(args, "-i"))
     x = sound.through(x, rate, _after(args, "-af"))
     return 0, sound.pcm16(native.resample(x, rate, int(_after(args, "-ar", rate)))), ""
 
 
 def c2enc(mode, src, dst):
+    from . import native
     with open(src, "rb") as f:
         bits = native.c2_encode(mode, f.read())
     with open(dst, "wb") as f:
@@ -200,6 +200,7 @@ def c2enc(mode, src, dst):
 
 
 def c2dec(mode, src, dst):
+    from . import native
     with open(src, "rb") as f:
         pcm = native.c2_decode(mode, f.read())
     with open(dst, "wb") as f:
@@ -235,6 +236,3 @@ def install():
         nmcli=missing, iw=missing, date=missing)
     subprocess.Popen = Popen
     shutil.which = which
-
-
-assert np.little_endian and paths
