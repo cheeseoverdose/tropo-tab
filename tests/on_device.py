@@ -289,10 +289,10 @@ class Page:
             with urllib.request.urlopen("http://127.0.0.1:19222/json", timeout=20) as r:
                 all_ = json.load(r)
             t = [t for t in all_ if t["type"] == "page" and re.sub(r"[#?].*", "", re.sub(r"^\w+://[^/]+", "", t["url"])) == path]
-            if t:
+            if len(t) == 1:
                 break
             if time.monotonic() > end:
-                raise AssertionError("no window with %s: %s" % (path, [t["url"] for t in all_]))
+                raise AssertionError("not one window with %s: %s" % (path, [t["url"] for t in all_]))
             time.sleep(1)
         self.ws = self.make(t[0]["webSocketDebuggerUrl"], suppress_origin=True, timeout=90)
         self.call("Runtime.enable")

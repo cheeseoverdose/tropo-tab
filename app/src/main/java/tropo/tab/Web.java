@@ -10,6 +10,8 @@ import android.content.pm.PackageManager;
 import android.graphics.Color;
 import android.net.Uri;
 import android.os.Build;
+import android.os.Handler;
+import android.os.Looper;
 import android.os.Message;
 import android.provider.MediaStore;
 import android.provider.Settings;
@@ -194,7 +196,8 @@ final class Web extends WebView {
                 @Override
                 public boolean shouldOverrideUrlLoading(WebView x, WebResourceRequest r) {
                     window(r.getUrl());
-                    x.post(x::destroy);
+                    // (not x.post: a view that is in no window never gets round to what is posted to it, and stayed for good)
+                    new Handler(Looper.getMainLooper()).post(x::destroy);
                     return true;
                 }
             });
