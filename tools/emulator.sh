@@ -18,6 +18,8 @@ export ANDROID_AVD_HOME="${ANDROID_AVD_HOME:-$HOME/.android/avd}"          # (th
 mkdir -p "$ANDROID_AVD_HOME"
 ram=2048                        # as the tablet has; the newer Androids don't get by on that
 [ "$api" -lt 31 ] || ram=4096
+camera=emulated                 # (Android 9's makes the emulator itself fall over when it is opened: "Unknown format: 0x18")
+[ "$api" != 28 ] || camera=none
 echo no | "$bin/avdmanager" create avd --force -n tab -k "$image" -c 128M > /dev/null
 cat >> "$ANDROID_AVD_HOME/tab.avd/config.ini" <<-END
 	hw.lcd.width=800
@@ -25,8 +27,8 @@ cat >> "$ANDROID_AVD_HOME/tab.avd/config.ini" <<-END
 	hw.lcd.density=213
 	hw.ramSize=$ram
 	hw.cpu.ncore=4
-	hw.camera.back=emulated
-	hw.camera.front=emulated
+	hw.camera.back=$camera
+	hw.camera.front=$camera
 	hw.audioInput=yes
 	hw.audioOutput=yes
 	hw.keyboard=yes
@@ -34,7 +36,7 @@ cat >> "$ANDROID_AVD_HOME/tab.avd/config.ini" <<-END
 	disk.dataPartition.size=4096M
 END
 nohup "$ANDROID_HOME/emulator/emulator" -avd tab -no-window -no-snapshot -no-boot-anim -gpu swiftshader_indirect \
-	-camera-back emulated -camera-front emulated > "${RUNNER_TEMP:-/tmp}/emulator.log" 2>&1 &
+	-camera-back $camera -camera-front $camera > "${RUNNER_TEMP:-/tmp}/emulator.log" 2>&1 &
 pid=$!
 n=0
 until [ "$(adb shell getprop sys.boot_completed 2> /dev/null | tr -d '\r')" = 1 ]; do
