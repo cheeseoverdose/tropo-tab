@@ -246,7 +246,8 @@ This puts Tropo OS on a Samsung Galaxy Tab A 8.0 (2017), model SM-T380 with 16 G
   - Up to step 6 nothing on the tablet has changed, and you can stop. From step 8 on, finish it in one go.
   - Samsung's Android can be put back afterwards (README.md, "The way back").
 
-You need a USB cable that carries data, straight into this computer, and about half an hour.""" % self.wants["page"].split("/releases")[0])
+You need a USB cable that carries data, straight into this computer (into a black USB port rather than a blue one, where
+it has both: Download Mode is choosy), and about half an hour.""" % self.wants["page"].split("/releases")[0])
         wait_for("erase", "Do you want the tablet erased and Tropo OS put on it?")
 
     def files(self):
@@ -376,7 +377,7 @@ Read the small text. It has to be so:
         code, out = self.t.run("download-pit", "--output", pit, "--no-reboot", tool=self.t.heimdall, timeout=120)
         if code or not os.path.exists(pit):
             raise Stop("Heimdall can't talk to the tablet, and nothing was written:\n%s\nLeave Download Mode (hold Power + Volume Down), start again, and "
-                       "try another cable or port." % out[-600:])
+                       "try another cable, or another port: a black one (USB 2) rather than a blue one." % out[-600:])
         with open(pit, "rb") as f:
             if hashlib.sha256(f.read(TABLE[1])).hexdigest() == TABLE[0]:
                 say("  The tablet's storage is laid out exactly as on the tablet that LineageOS was tried on.")

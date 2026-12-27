@@ -47,7 +47,7 @@ The installer checks all of this before it writes anything:
 
 You need the tablet charged to half or more, its USB-C cable (one that carries data), a computer, and about half an hour. **A
 Raspberry Pi is the easiest computer for it**: it needs no drivers. Any other Linux computer is as good. Windows works too, with two
-drivers and Samsung's own Odin.
+drivers and Samsung's own Odin. Where the computer has black USB ports and blue ones, take a black one.
 
 **On a Raspberry Pi** (or Debian, Ubuntu), in a terminal:
 
@@ -121,4 +121,18 @@ Samsung's Android too.
 
 ## What has been tried
 
-@TRIED@
+- **The installer**: every step of it on a computer, with a pretend tablet at the other end of the cable: the right one, wrong
+  ones, one with an older bootloader, and stopped half way and gone on with.
+- **`tropo-os.zip`**: put on the very LineageOS that the tablet gets, by the very programs of its recovery, with the tablet's system
+  partition as a file on a 64-bit ARM computer. All of it lands where it should, with the right labels, and nothing else of
+  LineageOS is changed. It is still there after LineageOS's own updating tool has been over it. It refuses another tablet's
+  LineageOS, a package that came damaged, and a tablet with no Android on it. (`os/try_recovery.sh`)
+- **From the first start on**: Tropo OS's files in the system of an Android 17 emulator, started as a new tablet. Tropo is there by
+  itself, with nothing asked and everything it uses allowed. Home, Back, Recents and other apps don't get past it. Its own pages
+  set the brightness, the volumes, the clock, the time zone and which way up; an update of Tropo goes in by itself; restarted it is
+  straight back; ended over and over, it lets LineageOS's home screen come back; and it gives the tablet back, takes it again, and
+  switches it off. (`tests/on_own.py --os`)
+
+**Not yet: a real tablet.** So none of these either: Samsung's Download Mode and the new recovery on it, the radio's cable on this LineageOS,
+the headset jack, a Kestrel, and how quick Android 17 is on a tablet of 2017.
+
