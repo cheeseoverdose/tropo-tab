@@ -269,9 +269,9 @@ class Panel:
             imgs = "".join('<img loading="lazy" src="/tab/pdf/%s/%d.png" alt="Page %d">' % (name, i + 1, i + 1)
                            for i in range(n))
             return self._text('<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width='
-                              'device-width, initial-scale=1"><title>%s</title><style>body{margin:0;background:#2a323a}img{'
+                              'device-width, initial-scale=1"><link rel="enclosure" href="/nzart/%s"><title>%s</title><style>body{margin:0;background:#2a323a}img{'
                               'display:block;width:100%%;min-height:60vh;background:#fff;margin-bottom:8px}</style></head>'
-                              '<body>%s</body></html>' % (name.rsplit(".", 1)[0].replace("-", " "), imgs), "text/html")
+                              '<body>%s</body></html>' % (name, name.rsplit(".", 1)[0].replace("-", " "), imgs), "text/html")
 
         pdf_lock = threading.Lock()
 

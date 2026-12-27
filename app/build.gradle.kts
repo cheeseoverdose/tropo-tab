@@ -9,7 +9,7 @@ plugins {
 // ./gradlew :app:assembleDebug -Pabis=x86_64           an emulator's
 val abis = ((findProperty("abis") as String?) ?: "armeabi-v7a,arm64-v8a").split(",")
 val code = (System.getenv("TAB_CODE") ?: "1").toInt()
-val python = (findProperty("python") as String?) ?: "python3.11"
+val buildPy = (findProperty("python") as String?) ?: "python3.11"
 val third = rootProject.file("third_party")
 
 android {
@@ -41,8 +41,6 @@ android {
         // Not for the Play Store: its wishes about newer Androids don't hold here. What does is checked by :app:lintRelease
         disable += listOf("ExpiredTargetSdkVersion", "OldTargetApi")
         checkReleaseBuilds = false
-        abortOnError = true
-        baseline = file("lint-baseline.xml")
     }
 
     // The releases' own key, where the workflow has it (.github/workflows/build.yml); without it the debug key, and then
@@ -70,7 +68,7 @@ android {
 chaquopy {
     defaultConfig {
         version = "3.11"        // the newest that Chaquopy has for 32-bit ARM, which this tablet's Android most likely is
-        buildPython(python)
+        buildPython(buildPy)
         pip {
             options("--no-deps")
             install("-r", rootProject.file("requirements.txt").path)
@@ -110,7 +108,7 @@ abstract class PackPi : DefaultTask() {
 val packPi = tasks.register<PackPi>("packPi") {
     from.from(rootProject.fileTree("tropo-pi/pi") { exclude("**/__pycache__/**") })
     script.set(rootProject.file("tools/pack_pi.py"))
-    this.python.set(python)
+    python.set(buildPy)
 }
 androidComponents {
     onVariants { v -> v.sources.assets?.addGeneratedSourceDirectory(packPi, PackPi::out) }

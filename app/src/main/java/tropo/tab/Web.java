@@ -275,6 +275,11 @@ final class Web extends WebView {
 
     // --- Files saved ----------------------------------------------------------------------------------------------------------
 
+    /** One of the panel's own files, as it is */
+    void keep(String url, String type) {
+        download(url, URLUtil.guessFileName(url, null, type), type);
+    }
+
     private void download(String url, String name, String type) {
         if (!ours(Uri.parse(url))) {
             outside(Uri.parse(url));

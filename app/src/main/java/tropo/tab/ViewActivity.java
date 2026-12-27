@@ -6,10 +6,14 @@ import android.graphics.Color;
 import android.os.Build;
 import android.os.Bundle;
 import android.view.Gravity;
+import android.view.View;
 import android.view.WindowInsets;
 import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.TextView;
+
+import org.json.JSONArray;
+import org.json.JSONException;
 
 import java.util.Collections;
 import java.util.Set;
@@ -20,6 +24,8 @@ public final class ViewActivity extends Activity {
     private static final Set<ViewActivity> open = Collections.newSetFromMap(new WeakHashMap<>());
     private static int inFront;
     private static String closed;
+    private static final String FILE = "document.contentType.startsWith('image/') ? [location.href, document.contentType] : "
+            + "[(document.querySelector('link[rel=enclosure]') || {}).href || '', 'application/pdf']";
     private Web web;
 
     static void closeAll() {
@@ -65,12 +71,33 @@ public final class ViewActivity extends Activity {
         title.setTextSize(17);
         title.setSingleLine();
         title.setPadding(8 * d, 0, 16 * d, 0);
+        Button save = new Button(this, null, android.R.attr.borderlessButtonStyle);
+        save.setText("Save");
+        save.setTextSize(17);
+        save.setAllCaps(false);
+        save.setTextColor(back.getCurrentTextColor());
+        save.setVisibility(View.GONE);
         bar.addView(back);
         bar.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
+        bar.addView(save);
         web = new Web(this);
         web.loaded = () -> {
             String t = web.getTitle();
             title.setText(t == null || t.startsWith("127.0.0.1") ? "" : t);
+            // A picture or a PDF can be kept as a file: a page says which file it shows, a picture is its own
+            web.evaluateJavascript(FILE, v -> {
+                String url = "", type = "";
+                try {
+                    JSONArray a = new JSONArray(v);
+                    url = a.getString(0);
+                    type = a.getString(1);
+                } catch (JSONException e) {
+                    // nothing to save
+                }
+                String f = url, t2 = type;
+                save.setVisibility(f.isEmpty() ? View.GONE : View.VISIBLE);
+                save.setOnClickListener(b -> web.keep(f, t2));
+            });
         };
         all.addView(bar, new LinearLayout.LayoutParams(-1, 48 * d));
         all.addView(web, new LinearLayout.LayoutParams(-1, 0, 1));
