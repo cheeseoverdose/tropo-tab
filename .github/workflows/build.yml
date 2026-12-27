@@ -128,8 +128,9 @@ jobs:
         # last. The others when they are asked for: the tablet's first (7.1), one that can run the tablet's own ARM code,
         # and one whose browser part is new enough to draw the page
         android: >-
-          ${{ fromJSON(inputs.only || inputs.more && '["28 x86 emulator.apk", "25 x86 emulator.apk", "30 x86 emulator-arm.apk",
-          "34 x86_64 emulator.apk --look --sea3d 25"]' || '["28 x86 emulator.apk"]') }}
+          ${{ fromJSON(inputs.only || inputs.more && '["28 x86 emulator.apk --release apk/tropo-tab.apk",
+          "25 x86 emulator.apk", "30 x86 emulator-arm.apk", "34 x86_64 emulator.apk --look --sea3d 45"]' ||
+          '["28 x86 emulator.apk --release apk/tropo-tab.apk"]') }}
     steps:
       - uses: actions/checkout@v4
         with:

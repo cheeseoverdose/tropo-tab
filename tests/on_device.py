@@ -458,6 +458,25 @@ def looks(d, radio):
     assert not any("Error" in s and "Failed to load" not in s for s in bad)
 
 
+def released(d, apk):
+    """The app as it goes to the tablet, for its processor (which this Android can translate): that it installs and starts"""
+    name = APP[:-len(".debug")]
+    sh("am force-stop " + APP)
+    adb("uninstall", name, check=False)
+    adb("install", "-r", apk, timeout=600)
+    sh("logcat -c", check=False)
+    t = time.monotonic()
+    sh("am start -W -n %s/tropo.tab.MainActivity" % name)
+    said = d.until(lambda: sh("logcat -d -s python.stdout TropoTab AndroidRuntime"), lambda s: " at http://" in s or "The panel ended" in s
+                   or "FATAL" in s, 300, "the released app")
+    assert " at http://" in said, said[-3000:]
+    time.sleep(5)
+    d.shot("release")
+    assert name in in_front(), in_front()
+    print("The app as it is released: %s (%.0f s from the tap)" % (re.search(r"Tropo Tab .*", said).group(0), time.monotonic() - t))
+    sh("am force-stop " + name)
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("apk")
@@ -465,6 +484,7 @@ def main():
     ap.add_argument("--firmware", default=os.environ.get("RFOUNDRY_CHECKOUT", ""))
     ap.add_argument("--look", action="store_true")
     ap.add_argument("--sea3d", type=float, help="with --look: the 3D sea floor too, given so many seconds to draw itself")
+    ap.add_argument("--release", help="the released app too, tried afterwards: only that it starts")
     ap.add_argument("--m4a", help="a recording of 2 s for Android's decoder")
     ap.add_argument("--print", action="store_true", help="the screenshots in what it prints too, for where only that can be read")
     d = Device(ap.parse_args())
@@ -487,6 +507,8 @@ def main():
             d.shot("window")
             works(d, radio)
             d.shot("after")
+        if a.release:
+            released(d, a.release)
     except Exception as e:
         bad = e
         try:
