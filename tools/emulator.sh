@@ -14,10 +14,10 @@ bin=$ANDROID_HOME/cmdline-tools/latest/bin
 	sleep 1
 }
 yes 2> /dev/null | "$bin/sdkmanager" --install emulator platform-tools "$image" > /dev/null || true
+export ANDROID_AVD_HOME="${ANDROID_AVD_HOME:-$HOME/.android/avd}"          # (the two tools look in different places by themselves)
+mkdir -p "$ANDROID_AVD_HOME"
 echo no | "$bin/avdmanager" create avd --force -n tab -k "$image" > /dev/null
-avd=${ANDROID_AVD_HOME:-$HOME/.android/avd}/tab.avd
-[ -d "$avd" ] || avd=$(find "$HOME" -type d -name tab.avd 2> /dev/null | head -1)
-cat >> "$avd/config.ini" <<-END
+cat >> "$ANDROID_AVD_HOME/tab.avd/config.ini" <<-END
 	hw.lcd.width=800
 	hw.lcd.height=1280
 	hw.lcd.density=213
@@ -33,10 +33,11 @@ cat >> "$avd/config.ini" <<-END
 END
 nohup "$ANDROID_HOME/emulator/emulator" -avd tab -no-window -no-snapshot -no-boot-anim -gpu swiftshader_indirect \
 	-camera-back emulated -camera-front emulated > "${RUNNER_TEMP:-/tmp}/emulator.log" 2>&1 &
+pid=$!
 n=0
 until [ "$(adb shell getprop sys.boot_completed 2> /dev/null | tr -d '\r')" = 1 ]; do
 	n=$((n + 1))
-	[ $n -lt 150 ] || { tail -40 "${RUNNER_TEMP:-/tmp}/emulator.log"; exit 1; }
+	[ $n -lt 150 ] && kill -0 $pid 2> /dev/null || { tail -40 "${RUNNER_TEMP:-/tmp}/emulator.log"; exit 1; }
 	sleep 2
 done
 sleep 5

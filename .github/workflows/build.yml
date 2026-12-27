@@ -11,6 +11,10 @@ on:
         description: Try it on the other Androids as well, and photograph its pages
         type: boolean
         default: true
+      print:
+        description: Its photographs in the log too
+        type: boolean
+        default: false
 permissions:
   contents: read
 concurrency:
@@ -149,7 +153,7 @@ jobs:
           apk=$3
           shift 3
           python tests/on_device.py "apk/$apk" --out shots --firmware firmware --m4a tests/two-seconds.m4a "$@" \
-            ${{ inputs.more && '--print' || '' }}
+            ${{ inputs.print && '--print' || '' }}
       - uses: actions/upload-artifact@v4
         if: always()
         with:
