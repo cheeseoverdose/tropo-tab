@@ -7,6 +7,7 @@
 #   python3 tests/on_own.py APK --out OUT [--look] [--os tropo-os-emulator.zip]
 
 import argparse
+import http.client
 import json
 import os
 import re
@@ -48,16 +49,19 @@ def tropo_in_front(d, what, s=40):
 
 
 def again(d, s=240):
-    """The app's own process has started again: in, as its window is"""
-    d.key = None
-    end = time.monotonic() + s
-    while not d.key:
+    """The app's own process is there (again), and the page is let in as its window is"""
+    end, why = time.monotonic() + s, "nothing written"
+    while True:
         d.key = o.mine("cat files/run/pass 2>/dev/null", check=False).strip()
-        if not d.key:
-            assert time.monotonic() < end, "it didn't start again"
-            time.sleep(1)
-    said = o.mine("cat files/run/panel.log").strip().splitlines()
-    adb("forward", "tcp:%d" % o.PORT, "tcp:" + re.search(r"http://127\.0\.0\.1:(\d+)", [x for x in said if "http://" in x][-1]).group(1))
+        at = re.findall(r"http://127\.0\.0\.1:(\d+)", o.mine("cat files/run/panel.log 2>/dev/null", check=False))
+        if d.key and at:
+            adb("forward", "tcp:%d" % o.PORT, "tcp:" + at[-1])
+            try:
+                return d.ask("/api/tab")
+            except (AssertionError, OSError, ValueError, http.client.HTTPException) as e:
+                why = "%s: %s" % (type(e).__name__, e)
+        assert time.monotonic() < end, "it didn't start again (%s)" % why
+        time.sleep(1)
 
 
 def owner():
@@ -175,7 +179,6 @@ def locked_wifi(d):
 
 def held_again(d):
     """The tablet restarted: straight into Tropo"""
-    o.mine("rm -f files/run/pass")
     adb("reboot")
     time.sleep(15)
     booted()
@@ -198,7 +201,7 @@ def itself_updated(d, apk):
     """An update goes in without a question, and Tropo is there again by itself"""
     adb("push", apk, "/data/local/tmp/put")
     sh("chmod 644 /data/local/tmp/put")
-    o.mine("mkdir -p cache/out && cp /data/local/tmp/put cache/out/tropo-tab-99.apk && rm -f files/run/pass")
+    o.mine("mkdir -p cache/out && cp /data/local/tmp/put cache/out/tropo-tab-99.apk")
     was = sh("dumpsys package %s | grep lastUpdateTime" % o.APP)
     try:
         d.ask("/api/tab/update", {"op": "put", "file": "tropo-tab-99.apk"})
@@ -399,20 +402,13 @@ def main():
         itself_updated(d, a.apk)
         held_again(d)
         rescued(d)
-        if a.look:              # (opened from there it works, and has the tablet again)
-            o.mine("rm -f files/run/pass")
-            sh("am start -W -n %s/tropo.tab.MainActivity" % o.APP)
-            again(d)
-            d.until(held, bool, 60, "the tablet its own again")
-            step("opened from there, it has the tablet again")
-        else:
-            o.mine("rm -f files/run/pass")
-            sh("am start -W -n %s/tropo.tab.MainActivity" % o.APP)
-            again(d)
+        sh("am start -W -n %s/tropo.tab.MainActivity" % o.APP)      # (opened from there it works, and has the tablet again)
+        again(d)
+        d.until(held, bool, 60, "the tablet its own again")
+        step("opened from there, it has the tablet again")
         given_back(d)
         d.shot("given-back")
         if a.os:
-            o.mine("rm -f files/run/pass")
             its(d, {"power": "again"})
             time.sleep(15)
             booted()
