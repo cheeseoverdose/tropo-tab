@@ -293,20 +293,25 @@ class Page:
         self.to(path)
 
     def to(self, path):
-        """The window whose page is there"""
-        end = time.monotonic() + 40
+        """The window whose page is there, once it has come (the hidden one that Android hands a new window's address to is in
+        its list for a moment too)"""
+        end, seen = time.monotonic() + 60, None
         while True:
-            with urllib.request.urlopen("http://127.0.0.1:19222/json", timeout=20) as r:
-                all_ = json.load(r)
-            t = [t for t in all_ if t["type"] == "page" and re.sub(r"[#?].*", "", re.sub(r"^\w+://[^/]+", "", t["url"])) == path]
-            if len(t) == 1:
-                break
+            try:
+                with urllib.request.urlopen("http://127.0.0.1:19222/json", timeout=20) as r:
+                    seen = json.load(r)
+                for t in seen:
+                    if t["type"] == "page" and re.sub(r"[#?].*", "", re.sub(r"^\w+://[^/]+", "", t["url"])) == path:
+                        self.ws = self.make(t["webSocketDebuggerUrl"], suppress_origin=True, timeout=90)
+                        self.call("Runtime.enable")
+                        self.call("Log.enable")
+                        if self.run("location.pathname + ' ' + document.readyState") == path + " complete":
+                            return
+            except Exception as e:                      # gone again already, or not there yet
+                seen = "%s (%s)" % (seen, e)
             if time.monotonic() > end:
-                raise AssertionError("not one window with %s: %s" % (path, [t["url"] for t in all_]))
+                raise AssertionError("no window with %s: %s" % (path, seen))
             time.sleep(1)
-        self.ws = self.make(t[0]["webSocketDebuggerUrl"], suppress_origin=True, timeout=90)
-        self.call("Runtime.enable")
-        self.call("Log.enable")
 
     def call(self, method, **params):
         self.n += 1
