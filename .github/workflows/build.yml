@@ -75,7 +75,7 @@ jobs:
           path: |
             ~/.gradle/caches
             ~/.gradle/wrapper
-          key: gradle-${{ hashFiles('**/*.gradle.kts', 'gradle/wrapper/gradle-wrapper.properties', 'requirements.txt') }}
+          key: gradle-${{ hashFiles('**/*.gradle.kts', 'gradle/wrapper/gradle-wrapper.properties', 'requirements*.txt') }}
           restore-keys: gradle-
       - name: The signing key
         if: github.event_name != 'pull_request'
@@ -105,7 +105,7 @@ jobs:
           tools=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
           "$tools/apksigner" verify --print-certs -v out/tropo-tab.apk | grep -v "^WARNING"
           "$tools/aapt2" dump badging out/tropo-tab.apk | grep -E "^(package|sdkVersion|targetSdkVersion|native-code|uses-permission)"
-          unzip -l out/tropo-tab.apk | grep -E "lib/|\.imy|pi\.zip"
+          for f in out/*.apk; do python tests/check_apk.py "$f"; done
           ls -l out
       - uses: actions/upload-artifact@v4
         with:

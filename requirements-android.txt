@@ -1,0 +1,7 @@
+# The C libraries that numpy and pillow are built on for Android, as chaquo.com has them (pip would add them by itself, but for
+# --no-deps: requirements.txt). tests/check_apk.py looks that no library in the app wants another that isn't there.
+chaquopy-openblas==0.2.20
+chaquopy-libgfortran==4.9
+chaquopy-libcxx==180000
+chaquopy-freetype==2.9.1
+chaquopy-libjpeg==1.5.3

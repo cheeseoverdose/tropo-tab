@@ -10,12 +10,14 @@
 
 import argparse
 import base64
+import hashlib
 import io
 import json
 import os
 import re
 import subprocess
 import sys
+import threading
 import time
 import urllib.error
 import urllib.request
@@ -75,9 +77,9 @@ class Device:
             self.key = mine("cat files/run/pass 2>/dev/null", check=False).strip()
             if self.key:
                 break
-            if time.monotonic() - t > 240:
-                self.shot("never-started")
-                raise RuntimeError("it didn't start:\n" + self.log(200))
+            if time.monotonic() - t > 240 or "The panel ended" in sh("logcat -d -s TropoTab", check=False):
+                time.sleep(1)
+                raise RuntimeError("it didn't start")
             time.sleep(1)
         said = mine("cat files/run/panel.log").strip().splitlines()
         at = next(re.search(r"http://127\.0\.0\.1:(\d+)", s).group(1) for s in said if "http://" in s)
@@ -140,8 +142,26 @@ def works(d, radio):
         assert d.ask("/api/status")["bridge"] == {"service": "inactive"}
         assert ":radio" not in sh("ps -A | grep tropotab", check=False)
         d.ask("/api/bridge/start", {})
-        d.until(lambda: d.ask("/api/status"), lambda s: (s["bridge"].get("gps") or {}).get("state") == "up to date", 120, "the radio again")
+        up = lambda: d.until(lambda: d.ask("/api/status"), lambda s: (s["bridge"].get("gps") or {}).get("state") == "up to date", 120, "the radio again")
+        up()
         step("the bridge stopped, its process gone, and started again")
+        # Tropo's newest build, which the app fetched from GitHub by itself, and that onto the (simulated) radio: its codeplug
+        # backed up first, the loader into its memory, every sector of the flash that differs
+        fw = d.until(lambda: d.ask("/api/firmware"), lambda f: f["builds"] or f["state"]["error"], 240, "a build of the firmware")
+        if fw["builds"]:
+            b = fw["builds"][0]
+            step("the radio's newest firmware fetched from GitHub: %s" % b["tag"])
+            image = d.ask("/firmware/%s/%s" % (b["tag"], b["file"]), raw=True)
+            radio.builds[hashlib.sha256(image).hexdigest()] = (len(image), b["git"])
+            d.ask("/api/firmware/install", {"tag": b["tag"]})
+            j = d.until(lambda: d.ask("/api/radio/job")["job"], lambda j: j["kind"] == "update" and not j["running"], 600, "the install")
+            assert j["error"] is None and j["result"]["git"] == b["git"], j
+            assert radio.flash["progmem"][0xC000:0xC000 + len(image)] == image and radio.restarts == 1
+            step("and installed on the simulated radio: %d KB, checked, and it restarted with it" % (len(image) // 1024))
+            up()
+            assert d.ask("/api/codeplug")["backups"], "no backup before it"
+        else:
+            step("no build of the firmware from GitHub here: " + fw["state"]["error"])
 
     # The C library: Codec2, WebP, the filters; Android's own decoder
     rec = d.ask("/api/memos", **t.form("audio", "a.wav", t.tone(), "audio/wav"))["recording"]
@@ -313,8 +333,9 @@ def main():
     os.makedirs(a.out, exist_ok=True)
     radio = None
     if a.firmware and os.path.exists(os.path.join(a.firmware, "tests", "host", "navSim")):
-        radio = subprocess.Popen([sys.executable, os.path.join(HERE, "stand_in_radio.py"), "--firmware", a.firmware, "--port", "5555"])
-        time.sleep(1)
+        import stand_in_radio
+        radio = stand_in_radio.Loads(a.firmware)
+        threading.Thread(target=stand_in_radio.serve, args=(radio, 5555), daemon=True).start()
     bad = None
     try:
         d.install()
@@ -336,7 +357,7 @@ def main():
             for n in ("panel", "bridge", "sstv"):
                 f.write("\n===== %s\n" % n + mine("cat files/run/%s.log 2>/dev/null" % n, check=False))
         if radio:
-            radio.kill()
+            radio.close()
     if bad:
         print(open(os.path.join(a.out, "log.txt")).read()[-6000:])
         raise bad

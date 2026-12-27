@@ -72,6 +72,7 @@ chaquopy {
         pip {
             options("--no-deps")
             install("-r", rootProject.file("requirements.txt").path)
+            install("-r", rootProject.file("requirements-android.txt").path)
         }
     }
 }

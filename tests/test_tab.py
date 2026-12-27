@@ -131,7 +131,7 @@ class Tab(unittest.TestCase):
         cls.radio = None
         if RADIO:
             import stand_in_radio
-            cls.radio = stand_in_radio.StandIn(FIRMWARE)
+            cls.radio = stand_in_radio.Loads(FIRMWARE)
         cls.files = os.path.join(cls.tmp.name, "files")
         os.makedirs(cls.files)
         # The newest build's tools, as fw_store.py would have fetched them: the checkout's own
@@ -269,6 +269,41 @@ class Tab(unittest.TestCase):
         self.radio_up()
         self.assertEqual(self.ask("/api/cpedit")["model"]["channels"][0]["name"], "Tab test")
         self.assertNotEqual(name, "Tab test")
+
+    def test_new_firmware_goes_on_the_radio(self):
+        """A build installed without keys: the loader into the radio's memory, the sectors that differ, each checked, the restart,
+        and the radio says it runs the new one"""
+        self.radio_up()
+        sys.path.insert(0, os.path.join(FIRMWARE, "tools", "rfoundry"))
+        from rfoundry import boards, manifest
+        # Three quarters of what is in the radio already, and 40 sectors of it new: the start of the image, some in the middle
+        old = self.radio.flash["progmem"][0xC000:0xC000 + 0xA0000]
+        new = bytearray(old)
+        for at in [0] + list(range(0x30000, 0x30000 + 39 * 0x1000, 0x1000)):
+            new[at:at + 0x1000] = os.urandom(0x1000)
+        image, git = bytes(new), "c1d2e3f4"
+        m = manifest.generate(boards.get("dm32"), image, "20261227", git + "0" * 32, file_name="new.bin")
+        rel = os.path.join(self.files, "data", "firmware", "releases", "tropo-20261227-test001")
+        os.makedirs(rel)
+        self.addCleanup(shutil.rmtree, rel)
+        with open(os.path.join(rel, "new.bin"), "wb") as f:
+            f.write(image)
+        with open(os.path.join(rel, "new.json"), "w") as f:
+            f.write(manifest.dumps(m))
+        with open(os.path.join(rel, "release.json"), "w") as f:
+            json.dump({"tag": "tropo-20261227-test001", "git": git, "file": "new.bin", "manifest": "new.json",
+                       "committed": 1799000000, "bytes": len(image), "subject": "a newer one"}, f)
+        self.radio.builds[hashlib.sha256(image).hexdigest()] = (len(image), git)
+        self.ask("/api/firmware/install", {"tag": "tropo-20261227-test001"})
+        j = until(lambda: self.ask("/api/radio/job"), lambda j: j["job"]["kind"] == "update" and not j["job"]["running"], 180)["job"]
+        self.assertIsNone(j["error"], j)
+        self.assertEqual(self.radio.flash["progmem"][0xC000:0xC000 + len(image)], image)
+        self.assertEqual(self.radio.flash["progmem"][:0xC000], (bytes(range(251)) * 4177)[:0xC000])     # its own loader untouched
+        self.assertEqual(self.radio.restarts, 1)
+        self.assertEqual(j["result"]["git"], git, j)
+        self.assertTrue([n for n in j["log"] if "40 sector(s) written" in str(n)], j["log"])
+        # The bridge has the radio again, with the new firmware in it
+        self.radio_up()
 
     def test_the_bridge_stops_and_starts(self):
         self.radio_up()
@@ -455,6 +490,8 @@ class Tab(unittest.TestCase):
                                                           append_images=[Image.new("RGB", (300, 400), (0, 0, 200))])
         page = self.ask("/tab/pdf/Plan-2026.pdf", raw=True).decode()
         self.assertEqual(page.count("<img"), 2)
+        file = re.search('<link rel="enclosure" href="([^"]+)">', page).group(1)       # what the window's Save keeps
+        self.assertEqual(self.ask(file, raw=True)[:4], b"%PDF")
         self.assertEqual(self.ask("/tab/pdf/Plan-2026.pdf/2.png", raw=True)[:4], b"\x89PNG")
         self.assertEqual(self.h.ask("/tab/pdf/..%2Fx.pdf", raw=True)[0], 404)
 

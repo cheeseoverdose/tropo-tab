@@ -8,12 +8,15 @@
 # Needs a Tropo checkout with both built: make -C tests/host cpsSim navSim
 
 import argparse
+import hashlib
 import os
+import re
 import socket
 import subprocess
 import sys
 import threading
 import time
+import tty
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "tropo-pi", "tests"))
@@ -68,6 +71,118 @@ class StandIn(FakeRadio):
         self.nav.wait(5)
 
 
+class Loads:
+    """That radio with a program flash as well, so that firmware can be installed on it without keys, as over a real cable: the
+    debug link's STUB command takes the loader into its memory, and from there on it is the loader's own simulated radio
+    (RadioFoundry's stub/stubtool.py), till the loader restarts it. Which version it then says it runs goes by what is in the
+    flash: .builds is {what the image's SHA-256 is: its commit}."""
+
+    SPAN = (0x17000, 0x18000)           # the memory a DM-32UV offers the loader
+
+    def __init__(self, firmware, **kw):
+        sys.path.insert(0, os.path.join(firmware, "stub"))
+        import stubtool
+        self.st, self.radio, self.builds = stubtool, StandIn(firmware, **kw), {}
+        self.lines = self.radio.lines
+        self.flash = {"progmem": bytes(range(251)) * 4177 + bytes(149), "q128": b"\xFF" * (1 << 24)}
+        assert len(self.flash["progmem"]) == 1 << 20
+        self.enter, self.loader, self.restarts, self.lock = stubtool.FakeRFoundry(self.SPAN), None, 0, threading.Lock()
+        self.fd = os.open(self.radio.port, os.O_RDWR | os.O_NOCTTY)
+        self.master, self.slave = os.openpty()
+        tty.setraw(self.slave)
+        self.port, self.stopped = os.ttyname(self.slave), False
+        threading.Thread(target=self._host, daemon=True).start()
+        threading.Thread(target=self._radio, daemon=True).start()
+
+    def _send(self, data):
+        with self.lock:
+            while data:
+                data = data[os.write(self.master, data):]
+
+    def _radio(self):
+        """What the radio says, while it runs"""
+        while not self.stopped:
+            try:
+                data = os.read(self.fd, 4096)
+            except OSError:
+                return
+            if self.loader is None:
+                self._send(data)
+
+    def _host(self):
+        buf = bytearray()
+        while not self.stopped:
+            try:
+                buf += os.read(self.master, 4096)
+            except OSError:
+                return
+            if self.loader is None:
+                self._running(buf)
+            else:
+                self.loader.write(bytes(buf))
+                del buf[:]
+                out = self.loader.read(1 << 20)
+                if out:
+                    self._send(out)
+                if self.loader.mem.get(self.st.SYS_SOFT_RSTN) == 0:
+                    self._restarted()
+
+    def _running(self, buf):
+        """The firmware's: STUB is taken here, the rest is the radio's"""
+        while buf:
+            i = buf.find(b"\xA5\x5A")
+            if i:
+                n = i if i > 0 else len(buf) - (buf[-1:] == b"\xA5")
+                if n:
+                    os.write(self.fd, bytes(buf[:n]))
+                    del buf[:n]
+                if i < 0:
+                    return
+                continue
+            n = 8 + (buf[4] | buf[5] << 8) if len(buf) >= 6 else 0
+            if not n or len(buf) < n:
+                return
+            f = bytes(buf[:n])
+            del buf[:n]
+            if f[2] != self.st.DL_STUB:
+                os.write(self.fd, f)
+                continue
+            self.enter.write(f)
+            self._send(self.enter.read(4096))
+            if self.enter.entered:
+                base, image = self.SPAN[0], bytes(self.enter.mem[:self.enter.total])
+                r = self.st.FakeRadio(self.flash, load=base)
+                r.out, r.running, r.write_op, r.loaded = bytearray(), True, True, bytearray(image)
+                r.univ = {"run": base, "end": base + 0x6000, "board": 0, "flags": 0, "honor": True}
+                r.mem[self.st.SYS_SOFT_RSTN] = 1
+                self.loader, self.enter = r, self.st.FakeRFoundry(self.SPAN)
+                return
+
+    def _restarted(self):
+        time.sleep(1.5)                                     # (the boot ROM's window, and the start)
+        app = self.flash["progmem"][self.st.APP_START:]
+        for sha, (size, git) in self.builds.items():
+            if hashlib.sha256(app[:size]).hexdigest() == sha:
+                self.radio.version = re.sub(rb"git=\w+", b"git=" + git.encode(), self.radio.version)
+        self.restarts += 1
+        self.loader = None
+
+    def close(self):
+        self.stopped = True
+        self.radio.close()
+        for fd in (self.master, self.slave, self.fd):
+            try:
+                os.close(fd)
+            except OSError:
+                pass
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *a):
+        self.close()
+
+
 def serve(radio, port, host="0.0.0.0"):
     """The radio over the network: a connection is a cable plugged in"""
     s = socket.socket()
@@ -110,7 +225,7 @@ def main():
     ap.add_argument("--firmware", default=os.environ.get("RFOUNDRY_CHECKOUT", os.path.join(HERE, "..", "..", "tropo")))
     ap.add_argument("--port", type=int, default=5555)
     a = ap.parse_args()
-    with StandIn(a.firmware) as radio:
+    with Loads(a.firmware) as radio:
         serve(radio, a.port)
 
 
