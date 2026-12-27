@@ -16,12 +16,14 @@ bin=$ANDROID_HOME/cmdline-tools/latest/bin
 yes 2> /dev/null | "$bin/sdkmanager" --install emulator platform-tools "$image" > /dev/null || true
 export ANDROID_AVD_HOME="${ANDROID_AVD_HOME:-$HOME/.android/avd}"          # (the two tools look in different places by themselves)
 mkdir -p "$ANDROID_AVD_HOME"
+ram=2048                        # as the tablet has; the newer Androids don't get by on that
+[ "$api" -lt 31 ] || ram=4096
 echo no | "$bin/avdmanager" create avd --force -n tab -k "$image" > /dev/null
 cat >> "$ANDROID_AVD_HOME/tab.avd/config.ini" <<-END
 	hw.lcd.width=800
 	hw.lcd.height=1280
 	hw.lcd.density=213
-	hw.ramSize=2048
+	hw.ramSize=$ram
 	hw.cpu.ncore=4
 	hw.camera.back=emulated
 	hw.camera.front=emulated

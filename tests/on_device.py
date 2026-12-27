@@ -186,22 +186,6 @@ def works(d, radio):
     assert s["state"] == "done", s
     step("a picture drawn; a test tone out of the tablet (%s)" % s.get("card"))
 
-    # The camera: the emulator has a pretend one
-    cam = d.ask("/api/camera?again=1")["camera"]
-    if cam["kind"]:
-        cid = d.ask("/api/camera/take", {})["id"]
-        im = Image.open(io.BytesIO(d.ask("/camera/%s.jpg" % cid, raw=True)))
-
-        def live():
-            q = urllib.request.Request("http://127.0.0.1:%d/camera/live.jpg?after=0" % PORT, headers={"X-Tropo": "1", "Cookie": "tab=" + d.key})
-            with urllib.request.urlopen(q, timeout=60) as r:
-                return [r.status, r.headers.get("X-Live"), len(r.read())]
-        got = d.until(live, lambda r: r[0] == 200, 30, "the live view")
-        step("%s: a photo of %d x %d, and the live view (%d KB a picture)" % (cam["name"], *im.size, got[2] // 1024))
-        d.until(live, lambda r: True, 1)
-    else:
-        step("no camera here: " + cam["why"])
-
     # A PDF's pages by Android's own renderer
     adb_put(pdf(), "files/data/nzart/files/Plan-2026.pdf")
     assert d.ask("/tab/pdf/Plan-2026.pdf", raw=True).count(b"<img") == 2
@@ -230,6 +214,22 @@ def works(d, radio):
     if radio:
         up()
     step("closed and opened again: the page was there after %.0f s, and all as it was" % (time.monotonic() - t))
+
+    # The camera, last: the emulator's pretend one has been seen to take the whole emulator with it
+    cam = d.ask("/api/camera?again=1")["camera"]
+    if cam["kind"]:
+        cid = d.ask("/api/camera/take", {})["id"]
+        im = Image.open(io.BytesIO(d.ask("/camera/%s.jpg" % cid, raw=True)))
+
+        def live():
+            q = urllib.request.Request("http://127.0.0.1:%d/camera/live.jpg?after=0" % PORT, headers={"X-Tropo": "1", "Cookie": "tab=" + d.key})
+            with urllib.request.urlopen(q, timeout=60) as r:
+                return [r.status, r.headers.get("X-Live"), len(r.read())]
+        got = d.until(live, lambda r: r[0] == 200, 30, "the live view")
+        step("%s: a photo of %d x %d, and the live view (%d KB a picture)" % (cam["name"], *im.size, got[2] // 1024))
+        d.until(live, lambda r: True, 1)
+    else:
+        step("no camera here: " + cam["why"])
 
 
 def pdf():
@@ -326,7 +326,7 @@ def hands(d, g):
     print("Saved in Downloads: %s" % " ".join(got), flush=True)
     # A PDF: its pages in a window over the page, and its file kept by that window's Save
     adb_put(pdf(), "files/data/nzart/files/Plan-2026.pdf")
-    g.run("window.open('/tab/pdf/Plan-2026.pdf', '_blank')")
+    g.run("void window.open('/tab/pdf/Plan-2026.pdf', '_blank')")
     p = Page("/tab/pdf/Plan-2026.pdf")
     d.until(lambda: p.run("document.images.length && document.images[0].naturalWidth"), bool, 30, "the PDF's first page")
     time.sleep(3)
@@ -338,7 +338,7 @@ def hands(d, g):
     d.until(in_front, lambda w: "MainActivity" in w, 20, "back from the PDF")
     # RadioFoundry's editor opens in one too, and gives the cable back when it is closed
     if d.ask("/api/firmware")["editor"]:
-        g.run("window.open('/editor/codeplug/', '_blank')")
+        g.run("void window.open('/editor/codeplug/', '_blank')")
         e = Page("/editor/codeplug/")
         time.sleep(8)
         d.shot("editor")
@@ -451,7 +451,10 @@ def main():
             d.shot("after")
     except Exception as e:
         bad = e
-        d.shot("wrong")
+        try:
+            d.shot("wrong")
+        except Exception as e2:
+            print("No screenshot: %s" % e2)
     finally:
         with open(os.path.join(a.out, "log.txt"), "w") as f:
             f.write(d.log(1500))

@@ -157,6 +157,9 @@ jobs:
           shift 3
           python tests/on_device.py "apk/$apk" --out shots --firmware firmware --m4a tests/two-seconds.m4a "$@" \
             ${{ inputs.print && '--print' || '' }}
+      - name: What the emulator said
+        if: failure()
+        run: tail -60 "$RUNNER_TEMP/emulator.log"; pgrep -af qemu-system || echo "The emulator itself has gone"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
