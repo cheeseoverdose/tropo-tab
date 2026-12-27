@@ -129,7 +129,8 @@ python3 tests/run_here.py --firmware ../tropo      # the page, at the address it
 - **The app itself on Android emulators** with the tablet's screen (7.1, 9, 11 and 14; on 11 the same ARM code that the tablet
   runs), with the simulated radio over the network in the cable's place: all of that again but the headset jack and the update,
   with Tropo's newest build fetched from GitHub and installed on the simulated radio, and every page photographed in Android's
-  own browser part, the 3D sea floor too. `Build` does Android 9 for every version; the others when it is started by hand.
+  own browser part, the 3D sea floor too. `Build` does Android 9 and 11 for every version, and starts there the very file that goes to the tablet; the
+  others when it is started by hand.
 
 **Not yet**: a real tablet, a real cable (Android's USB side of it), a real radio, the headset jack, a Kestrel, the tablet's own
 camera, and how smooth the 3D sea floor is on a Tab A. Until the cable has proved itself, look at the GPS and back the codeplug
