@@ -1,4 +1,126 @@
 # Tropo Tab
 
-[Tropo Pi](https://github.com/cheeseoverdose/tropo-pi) on an Android tablet: all of its page and the programs behind it, with no
-Raspberry Pi. The Baofeng DM-32UV plugs into the tablet with its programming cable.
+[Tropo Pi](https://github.com/cheeseoverdose/tropo-pi) on an Android tablet, with no Raspberry Pi: all of its page, and the
+programs behind it, in one app. The Baofeng DM-32UV plugs into the tablet with its programming cable, and the tablet gets its
+GPS from the radio. Made for a Samsung Galaxy Tab A 8.0 (2017, SM-T380: 2 GB of memory, Android 7.1 to 9); it installs on any
+Android from 7.0 with a USB port that takes devices.
+
+> **Disclaimer:** provided as is, without warranty, and used entirely at your own risk: the authors take no responsibility for
+> how it's used. Use it only where, and in the way, it is legal in your country or jurisdiction and under your licence. See
+> [DISCLAIMER.md](DISCLAIMER.md).
+
+**It hasn't been on a real tablet with a real radio yet.** What has been tried, and on what, is [below](#what-has-been-tried).
+
+## What you need
+
+- **The tablet**, with Chrome up to date in the Play Store: on Android 7 to 9 Chrome is also the part of Android that draws the
+  app's pages.
+- **The radio's programming cable**, the ordinary one (USB-A plug, two-pin Kenwood plug on the radio's end).
+- **A USB-C to USB-A adapter** (sold as "OTG"): the cable's plug doesn't fit the tablet, and the adapter is also what tells the
+  tablet to power the cable. No driver and no root: the app has the drivers for the usual cable chips (CH340, PL2303, CP210x,
+  FTDI) in it.
+- The tablet has one USB port, so it can't charge while the radio is plugged in, unless the adapter is one that also takes a
+  charger **and** the tablet agrees to it.
+
+## Installing
+
+1. On the tablet, open this repository's [Releases](../../releases) and fetch `tropo-tab.apk` from the newest one.
+2. Open it. Android asks once whether that app (Chrome, My Files) may install apps: allow it, go back, **Install**.
+3. Open **Tropo Tab**. The first start takes a minute or so, while it unpacks.
+4. Plug the adapter into the tablet, the cable into the adapter, **then** the cable into the radio, and switch the radio on.
+   Android asks whether Tropo Tab may use the cable: tick the box so it doesn't ask again, and **OK**.
+
+Pulling out: the radio's end first, then the tablet's. The cable's data line is also the radio's PTT, and a cable that has lost
+its power may hold it down.
+
+Newer versions come from the app's own page: **More > The tablet > Updates**, over Wi-Fi. It checks what it fetched against the
+sum that GitHub gives for it, and Android takes it only if it is signed with the same key as what is installed.
+
+## What is where
+
+The page is the Pi's, and [its README](https://github.com/cheeseoverdose/tropo-pi/blob/main/pi/README.md) is its manual. What
+is different here:
+
+| On the Pi | On the tablet |
+|---|---|
+| You open the Pi's page from your phone over its Wi-Fi | The page is in the app. **More > The tablet > Other devices** lets a phone or a computer on the same Wi-Fi in too, with a code |
+| A programming cable in a USB socket | The same cable through the adapter |
+| The radio's GPS, over the cable | The same: the tablet's own location isn't used |
+| A USB sound card and an APRS-K1 cable | The headset jack, with an APRS-K1 cable (four-pole plug): pictures and voice memos out through any radio with VOX, and SSTV in |
+| Bluetooth for the Kestrel DROP | The tablet's own |
+| A USB or Pi camera | The tablet's own, back or front |
+| Maps loaded from the T-Deck's card in a reader | The T-Deck's card in the tablet's slot: the sea-floor map whole, and the aerial photos up to zoom 13, for an overview (about 15 m to a pixel): what is closer in is left on the card |
+| The 3D sea floor | The same, fetched once over Wi-Fi (273 MB) and kept |
+| Updates itself from GitHub | The same, through Android's installer |
+| A home station for mail | Works while the app runs. A Pi that is always on is the better home station |
+
+Not here: the Pi's own hotspot (the tablet's settings have one, if it has any), flashing a NanoVNA, and the shack Pi's desktop
+programs.
+
+It keeps running with the screen off while the radio is plugged in, with a notice in the bar at the top; it stops by itself 15
+minutes after you leave it with nothing plugged in and nothing to do. **Stop** on the notice, or under The tablet, stops it at
+once. It says so when the battery is down to 15 % with the radio plugged in.
+
+## How it works
+
+`tropo-pi` is a submodule, and its Python runs as it is, unchanged, on [Chaquopy](https://chaquo.com/chaquopy/)'s CPython 3.11.
+What Linux gives the Pi, and Android doesn't, has a stand-in in `app/src/main/python/tropotab`:
+
+| The Pi's | Here |
+|---|---|
+| systemd's services | two processes of the app: the panel (with the mail and the timers), and the bridge that has the cable; a third while it listens for SSTV (`Programs.java`, `worker.py`) |
+| `/dev/ttyUSB0` | Android's USB host mode with usb-serial-for-android (`UsbPort.java`, `serialport.py`) |
+| BlueZ, `bleak` | Android's Bluetooth LE behind the same calls (`Ble.java`, `bleak/`) |
+| ALSA, `aplay`, `arecord` | `Sound.java`, `sound.py` |
+| `ffmpeg`, `c2enc`, `c2dec`, `pdftoppm` | Android's decoders and PDF pages, the filters and Codec 2 in C (`Media.java`, `cpp/tropotab.c`, `proc.py`) |
+| the camera programs | `Cam.java`, `camera.py` |
+| nothing | the door: only the app's own window, or a device with the code, gets an answer (`door.py`) |
+
+The page is the Pi's too: `page.py` puts "the tablet" where it says "the Pi", and `web/tab.js` and `web/tab.css` add the
+tablet's own cards and fit it to the screen. A change of words over there that `page.py` no longer finds fails
+`tests/test_words.py`.
+
+To take a newer Tropo Pi: `git -C tropo-pi pull origin main`, run the tests, commit.
+
+### Building
+
+GitHub builds it on every push to `main` ([build.yml](.github/workflows/build.yml)), tries it, and publishes it as a release.
+On a computer: a JDK 17, the Android SDK, Python 3.11, and
+
+```
+git clone --recurse-submodules https://github.com/cheeseoverdose/tropo-tab && cd tropo-tab
+./gradlew :app:assembleDebug
+```
+
+The releases are signed with one key, which the workflow made for itself and keeps in a draft release, "signing-key", that only
+those who may push here can see. Don't delete it, and keep a copy: an app signed with another key can't update the one that is
+installed.
+
+### Trying it without a tablet
+
+```
+cmake -S app/src/main/cpp -B build/native -G Ninja && cmake --build build/native
+pip install --no-deps -r requirements.txt
+make -C ../tropo/tests/host cpsSim navSim          # RadioFoundry's simulated radio, from a Tropo checkout
+python3 tests/run_here.py --firmware ../tropo      # the page, at the address it prints
+```
+
+| Test | What it does |
+|---|---|
+| `tests/test_tab.py` | all of the app's Python running as on the tablet, with a pretend tablet and the simulated radio |
+| `tests/pi_suite.py` | Tropo Pi's own tests, on the stand-ins |
+| `tests/test_words.py` | that nothing on the page still says "the Pi" |
+| `tests/on_device.py` | the app itself, on an emulator |
+
+## What has been tried
+
+- Tropo Pi's own tests on the stand-ins, and the app's own, on a computer.
+- The app on Android emulators, with the simulated radio over the network in the cable's place. The workflow does that for
+  every build.
+
+**Not yet**: a real tablet, a real cable (Android's USB side of it), a real radio, the headset jack, a Kestrel, the tablet's
+camera, and how smooth the 3D sea floor is on a Tab A.
+
+## Licence
+
+MIT ([LICENSE](LICENSE)). What else is in the app, and under which licences: [THIRD-PARTY.md](THIRD-PARTY.md).

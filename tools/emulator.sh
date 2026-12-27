@@ -1,0 +1,45 @@
+#!/bin/sh
+# emulator.sh - an Android emulator with the Galaxy Tab A's screen, made and started, for tests/on_device.py. Comes back when
+# Android is up. On a computer with KVM and the Android SDK (GitHub's machines have both).
+#
+#   tools/emulator.sh 28 x86        Android 9, as the tablet's last; 25 is its first (7.1), 30 x86 also runs the tablet's ARM code
+set -eu
+api=$1 abi=$2
+image="system-images;android-$api;google_apis;$abi"
+bin=$ANDROID_HOME/cmdline-tools/latest/bin
+[ -w /dev/kvm ] || {
+	echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules > /dev/null
+	sudo udevadm control --reload-rules
+	sudo udevadm trigger --name-match=kvm
+	sleep 1
+}
+yes 2> /dev/null | "$bin/sdkmanager" --install emulator platform-tools "$image" > /dev/null || true
+echo no | "$bin/avdmanager" create avd --force -n tab -k "$image" > /dev/null
+avd=${ANDROID_AVD_HOME:-$HOME/.android/avd}/tab.avd
+[ -d "$avd" ] || avd=$(find "$HOME" -type d -name tab.avd 2> /dev/null | head -1)
+cat >> "$avd/config.ini" <<-END
+	hw.lcd.width=800
+	hw.lcd.height=1280
+	hw.lcd.density=213
+	hw.ramSize=2048
+	hw.cpu.ncore=4
+	hw.camera.back=emulated
+	hw.camera.front=emulated
+	hw.audioInput=yes
+	hw.audioOutput=yes
+	hw.keyboard=yes
+	hw.mainKeys=no
+	disk.dataPartition.size=4096M
+END
+nohup "$ANDROID_HOME/emulator/emulator" -avd tab -no-window -no-snapshot -no-boot-anim -gpu swiftshader_indirect \
+	-camera-back emulated -camera-front emulated > "${RUNNER_TEMP:-/tmp}/emulator.log" 2>&1 &
+n=0
+until [ "$(adb shell getprop sys.boot_completed 2> /dev/null | tr -d '\r')" = 1 ]; do
+	n=$((n + 1))
+	[ $n -lt 150 ] || { tail -40 "${RUNNER_TEMP:-/tmp}/emulator.log"; exit 1; }
+	sleep 2
+done
+sleep 5
+adb shell input keyevent 82 || true
+adb shell settings put system screen_off_timeout 1800000 || true
+echo "Android $(adb shell getprop ro.build.version.release | tr -d '\r') ($(adb shell getprop ro.product.cpu.abilist | tr -d '\r')), up in $((n * 2)) s"

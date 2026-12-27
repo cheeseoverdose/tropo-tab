@@ -7,20 +7,54 @@ on:
   pull_request:
   workflow_dispatch:
     inputs:
-      try:
-        description: Try it on emulators too
+      more:
+        description: Try it on the other Androids as well, and photograph its pages
         type: boolean
         default: true
 permissions:
-  contents: write
+  contents: read
 concurrency:
   group: build-${{ github.ref }}
   cancel-in-progress: true
 
+env:
+  FIRMWARE: bde557246a3ef87bef433a9feeebf401f1edbf49       # cheeseoverdose/tropo: its simulated radio
+
 jobs:
+  here:
+    name: Its programs, on a computer
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: true
+      - uses: actions/checkout@v4
+        with:
+          repository: cheeseoverdose/tropo
+          ref: ${{ env.FIRMWARE }}
+          path: firmware
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install --no-deps -r requirements.txt
+      - run: cmake -S app/src/main/cpp -B build/native && cmake --build build/native -j4
+      - run: make -C firmware/tests/host cpsSim navSim
+      - run: python tests/test_words.py
+      - run: python tests/test_tab.py
+        env:
+          RFOUNDRY_CHECKOUT: ${{ github.workspace }}/firmware
+      - name: Tropo Pi's own tests
+        run: python tests/pi_suite.py
+        env:
+          RFOUNDRY_CHECKOUT: ${{ github.workspace }}/firmware
+
   app:
+    name: The app
     runs-on: ubuntu-latest
     timeout-minutes: 40
+    permissions:
+      contents: write         # (the signing key's draft release)
     steps:
       - uses: actions/checkout@v4
         with:
@@ -74,3 +108,74 @@ jobs:
           name: apk
           path: out
           retention-days: 7
+
+  try:
+    name: On an emulator
+    needs: app
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        # Which Android, which app file, and what tests/on_device.py is told. Android 9 every time, as it is the tablet's
+        # last. The others when they are asked for: the tablet's first (7.1), one that can run the tablet's own ARM code,
+        # and one whose browser part is new enough to draw the page
+        android: >-
+          ${{ fromJSON(inputs.more && '["28 x86 emulator.apk", "25 x86 emulator.apk", "30 x86 emulator-arm.apk",
+          "34 x86_64 emulator.apk --look --sea3d 25"]' || '["28 x86 emulator.apk"]') }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: true
+      - uses: actions/checkout@v4
+        with:
+          repository: cheeseoverdose/tropo
+          ref: ${{ env.FIRMWARE }}
+          path: firmware
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - uses: actions/download-artifact@v4
+        with:
+          name: apk
+          path: apk
+      - name: Try it
+        run: |
+          pip install --no-deps -r requirements.txt websocket-client
+          make -C firmware/tests/host cpsSim navSim
+          export PATH="$ANDROID_HOME/platform-tools:$PATH"
+          set -- ${{ matrix.android }}
+          tools/emulator.sh "$1" "$2"
+          apk=$3
+          shift 3
+          python tests/on_device.py "apk/$apk" --out shots --firmware firmware --m4a tests/two-seconds.m4a "$@" \
+            ${{ inputs.more && '--print' || '' }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: android-${{ strategy.job-index }}
+          path: shots
+          retention-days: 7
+
+  release:
+    name: The release
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [here, app, try]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: apk
+          path: apk
+      - name: Publish it
+        working-directory: apk
+        env:
+          GH_TOKEN: ${{ github.token }}
+          WHAT: ${{ github.event.head_commit.message }}
+        run: |
+          sha256sum tropo-tab.apk > SHA256SUMS
+          gh release create "v$GITHUB_RUN_NUMBER" tropo-tab.apk SHA256SUMS --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --title "Tropo Tab 1.$GITHUB_RUN_NUMBER" --notes "$WHAT"

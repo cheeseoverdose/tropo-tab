@@ -5,7 +5,6 @@ import android.annotation.SuppressLint;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
-import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
 import android.location.LocationManager;
@@ -84,7 +83,7 @@ public final class Tablet {
             return new JSONObject().put("model", Build.MANUFACTURER + " " + Build.MODEL).put("android", Build.VERSION.RELEASE)
                     .put("sdk", Build.VERSION.SDK_INT).put("abi", Build.SUPPORTED_ABIS[0])
                     .put("version", p.versionName).put("code", p.versionCode)
-                    .put("debug", (c.getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0)
+                    .put("debug", App.debug(c))
                     .put("has_camera", c.getPackageManager().hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY))
                     .put("has_usb_host", c.getPackageManager().hasSystemFeature(PackageManager.FEATURE_USB_HOST))
                     .put("total_mb", new StatFs(c.getFilesDir().getPath()).getTotalBytes() >> 20).toString();

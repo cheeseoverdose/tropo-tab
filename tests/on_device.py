@@ -3,9 +3,10 @@
 # with the simulated radio (stand_in_radio.py) on this computer in place of a cable, and asked over adb what its own window
 # asks. Screenshots of the window go to OUT.
 #
-#   python3 tests/on_device.py APK --out OUT [--firmware ../tropo] [--look] [--files]
+#   python3 tests/on_device.py APK --out OUT [--firmware ../tropo] [--look [--sea3d SECONDS]]
 #
-# --look: only start it and photograph the window's pages (an Android whose browser part is new enough to draw them)
+# --look: start it and photograph the window's pages, each of them asked for through Android's browser part (one that is new
+# enough to draw them; needs websocket-client)
 
 import argparse
 import base64
@@ -47,8 +48,17 @@ class Device:
 
     def shot(self, name):
         self.n += 1
+        png = adb("exec-out", "screencap", "-p", raw=True)
         with open(os.path.join(self.a.out, "%02d-%s.png" % (self.n, name)), "wb") as f:
-            f.write(adb("exec-out", "screencap", "-p", raw=True))
+            f.write(png)
+        if self.a.print:
+            from PIL import Image
+            b = io.BytesIO()
+            Image.open(io.BytesIO(png)).convert("RGB").save(b, "JPEG", quality=72)
+            s = base64.b64encode(b.getvalue()).decode()
+            for i in range(0, len(s), 4000):
+                print("PICTURE %02d-%s %s" % (self.n, name, s[i:i + 4000]))
+            sys.stdout.flush()
 
     def install(self):
         adb("uninstall", APP, check=False)
@@ -202,18 +212,91 @@ def adb_put(data, where):
     mine("mkdir -p %s && cp /data/local/tmp/put %s" % (folder, where))
 
 
-def looks(d):
-    """The window, photographed on each page. Its script is run through the page's own address: go() by the hash"""
-    time.sleep(8)
-    d.shot("summary")
-    size = [int(x) for x in re.search(r"(\d+)x(\d+)", sh("wm size")).groups()]
-    names = ("summary", "messages", "pictures", "gps", "more")
-    for i, name in enumerate(names):
-        if i == 0:
-            continue
-        sh("input tap %d %d" % (size[0] * (2 * i + 1) // 10, size[1] - int(d.a.bar)))
-        time.sleep(5)
-        d.shot(name)
+class Page:
+    """The window's page through Android's own browser part (Chrome's DevTools over adb: a debug build lets it): says run(),
+    and what the page complained of"""
+
+    def __init__(self):
+        import websocket
+        name = re.findall(r"@(webview_devtools_remote_\d+)", sh("cat /proc/net/unix"))[-1]
+        adb("forward", "tcp:19222", "localabstract:" + name)
+        self.make, self.n, self.said = websocket.create_connection, 0, []
+        self.to("/")
+
+    def to(self, path):
+        """The window whose page is there"""
+        end = time.monotonic() + 40
+        while True:
+            with urllib.request.urlopen("http://127.0.0.1:19222/json", timeout=20) as r:
+                all_ = json.load(r)
+            t = [t for t in all_ if t["type"] == "page" and re.sub(r"[#?].*", "", re.sub(r"^\w+://[^/]+", "", t["url"])) == path]
+            if t:
+                break
+            if time.monotonic() > end:
+                raise AssertionError("no window with %s: %s" % (path, [t["url"] for t in all_]))
+            time.sleep(1)
+        self.ws = self.make(t[0]["webSocketDebuggerUrl"], suppress_origin=True, timeout=90)
+        self.call("Runtime.enable")
+        self.call("Log.enable")
+
+    def call(self, method, **params):
+        self.n += 1
+        self.ws.send(json.dumps({"id": self.n, "method": method, "params": params}))
+        while True:
+            m = json.loads(self.ws.recv())
+            if m.get("id") == self.n:
+                if "error" in m:
+                    raise AssertionError("%s: %s" % (method, m["error"]))
+                return m["result"]
+            if m.get("method") == "Runtime.exceptionThrown":
+                e = m["params"]["exceptionDetails"]
+                self.said.append("%s %s" % (e.get("text"), (e.get("exception") or {}).get("description", ""))[:500])
+            elif m.get("method") == "Log.entryAdded" and m["params"]["entry"]["level"] == "error":
+                self.said.append("%s %s" % (m["params"]["entry"]["text"], m["params"]["entry"].get("url", ""))[:300])
+
+    def run(self, js):
+        r = self.call("Runtime.evaluate", expression=js, awaitPromise=True, returnByValue=True, userGesture=True)
+        if "exceptionDetails" in r:
+            raise AssertionError("%s: %s" % (js[:80], (r["exceptionDetails"].get("exception") or {}).get("description")))
+        return r["result"].get("value")
+
+
+def looks(d, radio):
+    """The window on each of its pages, both ways up, as Android draws it; the 3D sea floor with its map fetched for it"""
+    time.sleep(6)
+    g = Page()
+    print("The page: %s" % g.run("[navigator.userAgent.replace(/.*Chrome/, 'Chrome'), innerWidth, innerHeight, devicePixelRatio].join('  ')"))
+    if radio:
+        d.until(lambda: d.ask("/api/status"), lambda s: (s["bridge"].get("gps") or {}).get("state") == "up to date", 120, "the radio")
+    turn = "settings put system accelerometer_rotation 0; settings put system user_rotation %d"
+    for way in (0, 1):
+        sh(turn % way)
+        time.sleep(4)
+        for name in ("sum", "msg", "pics", "gps", "more", "pi", "cam", "wx") if way == 0 else ("sum", "gps", "pi"):
+            g.run("go('s-%s')" % name)
+            time.sleep(5 if name == "gps" else 2.5)
+            wide = g.run("document.documentElement.scrollWidth - innerWidth")
+            assert wide <= 0, "%s is %d px wider than the window" % (name, wide)
+            d.shot(name + ("-sideways" if way else ""))
+    sh(turn % 0)
+    if d.a.sea3d:
+        t = time.monotonic()
+        d.ask("/api/maps/3d/fetch", {})
+        v = d.until(lambda: d.ask("/api/maps/3d"), lambda v: v["map"] or (v["fetch"]["error"] and not v["fetch"]["running"]), 900, "the 3D map")
+        assert v["map"], v
+        print("The 3D sea floor's map: here in %.0f s" % (time.monotonic() - t), flush=True)
+        g.run("location.href = '/3d'")
+        time.sleep(3)
+        g.to("/3d")
+        time.sleep(d.a.sea3d)
+        d.shot("sea3d")
+        sh(turn % 1)
+        time.sleep(d.a.sea3d)
+        d.shot("sea3d-sideways")
+        sh(turn % 0)
+    bad = [s for s in g.said if "favicon" not in s]
+    print("The page's complaints: %s" % ("\n  ".join([""] + bad) if bad else "none"))
+    assert not any("Error" in s and "Failed to load" not in s for s in bad)
 
 
 def main():
@@ -222,8 +305,9 @@ def main():
     ap.add_argument("--out", default="shots")
     ap.add_argument("--firmware", default=os.environ.get("RFOUNDRY_CHECKOUT", ""))
     ap.add_argument("--look", action="store_true")
-    ap.add_argument("--bar", default="70", help="how far from the bottom of the screen the page's tabs are, in its pixels")
+    ap.add_argument("--sea3d", type=float, help="with --look: the 3D sea floor too, given so many seconds to draw itself")
     ap.add_argument("--m4a", help="a recording of 2 s for Android's decoder")
+    ap.add_argument("--print", action="store_true", help="the screenshots in what it prints too, for where only that can be read")
     d = Device(ap.parse_args())
     a = d.a
     os.makedirs(a.out, exist_ok=True)
@@ -237,7 +321,7 @@ def main():
         mine("mkdir -p files && echo 10.0.2.2:5555 > files/stand-in.txt" if radio else "true")
         d.start()
         if a.look:
-            looks(d)
+            looks(d, radio)
         else:
             time.sleep(3)
             d.shot("window")
@@ -259,6 +343,5 @@ def main():
     print("All of it works")
 
 
-assert base64
 if __name__ == "__main__":
     main()
