@@ -119,6 +119,9 @@ class _Port:
 def usb_open(name, baud, bits, stop, parity):
     if not any(u["name"] == name and u["allowed"] for u in usb_list()):
         raise OSError("The cable isn't plugged in")
+    if name.startswith("tcp:"):
+        from tropotab import standin
+        return standin.Port(name)
     return _Port(name)
 
 

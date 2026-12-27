@@ -1,5 +1,5 @@
 # standin.py - for trying a debug build of the app where there is no radio: a simulated one (tests/stand_in_radio.py) reached
-# over the network in place of the cable, by the address in files/stand-in.txt ("10.0.2.2:5555": the computer that an emulator
+# over the network in place of the cable, by the address in files/stand-in.txt ("10.0.2.2:5600": the computer that an emulator
 # runs on). Only a debug build looks for that file; the app that is installed never does.
 
 import os

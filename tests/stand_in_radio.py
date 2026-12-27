@@ -3,7 +3,7 @@
 # its fast protocol) with the firmware's own navigation behind it too (navSim: a walk on the Hakarimata Range, its track, its
 # waypoints and the fix, which goes on walking). On a pseudo-terminal, or over the network for an app on an emulator:
 #
-#   python3 tests/stand_in_radio.py --firmware ../tropo --port 5555
+#   python3 tests/stand_in_radio.py --firmware ../tropo --port 5600
 #
 # Needs a Tropo checkout with both built: make -C tests/host cpsSim navSim
 
@@ -23,6 +23,7 @@ sys.path.insert(0, os.path.join(HERE, "..", "tropo-pi", "tests"))
 from fake_radio import FakeRadio  # noqa: E402
 
 NAV = 0x29
+PORT = 5600             # (an emulator has 5554 and 5555 for itself)
 
 
 class StandIn(FakeRadio):
@@ -183,13 +184,17 @@ class Loads:
         self.close()
 
 
-def serve(radio, port, host="0.0.0.0"):
-    """The radio over the network: a connection is a cable plugged in"""
+def listen(port, host="0.0.0.0"):
     s = socket.socket()
     s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
     s.bind((host, port))
     s.listen(4)
     print("A simulated DM-32UV at port %d" % s.getsockname()[1], flush=True)
+    return s
+
+
+def serve(radio, s):
+    """The radio over the network: a connection is a cable plugged in"""
     while True:
         c, who = s.accept()
         c.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
@@ -223,10 +228,10 @@ def serve(radio, port, host="0.0.0.0"):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--firmware", default=os.environ.get("RFOUNDRY_CHECKOUT", os.path.join(HERE, "..", "..", "tropo")))
-    ap.add_argument("--port", type=int, default=5555)
+    ap.add_argument("--port", type=int, default=PORT)
     a = ap.parse_args()
     with Loads(a.firmware) as radio:
-        serve(radio, a.port)
+        serve(radio, listen(a.port))
 
 
 if __name__ == "__main__":

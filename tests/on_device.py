@@ -147,7 +147,9 @@ def works(d, radio):
         step("the bridge stopped, its process gone, and started again")
         # Tropo's newest build, which the app fetched from GitHub by itself, and that onto the (simulated) radio: its codeplug
         # backed up first, the loader into its memory, every sector of the flash that differs
-        fw = d.until(lambda: d.ask("/api/firmware"), lambda f: f["builds"] or f["state"]["error"], 240, "a build of the firmware")
+        d.ask("/api/firmware/check", {})
+        fw = d.until(lambda: d.ask("/api/firmware"), lambda f: not f["check"]["running"] and (f["builds"] or f["state"]["error"]), 240,
+                     "a build of the firmware")
         if fw["builds"]:
             b = fw["builds"][0]
             step("the radio's newest firmware fetched from GitHub: %s" % b["tag"])
@@ -335,11 +337,11 @@ def main():
     if a.firmware and os.path.exists(os.path.join(a.firmware, "tests", "host", "navSim")):
         import stand_in_radio
         radio = stand_in_radio.Loads(a.firmware)
-        threading.Thread(target=stand_in_radio.serve, args=(radio, 5555), daemon=True).start()
+        threading.Thread(target=stand_in_radio.serve, args=(radio, stand_in_radio.listen(stand_in_radio.PORT)), daemon=True).start()
     bad = None
     try:
         d.install()
-        mine("mkdir -p files && echo 10.0.2.2:5555 > files/stand-in.txt" if radio else "true")
+        mine("mkdir -p files && echo 10.0.2.2:%d > files/stand-in.txt" % stand_in_radio.PORT if radio else "true")
         d.start()
         if a.look:
             looks(d, radio)
