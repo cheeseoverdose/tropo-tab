@@ -20,6 +20,8 @@ android {
     lint {
         checkReleaseBuilds = false
         textReport = true
+        // (It is one of the system's programs: that is what it is for)
+        disable += "ProtectedPermissions"
     }
     val key = System.getenv("TAB_KEYSTORE")
     if (key != null) {
