@@ -1,0 +1,25 @@
+name: Look
+on:
+  push:
+    branches: [look]
+permissions:
+  contents: read
+jobs:
+  look:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 15
+    steps:
+      - run: |
+          curl -fsSLo recovery.img https://github.com/CitizenEldon/lineageos-sm-t380/releases/download/24.0-20261208/recovery.img
+          python3 - <<'PY'
+          import gzip, struct
+          d = open("recovery.img", "rb").read()
+          k, _, r, _, _, _, _, page = struct.unpack("<8I", d[8:40])
+          up = lambda n: (n + page - 1) // page * page
+          open("rd", "wb").write(gzip.decompress(d[page + up(k):page + up(k) + r]))
+          PY
+          mkdir r && cd r && cpio -idm --quiet < ../rd; ls -la system/bin/recovery system/lib64 | head -60
+          echo "=== every string of the recovery's own"; strings -n 5 system/bin/recovery | grep -vE '^_Z|^\.|^[A-Za-z_]+$' | grep -iE "anyway|unverified|verif|signat|install|package|user|debuggable|build|apply|wipe|Yes|menu|sideload|Enable|advanced|mount|continue|abort|re-flash|spl|downgrade|timestamp|allow" | head -200
+          echo "=== with offsets"; strings -t x -n 5 system/bin/recovery | grep -iE "anyway|unverified|Failed to verify|re-flash|userdebug|ro.build.type|ro.debuggable" 
+          echo "=== resources"; ls -R res | head -30; ls system/etc/security 2>/dev/null; find . -name "otacerts*" -o -name "*.x509*" | head; unzip -l system/etc/security/otacerts.zip 2>/dev/null
+          grep -E "ro.build.type|ro.debuggable|ro.adb.secure|ro.force.debuggable|recovery" prop.default
