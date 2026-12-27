@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Two stations over the curve of the earth, and what goes between them by the troposphere -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <path android:pathData="M27,77 Q54,66 81,77" android:strokeColor="#9AA5A0" android:strokeWidth="4" android:strokeLineCap="round" />
+    <path android:pathData="M37,72.5 V57 M71,72.5 V57" android:strokeColor="#E6EEE9" android:strokeWidth="4" android:strokeLineCap="round" />
+    <path android:pathData="M37,54 Q54,20 71,54" android:strokeColor="#66BB6A" android:strokeWidth="5" android:strokeLineCap="round" />
+    <path android:pathData="M44,56 Q54,38 64,56" android:strokeColor="#66BB6A" android:strokeWidth="5" android:strokeLineCap="round" android:strokeAlpha="0.55" />
+</vector>

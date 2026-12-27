@@ -1,0 +1,419 @@
+package tropo.tab;
+
+import android.Manifest;
+import android.annotation.SuppressLint;
+import android.app.Activity;
+import android.content.ActivityNotFoundException;
+import android.content.ClipData;
+import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.graphics.Color;
+import android.net.Uri;
+import android.os.Build;
+import android.os.Message;
+import android.provider.MediaStore;
+import android.provider.Settings;
+import android.util.Base64;
+import android.util.Log;
+import android.view.View;
+import android.view.WindowManager;
+import android.webkit.ConsoleMessage;
+import android.webkit.CookieManager;
+import android.webkit.JavascriptInterface;
+import android.webkit.PermissionRequest;
+import android.webkit.RenderProcessGoneDetail;
+import android.webkit.URLUtil;
+import android.webkit.ValueCallback;
+import android.webkit.WebChromeClient;
+import android.webkit.WebResourceError;
+import android.webkit.WebResourceRequest;
+import android.webkit.WebSettings;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
+import android.widget.Toast;
+
+import org.json.JSONObject;
+
+import java.io.ByteArrayInputStream;
+import java.io.File;
+import java.io.IOException;
+import java.io.InputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * The Pi's pages in a window of the app, and what a browser does around them: files picked and saved, new windows, the
+ * microphone, links to elsewhere (those open in the tablet's browser). Only the panel's own pages are ever loaded here.
+ */
+@SuppressLint("ViewConstructor")
+final class Web extends WebView {
+    private static final int PICK = 71, ALLOW = 72;
+    private static final Map<String, String[]> WHAT = new HashMap<>();
+
+    static {
+        WHAT.put("microphone", new String[] {Manifest.permission.RECORD_AUDIO});
+        WHAT.put("camera", new String[] {Manifest.permission.CAMERA});
+        WHAT.put("files", new String[] {Manifest.permission.READ_EXTERNAL_STORAGE, Manifest.permission.WRITE_EXTERNAL_STORAGE});
+        WHAT.put("location", Build.VERSION.SDK_INT >= 31 ? new String[] {"android.permission.BLUETOOTH_SCAN",
+                "android.permission.BLUETOOTH_CONNECT"} : new String[] {Manifest.permission.ACCESS_FINE_LOCATION});
+    }
+
+    private final Activity activity;
+    private ValueCallback<Uri[]> picking;
+    private File shot;
+    private final List<Asked> asked = new ArrayList<>();
+    /** Told when a page has come, or hasn't */
+    Runnable loaded, lost;
+
+    private static final class Asked {
+        String what;
+        Runnable then;
+        PermissionRequest page;
+    }
+
+    @SuppressLint({"SetJavaScriptEnabled", "AddJavascriptInterface"})
+    Web(Activity a) {
+        super(a);
+        activity = a;
+        setBackgroundColor(Color.rgb(16, 20, 24));
+        WebSettings s = getSettings();
+        s.setJavaScriptEnabled(true);
+        s.setDomStorageEnabled(true);
+        s.setUseWideViewPort(true);
+        s.setLoadWithOverviewMode(true);
+        s.setBuiltInZoomControls(true);
+        s.setDisplayZoomControls(false);
+        s.setAllowFileAccess(false);
+        s.setAllowContentAccess(false);
+        s.setGeolocationEnabled(false);
+        s.setMediaPlaybackRequiresUserGesture(false);
+        s.setSupportMultipleWindows(true);
+        s.setJavaScriptCanOpenWindowsAutomatically(true);
+        s.setTextZoom(100);
+        setOverScrollMode(View.OVER_SCROLL_NEVER);
+        if (Build.VERSION.SDK_INT >= 26) setRendererPriorityPolicy(RENDERER_PRIORITY_IMPORTANT, true);
+        addJavascriptInterface(new Js(), "TropoTab");
+        setWebViewClient(new Client());
+        setWebChromeClient(new Chrome());
+        setDownloadListener((url, agent, how, type, n) -> download(url, URLUtil.guessFileName(url, how, type), type));
+    }
+
+    /** The pass that lets this window in at the panel's door, then the page */
+    void open(String path) {
+        String at = PanelService.address, pass = PanelService.pass;
+        if (at == null) return;
+        CookieManager c = CookieManager.getInstance();
+        c.setAcceptCookie(true);
+        c.setCookie(at, "tab=" + pass + "; path=/; HttpOnly; SameSite=Strict");
+        loadUrl(at + path);
+    }
+
+    static boolean ours(Uri u) {
+        String at = PanelService.address;
+        return at != null && u != null && (u.getScheme() + "://" + u.getEncodedAuthority()).equals(at);
+    }
+
+    /** Runs some of the page's own script (tab.js's part of it, where it has one) */
+    void js(String code) {
+        evaluateJavascript("window.tropoTab && (" + code + ")", null);
+    }
+
+    void outside(Uri u) {
+        try {
+            activity.startActivity(new Intent(Intent.ACTION_VIEW, u).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+        } catch (ActivityNotFoundException | SecurityException e) {
+            toast("No app here opens that");
+        }
+    }
+
+    void toast(String t) {
+        activity.runOnUiThread(() -> Toast.makeText(activity, t, Toast.LENGTH_LONG).show());
+    }
+
+    private void window(Uri u) {
+        if (ours(u)) activity.startActivity(new Intent(activity, ViewActivity.class).putExtra("path", u.toString()
+                .substring(PanelService.address.length())));
+        else outside(u);
+    }
+
+    private final class Client extends WebViewClient {
+        private boolean bad;
+
+        @Override
+        public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
+            if (ours(r.getUrl())) return false;
+            outside(r.getUrl());
+            return true;
+        }
+
+        @Override
+        public void onPageStarted(WebView v, String url, android.graphics.Bitmap icon) {
+            bad = false;
+        }
+
+        @Override
+        public void onReceivedError(WebView v, WebResourceRequest r, WebResourceError e) {
+            if (r.isForMainFrame()) {
+                bad = true;
+                Log.w("TropoTab", "The page: " + e.getDescription());
+                if (lost != null) lost.run();
+            }
+        }
+
+        @Override
+        public void onPageFinished(WebView v, String url) {
+            if (!bad && loaded != null) loaded.run();
+        }
+
+        @Override
+        public boolean onRenderProcessGone(WebView v, RenderProcessGoneDetail d) {
+            // Android needed the memory, or the page's part of the browser fell over: the window made again
+            Log.w("TropoTab", "The page's process went");
+            activity.recreate();
+            return true;
+        }
+    }
+
+    private final class Chrome extends WebChromeClient {
+        @Override
+        public boolean onConsoleMessage(ConsoleMessage m) {
+            if (m.messageLevel() == ConsoleMessage.MessageLevel.ERROR || m.messageLevel() == ConsoleMessage.MessageLevel.WARNING)
+                Log.w("TropoTab.page", m.message() + " (" + m.sourceId() + ":" + m.lineNumber() + ")");
+            return true;
+        }
+
+        @Override
+        public boolean onCreateWindow(WebView v, boolean dialog, boolean gesture, Message result) {
+            // Android tells where a new window goes only to a window: one that is never shown takes it and passes it on
+            WebView w = new WebView(activity);
+            w.setWebViewClient(new WebViewClient() {
+                @Override
+                public boolean shouldOverrideUrlLoading(WebView x, WebResourceRequest r) {
+                    window(r.getUrl());
+                    x.post(x::destroy);
+                    return true;
+                }
+            });
+            ((WebView.WebViewTransport) result.obj).setWebView(w);
+            result.sendToTarget();
+            return true;
+        }
+
+        @Override
+        public void onPermissionRequest(PermissionRequest r) {
+            boolean mic = false;
+            for (String s : r.getResources()) mic |= PermissionRequest.RESOURCE_AUDIO_CAPTURE.equals(s);
+            if (!mic || !ours(r.getOrigin().buildUpon().path("").build())) {
+                r.deny();
+                return;
+            }
+            Asked a = new Asked();
+            a.page = r;
+            ask("microphone", a);
+        }
+
+        @Override
+        public boolean onShowFileChooser(WebView v, ValueCallback<Uri[]> back, FileChooserParams p) {
+            if (picking != null) picking.onReceiveValue(null);
+            picking = back;
+            pick(p.getAcceptTypes(), p.getMode() == FileChooserParams.MODE_OPEN_MULTIPLE);
+            return true;
+        }
+    }
+
+    // --- Files picked -------------------------------------------------------------------------------------------------------
+
+    private void pick(String[] accept, boolean many) {
+        List<String> types = new ArrayList<>();
+        for (String some : accept) for (String t : some.split(",")) if (t.trim().contains("/")) types.add(t.trim());
+        Intent i = new Intent(Intent.ACTION_GET_CONTENT).addCategory(Intent.CATEGORY_OPENABLE)
+                .setType(types.size() == 1 ? types.get(0) : "*/*").putExtra(Intent.EXTRA_ALLOW_MULTIPLE, many);
+        if (types.size() > 1) i.putExtra(Intent.EXTRA_MIME_TYPES, types.toArray(new String[0]));
+        Intent ask = Intent.createChooser(i, null);
+        shot = null;
+        if (types.contains("image/*") && Tablet.may(activity, Manifest.permission.CAMERA)) {
+            shot = new File(Files.folder(activity), "photo.jpg");
+            shot.delete();
+            Uri u = Files.uri(activity, shot);
+            Intent c = new Intent(MediaStore.ACTION_IMAGE_CAPTURE).putExtra(MediaStore.EXTRA_OUTPUT, u)
+                    .addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION | Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            c.setClipData(ClipData.newRawUri(null, u));
+            if (c.resolveActivity(activity.getPackageManager()) != null)
+                ask.putExtra(Intent.EXTRA_INITIAL_INTENTS, new Intent[] {c});
+        }
+        try {
+            activity.startActivityForResult(ask, PICK);
+        } catch (ActivityNotFoundException e) {
+            picked(Activity.RESULT_CANCELED, null);
+            toast("No app here picks files");
+        }
+    }
+
+    private void picked(int code, Intent data) {
+        ValueCallback<Uri[]> back = picking;
+        picking = null;
+        if (back == null) return;
+        List<Uri> got = new ArrayList<>();
+        if (code == Activity.RESULT_OK) {
+            if (data != null && data.getClipData() != null)
+                for (int k = 0; k < data.getClipData().getItemCount(); k++) got.add(data.getClipData().getItemAt(k).getUri());
+            else if (data != null && data.getData() != null) got.add(data.getData());
+            else if (shot != null && shot.length() > 0) got.add(Files.uri(activity, shot));
+        }
+        back.onReceiveValue(got.isEmpty() ? null : got.toArray(new Uri[0]));
+    }
+
+    boolean result(int request, int code, Intent data) {
+        if (request != PICK) return false;
+        picked(code, data);
+        return true;
+    }
+
+    // --- Files saved ----------------------------------------------------------------------------------------------------------
+
+    private void download(String url, String name, String type) {
+        if (!ours(Uri.parse(url))) {
+            outside(Uri.parse(url));
+            return;
+        }
+        String cookie = CookieManager.getInstance().getCookie(url);
+        saving(() -> {
+            HttpURLConnection h = (HttpURLConnection) new URL(url).openConnection();
+            if (cookie != null) h.setRequestProperty("Cookie", cookie);
+            if (h.getResponseCode() != 200) throw new IOException("the panel answered " + h.getResponseCode());
+            return h.getInputStream();
+        }, name, type);
+    }
+
+    private interface From {
+        InputStream open() throws IOException;
+    }
+
+    private void saving(From from, String name, String type) {
+        Runnable go = () -> new Thread(() -> {
+            try (InputStream in = from.open()) {
+                toast("Saved in Downloads: " + Files.save(activity, name, type, in));
+            } catch (IOException | RuntimeException e) {
+                toast("It didn't save: " + e.getMessage());
+            }
+        }, "save").start();
+        if (Build.VERSION.SDK_INT >= 29 || Tablet.may(activity, Manifest.permission.WRITE_EXTERNAL_STORAGE)) go.run();
+        else activity.runOnUiThread(() -> {
+            Asked a = new Asked();
+            a.then = go;
+            ask("files", a);
+        });
+    }
+
+    // --- What the user allows ----------------------------------------------------------------------------------------------------
+
+    private void ask(String what, Asked a) {
+        a.what = what;
+        String[] all = WHAT.get(what);
+        if (all == null) return;
+        asked.add(a);
+        activity.requestPermissions(all, ALLOW);
+    }
+
+    boolean allowed(int request, String[] names, int[] how) {
+        if (request != ALLOW) return false;
+        List<Asked> now = new ArrayList<>(asked);
+        asked.clear();
+        for (Asked a : now) {
+            boolean yes = true;
+            for (String p : WHAT.get(a.what)) yes &= Tablet.may(activity, p);
+            if (a.page != null) {
+                if (yes) a.page.grant(new String[] {PermissionRequest.RESOURCE_AUDIO_CAPTURE});
+                else a.page.deny();
+            } else if (a.then != null) {
+                if (yes) a.then.run();
+                else toast("Not saved: Android keeps files from an app that isn't allowed Storage");
+            }
+            // Said no to for good: Android doesn't ask again, only its own page for the app can change it
+            boolean never = !yes && names.length > 0 && how.length > 0 && how[0] == PackageManager.PERMISSION_DENIED
+                    && !activity.shouldShowRequestPermissionRationale(names[0]);
+            js("tropoTab.allowed(" + JSONObject.quote(a.what) + "," + yes + "," + never + ")");
+        }
+        return true;
+    }
+
+    // --- What the page can ask of the app (window.TropoTab) ---------------------------------------------------------------------------
+
+    private final class Js {
+        /** Android's question about the microphone, the camera, files or location; tropoTab.allowed() gets the answer */
+        @JavascriptInterface
+        public void allow(String what) {
+            activity.runOnUiThread(() -> ask(what, new Asked()));
+        }
+
+        /** Android's question about a cable it doesn't let the app use yet */
+        @JavascriptInterface
+        public void askCable() {
+            activity.runOnUiThread(() -> Usb.ask(activity));
+        }
+
+        /** One of Android's own settings pages: app, bluetooth, location or wifi */
+        @JavascriptInterface
+        public void settings(String which) {
+            String a = which.equals("bluetooth") ? Settings.ACTION_BLUETOOTH_SETTINGS : which.equals("location")
+                    ? Settings.ACTION_LOCATION_SOURCE_SETTINGS : which.equals("wifi") ? Settings.ACTION_WIFI_SETTINGS
+                    : Settings.ACTION_APPLICATION_DETAILS_SETTINGS;
+            Intent i = new Intent(a);
+            if (a.equals(Settings.ACTION_APPLICATION_DETAILS_SETTINGS))
+                i.setData(Uri.fromParts("package", activity.getPackageName(), null));
+            activity.runOnUiThread(() -> {
+                try {
+                    activity.startActivity(i);
+                } catch (ActivityNotFoundException e) {
+                    toast("This tablet has no such page");
+                }
+            });
+        }
+
+        /** The screen kept on while this window is in front */
+        @JavascriptInterface
+        public void keepOn(boolean yes) {
+            activity.runOnUiThread(() -> {
+                if (yes) activity.getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+                else activity.getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+            });
+        }
+
+        /** A file the page made itself, in base64, into Downloads */
+        @JavascriptInterface
+        public void save(String name, String type, String data) {
+            byte[] b = Base64.decode(data, Base64.DEFAULT);
+            saving(() -> new ByteArrayInputStream(b), name, type == null || type.isEmpty() ? null : type);
+        }
+
+        /** An update the panel has fetched and checked, to Android's own installer (which asks, and checks its signature) */
+        @JavascriptInterface
+        public void install(String name) {
+            File f = new File(Files.folder(activity), new File(name).getName());
+            if (!f.getName().endsWith(".apk") || !f.isFile()) return;
+            activity.runOnUiThread(() -> {
+                try {
+                    activity.startActivity(new Intent(Intent.ACTION_VIEW).setDataAndType(Files.uri(activity, f), Files.type(f.getName()))
+                            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK));
+                } catch (ActivityNotFoundException e) {
+                    toast("This tablet has no installer for it");
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public void quit() {
+            PanelService.quit(activity);
+        }
+
+        /** This window closed (a page opened in one of its own) */
+        @JavascriptInterface
+        public void close() {
+            if (activity instanceof ViewActivity) activity.runOnUiThread(activity::finish);
+        }
+    }
+}

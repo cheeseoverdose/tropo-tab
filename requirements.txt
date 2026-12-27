@@ -1,0 +1,15 @@
+# What the app's Python has besides its own library: the versions that chaquo.com has built for Android's 32-bit processors as
+# well (numpy, pillow, markupsafe), and plain Python for the rest. Installed without their own wishes (--no-deps): pysstv asks
+# for one particular Pillow, and works with this one (tests/).
+blinker==1.9.0
+click==8.1.8
+flask==3.0.3
+itsdangerous==2.2.0
+jinja2==3.1.6
+markupsafe==3.0.3
+numpy==1.26.2
+pillow==11.0.0
+pyserial==3.5
+pysstv==0.5.10
+waitress==3.0.2
+werkzeug==3.0.6

@@ -1,0 +1,87 @@
+#!/usr/bin/env python3
+# test_words.py - the Pi's pages in the tablet's words (tropotab/page.py): every sentence it changes is still there to be
+# changed, none that a person reads still speaks of a Pi they haven't got, and the scripts are still scripts.
+
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+TOP = os.path.dirname(HERE)
+PI = os.path.join(TOP, "tropo-pi", "pi")
+os.environ.update(TROPOTAB_FAKE="fake_tablet", TROPOTAB_PI=PI)
+os.environ.setdefault("TROPOTAB_FILES", tempfile.mkdtemp(prefix="tropo-tab-"))
+sys.path[:0] = [HERE, os.path.join(TOP, "app", "src", "main", "python")]
+from tropotab import page  # noqa: E402
+
+FILES = ["panel.html", "map.js", "sat.js", "pi_link.js"] + ["sea3d/" + n for n in os.listdir(os.path.join(PI, "sea3d"))]
+
+
+def pi(name):
+    with open(os.path.join(PI, *name.split("/")), encoding="utf-8") as f:
+        return f.read()
+
+
+def shown(text):
+    """The text without its comments: what may reach the screen (a // inside a string stays, with what follows it)"""
+    text = re.sub(r"<!--.*?-->|/\*.*?\*/", "", text, flags=re.S)
+    return "\n".join(re.sub(r"(^|\s)//\s.*$", "", line) for line in text.split("\n"))
+
+
+class TestWords(unittest.TestCase):
+    def test_every_sentence_is_there(self):
+        for name, says in page.SAYS.items():
+            text = pi(name)
+            for was, now in says:
+                self.assertTrue(was in text, "%s no longer says this, page.py has to follow it: %s" % (name, was))
+                self.assertNotEqual(was, now)
+
+    def test_nothing_speaks_of_the_pi(self):
+        for name in FILES:
+            for line in shown(page.said(name, pi(name))).split("\n"):
+                if re.search(r"\b([Tt]he|[Tt]his) Pi\b", line):
+                    self.fail("%s still says: %s" % (name, line.strip()[:200]))
+                for word in ("iPhone", "iPad", "Ethernet", "Raspberry"):
+                    if word in line and "Tropo Pi" not in line:
+                        self.fail("%s still says %s: %s" % (name, word, line.strip()[:200]))
+
+    def test_other_stations_keep_theirs(self):
+        text = page.said("panel.html", pi("panel.html"))
+        for said in ("Its Pi didn't answer", "for a Tropo Pi", "any Tropo Pi", "its Pi answers once it has the whole thing"):
+            self.assertTrue(said in text, said)
+
+    def test_the_scripts_still_parse(self):
+        node = shutil.which("node")
+        if not node:
+            self.skipTest("needs node")
+        with tempfile.TemporaryDirectory() as tmp:
+            for name in FILES + ["web/tab.js", "web/tab-head.js", "web/tab-save.js"]:
+                if name.startswith("web/"):
+                    text = page.own(name[4:])
+                elif name.endswith(".html"):
+                    text = "\n".join(re.findall(r"<script>(.*?)</script>", page.said(name, pi(name)), re.S))
+                else:
+                    text = page.said(name, pi(name))
+                path = os.path.join(tmp, "x.js")
+                with open(path, "w", encoding="utf-8") as f:
+                    f.write(text)
+                r = subprocess.run([node, "--check", path], capture_output=True, text=True)
+                self.assertEqual(r.returncode, 0, name + ": " + r.stderr[:400])
+
+    def test_answers(self):
+        """The programs' own words are changed, a person's never"""
+        self.assertEqual(page.told({"ok": False, "error": "Not enough room on the Pi"}), {"ok": False, "error": "Not enough room on the tablet"})
+        mail = {"items": [{"text": "I left the Pi at home", "who": "ZL1ABC"}], "note": "The Pi waits"}
+        self.assertEqual(page.told(mail), {"items": [{"text": "I left the Pi at home", "who": "ZL1ABC"}], "note": "The tablet waits"})
+        self.assertEqual(page.told({"job": {"log": ["No file on the Pi"], "title": "x"}})["job"]["log"], ["No file on the tablet"])
+        self.assertEqual(page.told({"places": [{"note": "the Pi"}], "error": "the Pi"}, names={"error"}),
+                         {"places": [{"note": "the Pi"}], "error": "the tablet"})
+        self.assertEqual(page.words("a Tropo Pi, its Pi, the other Pi; this Pi's clock"), "a Tropo Pi, its Pi, the other Pi; this tablet's clock")
+
+
+if __name__ == "__main__":
+    unittest.main()

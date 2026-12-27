@@ -1,0 +1,361 @@
+# fake_tablet.py - a tablet for the tests: droid.py's functions on a computer (TROPOTAB_FAKE=fake_tablet). The programming
+# cable is a pseudo-terminal with a simulated radio on its far end, the bridge a process of its own as on the tablet, the
+# memory card a folder. What the tests change while it runs is in tablet.json in the app's folder:
+#
+#   {"usb": [{"name": "/dev/pts/3", "allowed": true}], "cards": [folder, ...], "jack": true, "battery": 80, ...}
+
+import io
+import json
+import os
+import signal
+import subprocess
+import sys
+import termios
+import threading
+import time
+import tty
+import wave
+
+_Popen = subprocess.Popen           # (proc.py puts its own in front of it later)
+_FILES = os.environ["TROPOTAB_FILES"]
+_HERE = os.path.dirname(os.path.abspath(__file__))
+_programs = {}
+
+
+def _given():
+    try:
+        with open(os.path.join(_FILES, "tablet.json")) as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return {}
+
+
+def _tell(name, value):
+    path = os.path.join(_FILES, name)
+    with open(path + ".part", "w") as f:
+        json.dump(value, f)
+    os.replace(path + ".part", path)
+
+
+def files_dir():
+    return _FILES
+
+
+def out_dir():
+    d = os.path.join(_FILES, "out")
+    os.makedirs(d, exist_ok=True)
+    return d
+
+
+def native_lib():
+    return os.environ.get("TROPOTAB_LIB") or os.path.join(_HERE, "..", "build", "native", "libtropotab.so")
+
+
+# --- The cable -------------------------------------------------------------------------------------------------------------------
+
+def usb_list():
+    return [dict({"vid": 0x1A86, "pid": 0x7523, "chip": "Ch34x", "product": "USB Serial", "allowed": True}, **u)
+            for u in _given().get("usb", [])]
+
+
+class _Port:
+    def __init__(self, name):
+        self.fd = os.open(name, os.O_RDWR | os.O_NOCTTY | os.O_NONBLOCK)
+        tty.setraw(self.fd)
+        self.name, self.buf, self.gone = name, b"", None
+
+    def _more(self):
+        if not any(u["name"] == self.name for u in usb_list()):
+            raise OSError("The cable went: unplugged")
+        try:
+            self.buf += os.read(self.fd, 65536)
+        except BlockingIOError:
+            pass
+
+    def read(self, n, ms):
+        end = time.monotonic() + ms / 1000
+        while True:
+            self._more()
+            if len(self.buf) >= n or time.monotonic() >= end:
+                out, self.buf = self.buf[:n], self.buf[n:]
+                return out
+            time.sleep(0.001)
+
+    def waiting(self):
+        self._more()
+        return len(self.buf)
+
+    def forget(self):
+        self._more()
+        self.buf = b""
+
+    def write(self, data, ms):
+        self._more()
+        end = time.monotonic() + ms / 1000
+        while data:
+            try:
+                data = data[os.write(self.fd, data):]
+            except BlockingIOError:
+                if time.monotonic() > end:
+                    raise OSError("Error writing after %d msec" % ms)
+                time.sleep(0.001)
+
+    def drain(self):
+        termios.tcdrain(self.fd)
+
+    def unsent(self):
+        return 0
+
+    def set(self, baud, bits, stop, parity):
+        pass
+
+    def lines(self, dtr, rts):
+        pass
+
+    def close(self):
+        os.close(self.fd)
+
+
+def usb_open(name, baud, bits, stop, parity):
+    if not any(u["name"] == name and u["allowed"] for u in usb_list()):
+        raise OSError("The cable isn't plugged in")
+    return _Port(name)
+
+
+# --- Bluetooth: a DROP that reads 21.34 degrees, 56.78 %, 12.40 and 1013.2 hPa ---------------------------------------------------------
+
+def ble_trouble():
+    return _given().get("bluetooth")
+
+
+class _Scan:
+    def next(self, ms):
+        time.sleep(min(ms / 1000, 0.3))
+        if not _given().get("drop", True):
+            return None
+        return {"address": "AA:BB:CC:DD:EE:FF", "name": "D3 - 1234567", "local": "D3 - 1234567", "services": [], "rssi": -60}
+
+    def stop(self):
+        pass
+
+
+def ble_scan(service):
+    return _Scan()
+
+
+class _Link:
+    VALUES = {"12630001": 2134, "12630002": 5678, "12630004": 1240, "12630007": 10132}
+
+    def connected(self):
+        return bool(_given().get("drop", True))
+
+    def read(self, uuid, ms):
+        return b"\x01" + self.VALUES[uuid[:8]].to_bytes(2, "little")
+
+    def close(self):
+        pass
+
+
+def ble_link(address, ms):
+    return _Link()
+
+
+# --- Sound --------------------------------------------------------------------------------------------------------------------------------
+
+def sound_plugged(listening):
+    return {"id": 3, "name": "Headset jack", "usb": False} if _given().get("jack", True) else None
+
+
+class _Play:
+    def __init__(self, wav):
+        with wave.open(wav) as w:
+            self.seconds = w.getnframes() / w.getframerate() / float(_given().get("faster", 1))
+        self.end = time.monotonic() + self.seconds
+        with open(wav, "rb") as f:
+            data = f.read()
+        with open(os.path.join(_FILES, "played.wav"), "wb") as f:
+            f.write(data)
+
+    def ended(self, ms):
+        time.sleep(max(0, min(ms / 1000, self.end - time.monotonic())))
+        return time.monotonic() >= self.end
+
+    def stop(self):
+        self.end = 0
+
+    def error(self):
+        return None
+
+
+def sound_play(wav):
+    return _Play(wav)
+
+
+class _Listen:
+    """The sound in heard.wav, over and over with a second of quiet between; quiet with none"""
+
+    def __init__(self, rate):
+        self.rate, self.data, self.t = rate, b"", time.monotonic()
+        try:
+            with wave.open(os.path.join(_FILES, "heard.wav")) as w:
+                assert w.getframerate() == rate
+                self.data = w.readframes(w.getnframes())
+        except OSError:
+            pass
+        self.at, self.off = 0, False
+
+    def read(self, n):
+        if self.off:
+            return b""
+        fast = float(_given().get("faster", 1))
+        self.t = max(self.t + n / 2 / self.rate / fast, time.monotonic() - 1)
+        time.sleep(max(0, self.t - time.monotonic()))
+        out = self.data[self.at:self.at + n]
+        self.at += n
+        return out + bytes(n - len(out))
+
+    def stop(self):
+        self.off = True
+
+
+def sound_listen(rate):
+    return _Listen(rate)
+
+
+def media_sound(path, most_s):
+    p = _Popen(["ffmpeg", "-v", "error", "-nostdin", "-i", path, "-vn", "-ac", "1", "-ar", "44100", "-t", str(most_s), "-f",
+                "s16le", "-"], stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    out, err = p.communicate()
+    if p.returncode or not out:
+        raise OSError("There's no sound in it")
+    return 44100, out
+
+
+# --- PDFs, the camera -------------------------------------------------------------------------------------------------------------------------
+
+def pdf_pages(path):
+    out = _Popen(["pdfinfo", path], stdout=subprocess.PIPE).communicate()[0].decode()
+    n = [line.split()[-1] for line in out.splitlines() if line.startswith("Pages:")]
+    if not n:
+        raise OSError("not a PDF")
+    return int(n[0])
+
+
+def pdf_page(path, page, dpi, most, png):
+    p = _Popen(["pdftoppm", "-png", "-r", str(dpi), "-f", str(page + 1), "-l", str(page + 1), "-singlefile", path, png + ".x"])
+    p.wait()
+    os.replace(png + ".x.png", png)
+
+
+def cam_find(front):
+    return {False: 0, True: 1}[front] if _given().get("camera", True) else -1
+
+
+class _Cam:
+    def __init__(self, number, live, still):
+        self.number, self.size, self.big, self.n = number, (live, live * 3 // 4), (still * 5 // 4, still * 15 // 16), 0
+
+    def _picture(self, size, turn=None):
+        from PIL import Image, ImageDraw
+        im = Image.new("RGB", size, (30, 90, 140) if self.number == 0 else (120, 60, 90))
+        d = ImageDraw.Draw(im)
+        d.rectangle((0, 0, size[0] // 4, size[1] // 4), fill=(250, 210, 60))     # its top left corner
+        d.text((size[0] // 2, size[1] // 2), str(self.n), fill=(255, 255, 255))
+        b = io.BytesIO()
+        kw = {}
+        if turn:
+            e = Image.Exif()
+            e[0x0112] = turn
+            kw["exif"] = e
+        im.save(b, "JPEG", quality=80, **kw)
+        return b.getvalue()
+
+    def live(self, ms, quality):
+        time.sleep(0.05)
+        self.n += 1
+        return self._picture(self.size)
+
+    def photo(self):
+        time.sleep(0.2)
+        return self._picture(self.big, _given().get("exif"))
+
+    def close(self):
+        pass
+
+
+def cam_open(number, live, still):
+    if not _given().get("camera_allowed", True):
+        raise OSError("Tropo Tab isn't allowed to use the camera")
+    return _Cam(number, live, still)
+
+
+# --- The tablet itself -------------------------------------------------------------------------------------------------------------------------------
+
+def now():
+    g = _given()
+    may = dict({"microphone": True, "camera": True, "files": True, "location": True}, **g.get("may", {}))
+    return {"uptime": time.monotonic(), "battery": g.get("battery", 80), "charging": g.get("charging", False), "battery_c": 27.5,
+            "free_mb": g.get("free_mb", 5200), "addresses": g.get("addresses", ["127.0.0.1"]), "may": may,
+            "bluetooth": g.get("bluetooth")}
+
+
+def about():
+    return {"model": "samsung SM-T380", "android": "9", "sdk": 28, "abi": "armeabi-v7a", "version": "0.1", "code": 1,
+            "has_camera": True, "has_usb_host": True, "total_mb": 11000, "debug": True}
+
+
+def network():
+    g = _given()
+    return {"online": g.get("online", False), "free": g.get("free", True), "wifi": None}
+
+
+def cards():
+    return [{"path": p, "name": "SD card", "usb": False} for p in _given().get("cards", [])]
+
+
+def program_start(name):
+    if name in _programs and _programs[name].poll() is None:
+        return True
+    _programs[name] = _Popen([sys.executable, "-c", "from tropotab import worker; worker.main(%r)" % name],
+                             start_new_session=True)
+    return True
+
+
+def program_stop(name):
+    p = _programs.pop(name, None)
+    if p is not None and p.poll() is None:
+        os.killpg(p.pid, signal.SIGKILL)
+        p.wait(10)
+    return True
+
+
+def program_wanted(name):
+    return name in _programs
+
+
+def panel_ready(address, key):
+    _tell("ready.json", {"address": address, "key": key})
+
+
+def panel_doing(text):
+    _tell("doing.json", text)
+
+
+def panel_state(text, busy, stay):
+    _tell("state.json", {"text": text, "busy": busy, "stay": stay})
+
+
+def at_boot(yes=None):
+    if yes is not None:
+        _tell("boot.json", bool(yes))
+    try:
+        with open(os.path.join(_FILES, "boot.json")) as f:
+            return json.load(f)
+    except OSError:
+        return False
+
+
+def quit():
+    for n in list(_programs):
+        program_stop(n)
+    threading.Timer(0.3, os._exit, (0,)).start()

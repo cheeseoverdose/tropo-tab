@@ -1,0 +1,43 @@
+# settings.py - what is set for the tablet itself (More > The tablet), in data/tab.json. The Pi's own settings are where the
+# Pi's programs keep them.
+
+import json
+import os
+import threading
+
+from . import paths
+
+FILE = os.path.join(paths.DATA, "tab.json")
+FIRST = {
+    "others": False,        # the panel open to other devices on the tablet's Wi-Fi, to who has the code
+    "stay": False,          # running on with nothing plugged in and nobody looking
+    "screen": True,         # the screen stays on while the page is in front and the radio is on the cable
+    "camera": "back",       # or "front"
+}
+_lock = threading.Lock()
+
+
+def all():
+    try:
+        with open(FILE) as f:
+            v = json.load(f)
+    except (OSError, ValueError):
+        v = {}
+    return dict(FIRST, **{k: x for k, x in v.items() if k in FIRST and type(x) is type(FIRST[k])})
+
+
+def get(name):
+    return all()[name]
+
+
+def put(**new):
+    with _lock:
+        v = all()
+        for k, x in new.items():
+            if k not in FIRST or type(x) is not type(FIRST[k]):
+                raise ValueError("No such setting: %s" % k)
+            v[k] = x
+        with open(FILE + ".part", "w") as f:
+            json.dump(v, f, indent=1)
+        os.replace(FILE + ".part", FILE)
+    return v

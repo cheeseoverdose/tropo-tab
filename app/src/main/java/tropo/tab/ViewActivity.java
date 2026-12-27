@@ -1,0 +1,134 @@
+package tropo.tab;
+
+import android.app.Activity;
+import android.content.Intent;
+import android.graphics.Color;
+import android.os.Build;
+import android.os.Bundle;
+import android.view.Gravity;
+import android.view.WindowInsets;
+import android.widget.Button;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+
+import java.util.Collections;
+import java.util.Set;
+import java.util.WeakHashMap;
+
+/** A page that opens in a window of its own on the Pi (RadioFoundry's editor, a picture in full, a PDF): here one over the panel */
+public final class ViewActivity extends Activity {
+    private static final Set<ViewActivity> open = Collections.newSetFromMap(new WeakHashMap<>());
+    private static int inFront;
+    private static String closed;
+    private Web web;
+
+    static void closeAll() {
+        for (ViewActivity a : open.toArray(new ViewActivity[0])) if (a != null) a.runOnUiThread(a::finish);
+    }
+
+    /** The page that was open here till just now, once: the panel gives back what it had (the editor: the radio's cable) */
+    static String closed() {
+        String c = closed;
+        closed = null;
+        return c;
+    }
+
+    static boolean visible() {
+        return inFront > 0;
+    }
+
+    @Override
+    protected void onCreate(Bundle kept) {
+        super.onCreate(kept);
+        open.add(this);
+        String path = getIntent().getStringExtra("path");
+        if (path == null || !path.startsWith("/") || PanelService.address == null) {
+            finish();
+            return;
+        }
+        int dark = Color.rgb(16, 20, 24), d = Math.round(getResources().getDisplayMetrics().density);
+        getWindow().setStatusBarColor(dark);
+        getWindow().setNavigationBarColor(dark);
+        LinearLayout all = new LinearLayout(this);
+        all.setOrientation(LinearLayout.VERTICAL);
+        all.setBackgroundColor(dark);
+        LinearLayout bar = new LinearLayout(this);
+        bar.setGravity(Gravity.CENTER_VERTICAL);
+        Button back = new Button(this, null, android.R.attr.borderlessButtonStyle);
+        back.setText("\u2039  Back");
+        back.setTextSize(17);
+        back.setAllCaps(false);
+        back.setTextColor(Color.rgb(102, 187, 106));
+        back.setOnClickListener(v -> finish());
+        TextView title = new TextView(this);
+        title.setTextColor(Color.rgb(230, 238, 233));
+        title.setTextSize(17);
+        title.setSingleLine();
+        title.setPadding(8 * d, 0, 16 * d, 0);
+        bar.addView(back);
+        bar.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
+        web = new Web(this);
+        web.loaded = () -> {
+            String t = web.getTitle();
+            title.setText(t == null || t.startsWith("127.0.0.1") ? "" : t);
+        };
+        all.addView(bar, new LinearLayout.LayoutParams(-1, 48 * d));
+        all.addView(web, new LinearLayout.LayoutParams(-1, 0, 1));
+        all.setOnApplyWindowInsetsListener((v, in) -> {
+            if (Build.VERSION.SDK_INT >= 35) {
+                android.graphics.Insets i = in.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.ime()
+                        | WindowInsets.Type.displayCutout());
+                v.setPadding(i.left, i.top, i.right, i.bottom);
+                return WindowInsets.CONSUMED;
+            }
+            return v.onApplyWindowInsets(in);
+        });
+        setContentView(all);
+        web.open(path);
+    }
+
+    @Override
+    protected void onStart() {
+        super.onStart();
+        inFront++;
+        PanelService.visible = true;
+    }
+
+    @Override
+    protected void onPause() {
+        if (isFinishing()) closed = getIntent().getStringExtra("path");
+        super.onPause();
+    }
+
+    @Override
+    protected void onStop() {
+        inFront--;
+        super.onStop();
+    }
+
+    @Override
+    protected void onDestroy() {
+        open.remove(this);
+        if (web != null) {
+            web.loadUrl("about:blank");         // the editor gives the radio's cable back as its page goes
+            web.destroy();
+        }
+        super.onDestroy();
+    }
+
+    @Override
+    public void onBackPressed() {
+        if (web != null && web.canGoBack()) web.goBack();
+        else super.onBackPressed();
+    }
+
+    @Override
+    protected void onActivityResult(int request, int code, Intent data) {
+        if (web == null || !web.result(request, code, data)) super.onActivityResult(request, code, data);
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int request, String[] names, int[] how) {
+        if (web == null || !web.allowed(request, names, how)) super.onRequestPermissionsResult(request, names, how);
+    }
+}

@@ -1,0 +1,30 @@
+/* tab.css - the tablet's own look on the Pi's page: a little more width upright, and the tablet's cards */
+@media (min-width: 580px) and (max-width: 999px) {
+  main { max-width:760px; }
+  .grid { grid-template-columns:repeat(4, 1fr); }
+  .tmap { height:min(62vh, 760px); }
+}
+/* Sideways the map has the most of the screen */
+@media (min-width: 1000px) and (max-width: 1199px) {
+  .tab-app #s-gps.on { grid-template-columns:minmax(0, 300px) minmax(0, 1fr); }
+  .tab-app #s-gps .tmap, .tab-app #s-aprs .tmap { height:calc(100vh - 190px); min-height:340px; }
+  .tab-app #s-aprs.on { grid-template-columns:minmax(0, 1fr) 320px; }
+}
+/* Not a tablet's: the Pi's updates, its own Wi-Fi, its power (tab.js puts the tablet's cards in their place) */
+.tab-gone { display:none !important; }
+.tab-row { display:flex; align-items:center; gap:12px; padding:11px 0; border-top:1px solid var(--line); }
+.tab-row:first-of-type { border-top:0; }
+.tab-row > span { flex:1; min-width:0; }
+.tab-row small { display:block; color:var(--dim); font-size:13px; }
+.tab-row button { min-height:40px; padding:8px 14px; flex:none; }
+.tab-row .good, .tab-row .warn { flex:none; font-size:15px; }
+.check.first { border-top:0; padding-top:0; }
+.tab-code { font-size:34px; letter-spacing:.16em; font-weight:600; font-variant-numeric:tabular-nums; margin:6px 0 2px; }
+.tab-addr { font-size:18px; font-weight:600; word-break:break-all; }
+#tab-cable, #tab-low { margin:0 0 14px; }
+#tab-cable .btns { margin-top:10px; }
+#tab-rec { display:flex; }
+#tab-rec.on { background:#6d2323; color:#fff; }
+#tab-meter { height:8px; border-radius:4px; background:#26303a; overflow:hidden; margin-top:10px; }
+#tab-meter i { display:block; height:100%; width:0; background:var(--accent); }
+.tab-app #rx-view p.note:first-of-type { display:none; }

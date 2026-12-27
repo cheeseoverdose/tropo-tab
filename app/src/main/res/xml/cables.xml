@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The USB serial chips that programming cables have -->
+<resources>
+    <!-- WCH: CH340 (Baofeng's own cables), CH341, and the newer CH9102, CH9143, CH342 to CH344 -->
+    <usb-device vendor-id="6790" product-id="29987" />
+    <usb-device vendor-id="6790" product-id="21795" />
+    <usb-device vendor-id="6790" product-id="29986" />
+    <usb-device vendor-id="6790" product-id="21970" />
+    <usb-device vendor-id="6790" product-id="21971" />
+    <usb-device vendor-id="6790" product-id="21972" />
+    <usb-device vendor-id="6790" product-id="21973" />
+    <usb-device vendor-id="6790" product-id="21976" />
+    <!-- Prolific: PL2303 and its later kinds -->
+    <usb-device vendor-id="1659" />
+    <!-- Silicon Labs: CP210x -->
+    <usb-device vendor-id="4292" />
+    <!-- FTDI -->
+    <usb-device vendor-id="1027" />
+</resources>

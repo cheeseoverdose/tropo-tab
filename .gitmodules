@@ -1,0 +1,9 @@
+[submodule "third_party/libwebp"]
+	path = third_party/libwebp
+	url = https://github.com/webmproject/libwebp
+[submodule "third_party/usb-serial-for-android"]
+	path = third_party/usb-serial-for-android
+	url = https://github.com/mik3y/usb-serial-for-android
+[submodule "tropo-pi"]
+	path = tropo-pi
+	url = https://github.com/cheeseoverdose/tropo-pi

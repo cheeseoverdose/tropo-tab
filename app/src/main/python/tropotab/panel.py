@@ -1,0 +1,454 @@
+# panel.py - the app's own process: the Pi's panel (tropo_pi.py, its web server) for the app's window, and what a Pi runs beside
+# it: the home station's mailbox, what is fetched each hour, the photos asked for over the air. It has the other two programs
+# started and stopped (worker.py), as systemctl does there.
+
+import hashlib
+import json
+import os
+import re
+import shutil
+import sys
+import threading
+import time
+import traceback
+
+from . import cards, door, droid, jobs, log, page, patches, paths, proc, serialport, settings, update, webp, worker
+
+PORTS = range(8088, 8099)           # the panel's own address on the tablet: the first of these that is free
+OTHERS = 8080                       # ... and on its Wi-Fi, while it is open to other devices
+UNITS = {"tropo-bridge.service": "bridge", "tropo-sstv.service": "sstv"}
+FONT = os.path.join(paths.WEB, "DejaVuSans-Bold.ttf")
+
+
+# --- The two other programs, as systemctl has them ----------------------------------------------------------------------------
+
+class Programs:
+    def __init__(self):
+        self.lock = threading.RLock()
+
+    def start(self, name, wait=30.0):
+        with self.lock:
+            os.makedirs(paths.BRIDGE_RUN, exist_ok=True)
+            if not droid.program_start(name):
+                return 1, "", "Android didn't start it"
+            end = time.monotonic() + wait
+            while not worker.running(name) and time.monotonic() < end:
+                time.sleep(0.1)
+        return 0, "", ""
+
+    def stop(self, name):
+        with self.lock:
+            if not droid.program_stop(name):
+                return 1, "", "It didn't stop: close Tropo Tab and open it again"
+            # What it was doing is over: gone with it, as systemd clears a service's folder in /run
+            folder = paths.BRIDGE_RUN if name == "bridge" else paths.SSTV_RUN
+            shutil.rmtree(folder, ignore_errors=True)
+            os.makedirs(folder, exist_ok=True)
+        return 0, "", ""
+
+    def ctl(self, action, unit="", *more):
+        name = UNITS.get(unit)
+        if action == "poweroff":
+            droid.quit()
+            return 0, "", ""
+        if name is None:
+            return 4, "unknown", ""
+        if action == "is-active":
+            # Wanted counts as running: one that is being started, or started again after a fault, has the cable next
+            return (0, "active", "") if droid.program_wanted(name) else (3, "inactive", "")
+        if action == "start":
+            return self.start(name)
+        if action == "stop":
+            return self.stop(name)
+        if action == "restart":
+            self.stop(name)
+            return self.start(name)
+        return 1, "", "not on a tablet"
+
+
+# --- The tablet, as the page shows the Pi --------------------------------------------------------------------------------------------
+
+class Tablet:
+    def __init__(self):
+        self.about = droid.about()
+        self._now = (0.0, None)
+        self._net = (0.0, None)
+
+    def now(self):
+        """What changes (asked every 3 s at most: the page asks each second)"""
+        if self._now[1] is None or time.monotonic() - self._now[0] > 3:
+            v = droid.now()
+            plug = droid.sound_plugged(False)
+            v["jack"] = plug["name"] if plug else None
+            v["listen"] = droid.sound_plugged(True) is not None
+            v["cables"] = droid.usb_list()
+            self._now = (time.monotonic(), v)
+        return self._now[1]
+
+    def network(self):
+        if self._net[1] is None or time.monotonic() - self._net[0] > 10:
+            self._net = (time.monotonic(), droid.network())
+        return self._net[1]
+
+    def status(self):
+        """tropo_pi.pi_status() of a tablet"""
+        n = self.now()
+        return {"time": time.time(), "uptime": n["uptime"], "free_mb": n["free_mb"], "addresses": n["addresses"],
+                "clock_synced": True, "card": n["jack"], "wifi_name": None, "read_only": False, "wifi_adapter": False,
+                "wifi_band": None, "wifi_5": False,
+                "tab": {"cables": [{k: c[k] for k in ("name", "allowed")} for c in n["cables"]], "battery": n["battery"],
+                        "charging": n["charging"]}}
+
+
+# --- The panel, fitted to the tablet --------------------------------------------------------------------------------------------------
+
+class Panel:
+    def __init__(self, folder):
+        self.folder = folder
+        self.programs = Programs()
+        self.tablet = Tablet()
+        self.door = door.Door(paths.DATA)
+        self.pages = page.Pages(folder)
+        self.updates = update.Updates(self.tablet.about)
+        self.fetching = None
+        self.guest = None                   # the second server, while the panel is open to other devices
+        proc.add(systemctl=self.programs.ctl, journalctl=self._journal,
+                 timedatectl=lambda *a: (0, "yes", ""),        # (Android keeps the tablet's clock)
+                 hostname=lambda *a: (0, " ".join(self.tablet.now()["addresses"]), ""),
+                 ip=lambda *a: (0, "default", "") if self.tablet.network()["online"] else (0, "", ""))
+        import camera
+        import tropo_pi
+        self.tp = tropo_pi
+        self._fit(tropo_pi, camera)
+        self._routes(tropo_pi.app)
+
+    @staticmethod
+    def _journal(*a):
+        unit = a[a.index("-u") + 1] if "-u" in a else ""
+        return 0, log.tail(UNITS.get(unit, "panel"), int(a[a.index("-n") + 1]) if "-n" in a else 40), ""
+
+    def _fit(self, tp, camera):
+        """What of the panel's names a Raspberry Pi"""
+        import pi_update
+        import radio_panel
+        patches.stores()
+        tp.FONT = camera.FONT = FONT
+        tp.pi_status, tp.pi_slow = self.tablet.status, self.tablet.status
+        tp.card_read_only = pi_update.read_only = lambda *a: False
+        tp.sound_card = lambda: ("tablet", (droid.sound_plugged(False) or {}).get("name"))
+        radio_panel.tool = jobs.tool(radio_panel)
+        from . import camera as own
+        own.install(camera, tp.CAM)
+        # The aerial photos: whoever loads them, only their overview comes
+        begin, lines = tp.AERIAL.start, tp.AERIAL.lines
+        tp.AERIAL.start = lambda files: begin(cards.overview(files))
+        tp.AERIAL.lines = lambda: lines() + ["On this tablet: their overview, zooms up to %d." % cards.PHOTOS_TO]
+        self.loader = cards.Loader({"sea": tp.SEA, "aerial": tp.AERIAL})
+        # The panel asking itself (a camera photo sent on) needs no pass
+        ask = tp.inner
+
+        def inner(*a, **kw):
+            self.door.inside.yes = True
+            try:
+                return ask(*a, **kw)
+            finally:
+                self.door.inside.yes = False
+        tp.inner = inner
+
+    # --- Its pages ---
+
+    def _text(self, text, kind, keep=False):
+        from flask import Response, request
+        r = Response(text, mimetype=kind)
+        r.set_etag(hashlib.sha256(text.encode()).hexdigest()[:32])
+        r.headers["Cache-Control"] = "no-cache"
+        return r.make_conditional(request)
+
+    def _routes(self, app):
+        from flask import abort, jsonify, request, send_file
+
+        import nzart_store
+        import radio_panel
+        tp, V = self.tp, app.view_functions
+        first = app.before_request_funcs.setdefault(None, [])
+        first[:] = [self.door.ask] + [f for f in first if f is not tp.captive_portal]
+
+        def pi(name, kind="text/javascript"):
+            return lambda **kw: self._text(self.pages.get(name % kw if kw else name), kind)
+
+        def sea3d_js(name):
+            if not re.fullmatch(r"\w+", name) or not os.path.isfile(os.path.join(self.folder, "sea3d", name + ".js")):
+                abort(404)
+            return self._text(self.pages.get("sea3d/" + name + ".js"), "text/javascript")
+        V["index"], V["sea3d_page"] = pi("panel.html", "text/html"), pi("sea3d/index.html", "text/html")
+        V["map_js"], V["sat_js"], V["sea3d_js"] = pi("map.js"), pi("sat.js"), sea3d_js
+        V["radio.pi_link_js"] = lambda: self._text(self.pages.get("pi_link.js") + "\n" + page.own("tab-save.js"),
+                                                   "text/javascript")
+        V["manifest"] = lambda: jsonify(name="Tropo Tab", short_name="Tropo Tab", start_url="/", display="standalone",
+                                        background_color="#101418", theme_color="#101418",
+                                        icons=[{"src": "/icon.png", "sizes": "192x192", "type": "image/png"}])
+        V["icon"] = lambda: send_file(os.path.join(paths.WEB, "icon.png"), mimetype="image/png")
+        V["api_update"] = lambda: jsonify(ok=True, installed=None, newest=None, newest_error="", run={}, read_only=False)
+
+        editor = V["radio.editor_page"]
+
+        def editor_page():
+            r = app.make_response(editor())
+            if r.status_code == 200:            # (its styles for a finger, and a way out of the tablet's own sizes)
+                r.set_data(r.get_data(as_text=True).replace("Tropo Pi", "Tropo Tab"))
+            return r
+        V["radio.editor_page"] = editor_page
+
+        @app.after_request
+        def in_our_words(r):
+            if r.mimetype == "application/json" and request.path.startswith("/api/") and not r.direct_passthrough:
+                data = r.get_data()
+                if b" Pi" in data:
+                    # (a place's note is the user's own: only an error is the program's there)
+                    mine = {"error"} if request.path.startswith("/api/places") else page.TOLD
+                    r.set_data(json.dumps(page.told(json.loads(data), names=mine)))
+            return r
+
+        for name, kind in (("tab.css", "text/css"), ("tab.js", "text/javascript"), ("tab-head.js", "text/javascript"),
+                           ("tab-save.js", "text/javascript")):
+            app.add_url_rule("/" + name, "tab_" + name.replace(".", "_").replace("-", "_"),
+                             lambda name=name, kind=kind: self._text(page.own(name), kind))
+
+        ok = tp.ok
+
+        @app.route("/api/tab")
+        def api_tab():
+            return ok(**self.view(by=self.door.known()))
+
+        @app.route("/api/tab/set", methods=["POST"])
+        def api_tab_set():
+            j = request.get_json(force=True) or {}
+            if "boot" in j:
+                droid.at_boot(bool(j.pop("boot")))
+            if j:
+                was = settings.get("others")
+                if j.get("others") is False or (j.get("others") and not was):
+                    self.door.forget()              # off: every other device out; on: a code of its own each time
+                settings.put(**j)
+                self.others()
+                if "camera" in j:
+                    tp.CAM.lost()
+            return ok(**self.view(by=self.door.known()))
+
+        @app.route("/api/tab/load", methods=["POST"])
+        def api_tab_load():
+            """A map from the card in the tablet's slot: {kind: sea or aerial}, or {stop: true}"""
+            j = request.get_json(force=True) or {}
+            if j.get("stop"):
+                self.loader.stop()
+            else:
+                self.loader.start(str(j.get("kind")))
+            return ok(maps=self.loader.view())
+
+        @app.route("/api/tab/update", methods=["POST"])
+        def api_tab_update():
+            j = request.get_json(force=True) or {}
+            if j.get("op") == "look":
+                self.updates.look()
+            elif j.get("op") == "get":
+                self.updates.start()
+            else:
+                raise ValueError("op: look or get")
+            return ok(update=self.updates.view())
+
+        @app.route("/tab/pdf/<name>")
+        def tab_pdf(name):
+            """One of NZART's PDFs in the window: Android's browser part shows none itself"""
+            path = nzart_store.file_path(name)
+            if path is None or not name.lower().endswith(".pdf"):
+                abort(404)
+            try:
+                n = droid.pdf_pages(path)
+            except OSError as e:
+                raise ValueError("The PDF doesn't open: %s" % e)
+            imgs = "".join('<img loading="lazy" src="/tab/pdf/%s/%d.png" alt="Page %d">' % (name, i + 1, i + 1)
+                           for i in range(n))
+            return self._text('<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width='
+                              'device-width, initial-scale=1"><title>%s</title><style>body{margin:0;background:#2a323a}img{'
+                              'display:block;width:100%%;min-height:60vh;background:#fff;margin-bottom:8px}</style></head>'
+                              '<body>%s</body></html>' % (name.rsplit(".", 1)[0].replace("-", " "), imgs), "text/html")
+
+        pdf_lock = threading.Lock()
+
+        @app.route("/tab/pdf/<name>/<int:n>.png")
+        def tab_pdf_page(name, n):
+            path = nzart_store.file_path(name)
+            if path is None or not name.lower().endswith(".pdf") or n < 1:
+                abort(404)
+            folder = os.path.join(paths.RUN, "pdf")
+            os.makedirs(folder, exist_ok=True)
+            st = os.stat(path)
+            png = os.path.join(folder, "%s-%d-%d.png" % (hashlib.sha256(name.encode()).hexdigest()[:12], st.st_mtime, n))
+            with pdf_lock:
+                if not os.path.exists(png):
+                    try:
+                        droid.pdf_page(path, n - 1, 170, 2600, png + ".part")
+                    except OSError:
+                        abort(404)
+                    os.replace(png + ".part", png)
+            return send_file(png, mimetype="image/png", max_age=3600)
+        assert radio_panel
+
+    def view(self, by="app"):
+        """/api/tab: what the tablet's own cards show"""
+        n = self.tablet.now()
+        others = self.guest is not None
+        v = {"app": by == "app", "about": self.tablet.about, "now": {k: n[k] for k in (
+            "battery", "charging", "battery_c", "free_mb", "may", "bluetooth", "jack", "listen", "uptime")},
+            "cables": [{k: c[k] for k in ("name", "chip", "product", "allowed")} for c in n["cables"]],
+            "maps": self.loader.view(), "set": settings.all(), "boot": droid.at_boot(), "update": self.updates.view(),
+            "net": {k: self.tablet.network()[k] for k in ("online", "free")},
+            "others": {"on": others, "addresses": ["http://%s:%d" % (a, OTHERS) for a in n["addresses"]] if others else []}}
+        if by == "app":
+            v["others"]["code"] = self.door.code
+        return v
+
+    # --- Its servers ---
+
+    def others(self):
+        """The panel open to other devices on the Wi-Fi, or not, as the setting says"""
+        from waitress import create_server
+        want = settings.get("others")
+        self.door.others = want
+        if want and self.guest is None:
+            try:
+                self.guest = create_server(self.tp.app, host="0.0.0.0", port=OTHERS, threads=6, ident="Tropo Tab")
+            except OSError as e:
+                settings.put(others=False)
+                self.door.others = False
+                raise ValueError("Port %d is taken by another app: %s" % (OTHERS, e))
+            threading.Thread(target=self.guest.run, daemon=True, name="others").start()
+        elif not want and self.guest is not None:
+            g, self.guest = self.guest, None
+            g.close()
+
+    def server(self):
+        from waitress import create_server
+        why = None
+        for port in PORTS:
+            try:
+                s = create_server(self.tp.app, host="127.0.0.1", port=port, threads=8, ident="Tropo Tab")
+            except OSError as e:
+                why = e
+                continue
+            return s, "http://127.0.0.1:%d" % port
+        raise RuntimeError("No port is free for the panel: %s" % why)
+
+    # --- What goes on beside them ---
+
+    def fetches(self):
+        """The Pi's hourly timer (tropo-fetch.service): a newer build of the radio's firmware, NZART's maps, the satellites;
+        and on a Wi-Fi that costs nothing the 3D sea floor's map, once"""
+        import fw_store
+        import nzart_store
+        import sat_store
+        import sea3d_store
+        try:
+            os.setpriority(os.PRIO_PROCESS, threading.get_native_id(), 10)
+        except OSError:
+            pass
+        last, wait = None, 60
+        while True:
+            time.sleep(wait)
+            wait = 60
+            try:
+                net = droid.network()
+                if not net["online"] or (last is not None and time.monotonic() - last < 3600):
+                    continue
+                last = time.monotonic()
+                self.fetching = "maps and firmware"
+                for get in (fw_store.fetch, nzart_store.fetch, sat_store.fetch):
+                    get()
+                if self.updates.due():
+                    self.updates.look()
+                if net["free"]:
+                    self.fetching = "the 3D sea floor"
+                    sea3d_store.fetch()
+            except Exception:                   # one that goes wrong must not be the last
+                traceback.print_exc()
+            finally:
+                self.fetching = None
+
+    def mailbox(self):
+        """tropo-mail.service: nothing to do until More > Mail makes this the home station"""
+        import mail_home
+        while True:
+            try:
+                mail_home.main()
+            except (Exception, SystemExit):
+                traceback.print_exc()
+            time.sleep(30)
+
+    def busy(self):
+        """Something that Android isn't to put to sleep, but for what the cable keeps it awake for"""
+        import radio_panel
+        import sea3d_store
+        return bool(self.tp.sender.busy() or radio_panel.jobs.running() or radio_panel.link.session or self.loader.busy() or
+                    self.updates.get["running"] or self.fetching or droid.program_wanted("sstv") or sea3d_store.busy() or
+                    self.guest is not None)
+
+    def tells(self):
+        """The app's notification, and what it needs to know to rest or stop"""
+        import radio_panel
+        while True:
+            try:
+                st = self.tp.bridge_status().get("gps") or {}
+                cables = droid.usb_list()
+                job = radio_panel.jobs.job
+                if job is not None and job.finished is None:
+                    line = job.title
+                elif cables and not any(c["allowed"] for c in cables):
+                    line = "A cable is in: open Tropo Tab to allow it"
+                elif st.get("state") in ("connected", "copying", "up to date"):
+                    line = "The radio is on the cable"
+                elif cables:
+                    line = "The cable is in: no answer from the radio"
+                else:
+                    line = "No cable"
+                droid.panel_state(line, self.busy(), settings.get("stay"))
+            except Exception:
+                traceback.print_exc()
+            time.sleep(4)
+
+
+def main():
+    began = time.monotonic()
+    droid.panel_doing("Starting")
+    for name in UNITS.values():             # left from a start that Android cut short: it may still have the cable
+        droid.program_stop(name)
+    folder = paths.setup(first=True)
+    log.start("panel")
+    proc.install()
+    serialport.install()
+    patches.new_start()
+    droid.panel_doing("Starting the panel")
+    sys.argv = ["tropo_pi.py"]
+    webp.install()
+    p = Panel(folder)
+    os.makedirs(p.tp.PHOTOS, exist_ok=True)
+    # Everything the other processes import, imported here first: it unpacks what they need, once
+    import sstv_rx
+    import tropo_bridge
+    import bleak
+    assert sstv_rx and tropo_bridge and bleak
+    server, at = p.server()
+    try:
+        p.others()
+    except ValueError as e:
+        print(e, flush=True)
+    for name, f in (("camera", p.tp.cam_loop), ("mail", p.mailbox), ("fetch", p.fetches), ("tells", p.tells)):
+        threading.Thread(target=f, daemon=True, name=name).start()
+    droid.panel_ready(at, p.door.key)
+    print(time.strftime("%H:%M:%S"), "Tropo Tab %s at %s after %.1f s" % (p.tablet.about.get("version"), at,
+                                                                         time.monotonic() - began), flush=True)
+    if p.tablet.about.get("debug"):         # (tests/on_device.py asks as the app's window does)
+        with open(os.path.join(paths.RUN, "pass"), "w") as f:
+            f.write(p.door.key)
+    open(paths.STARTED, "w").close()
+    threading.Thread(target=p.programs.start, args=("bridge",), daemon=True, name="bridge").start()
+    server.run()

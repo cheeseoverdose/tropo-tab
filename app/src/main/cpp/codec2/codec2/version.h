@@ -1,0 +1,8 @@
+/* What codec2's CMake writes from cmake/version.h.in, for the 1.2.0 these files are from */
+#ifndef CODEC2_HAVE_VERSION
+#define CODEC2_HAVE_VERSION
+#define CODEC2_VERSION_MAJOR 1
+#define CODEC2_VERSION_MINOR 2
+#define CODEC2_VERSION_PATCH 0
+#define CODEC2_VERSION "1.2.0"
+#endif

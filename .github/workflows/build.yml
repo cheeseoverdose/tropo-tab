@@ -1,0 +1,76 @@
+# Builds the app, tries it, and on a push to main publishes it as the newest release (the app updates itself from there).
+name: Build
+on:
+  push:
+    branches: [main]
+    paths-ignore: ["**.md"]
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      try:
+        description: Try it on emulators too
+        type: boolean
+        default: true
+permissions:
+  contents: write
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  app:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: true
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ hashFiles('**/*.gradle.kts', 'gradle/wrapper/gradle-wrapper.properties', 'requirements.txt') }}
+          restore-keys: gradle-
+      - name: The signing key
+        if: github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tools/keystore.sh "$RUNNER_TEMP/key"
+          echo "TAB_KEYSTORE=$RUNNER_TEMP/key/tropo-tab.jks" >> "$GITHUB_ENV"
+          pass=$(cat "$RUNNER_TEMP/key/password")
+          echo "::add-mask::$pass"
+          echo "TAB_KEYSTORE_PASSWORD=$pass" >> "$GITHUB_ENV"
+      - name: Build it for the tablet
+        env:
+          TAB_CODE: ${{ github.run_number }}
+        run: ./gradlew --no-daemon --stacktrace :app:assembleRelease
+      - name: Build it for emulators
+        env:
+          TAB_CODE: ${{ github.run_number }}
+        run: |
+          ./gradlew --no-daemon :app:assembleDebug -Pabis=x86,x86_64
+          mkdir -p out && mv app/build/outputs/apk/debug/app-debug.apk out/emulator.apk
+          ./gradlew --no-daemon :app:assembleDebug -Pabis=armeabi-v7a
+          mv app/build/outputs/apk/debug/app-debug.apk out/emulator-arm.apk
+      - name: What it is
+        run: |
+          cp app/build/outputs/apk/release/app-release.apk out/tropo-tab.apk
+          tools=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          "$tools/apksigner" verify --print-certs -v out/tropo-tab.apk | grep -v "^WARNING"
+          "$tools/aapt2" dump badging out/tropo-tab.apk | grep -E "^(package|sdkVersion|targetSdkVersion|native-code|uses-permission)"
+          unzip -l out/tropo-tab.apk | grep -E "lib/|\.imy|pi\.zip"
+          ls -l out
+      - uses: actions/upload-artifact@v4
+        with:
+          name: apk
+          path: out
+          retention-days: 7

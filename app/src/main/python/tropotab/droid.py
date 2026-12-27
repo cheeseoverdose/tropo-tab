@@ -1,0 +1,259 @@
+# droid.py - the tablet as the rest of tropotab sees it: plain functions, plain values, and OSError with words for people when
+# something doesn't work. On the tablet they are the app's Java classes; the tests put tests/fake_tablet.py in their place
+# (TROPOTAB_FAKE), so that everything above this runs on a computer too.
+
+import importlib
+import json
+import os
+
+from . import standin
+
+FAKE = os.environ.get("TROPOTAB_FAKE")
+
+
+class _Java:
+    """The app's own classes (app/src/main/java/tropo/tab), looked up as they are used"""
+
+    def __init__(self):
+        from java import jclass
+        self._jclass = jclass
+        self._have = {}
+        self.context = self.cls("App").context()
+
+    def cls(self, name):
+        if name not in self._have:
+            self._have[name] = self._jclass("tropo.tab." + name)
+        return self._have[name]
+
+    @staticmethod
+    def said(e):
+        """A Java exception's words"""
+        text = None
+        try:
+            text = e.getMessage()
+        except Exception:
+            pass
+        return str(text or e)
+
+
+class _Wrap:
+    """A Java object whose methods raise OSError, and whose byte arrays come as bytes"""
+
+    def __init__(self, obj):
+        self._obj = obj
+
+    def __getattr__(self, name):
+        f = getattr(self._obj, name)
+
+        def call(*a):
+            return _call(f, *a)
+        return call
+
+
+def _call(f, *a):
+    try:
+        r = f(*a)
+    except Exception as e:
+        raise OSError(_Java.said(e)) from None
+    if r is not None and type(r).__name__ == "jarray('B')":
+        return bytes(r)
+    return r
+
+
+_java = None
+
+
+def _j(name):
+    global _java
+    if _java is None:
+        _java = _Java()
+    return _java.cls(name)
+
+
+def _ctx():
+    _j("App")
+    return _java.context
+
+
+# --- Where the app keeps things -----------------------------------------------------------------------------------------
+
+def files_dir():
+    return str(_ctx().getFilesDir().getPath())
+
+
+def out_dir():
+    """What is put here can be given to another app (an update to the installer)"""
+    d = os.path.join(str(_ctx().getCacheDir().getPath()), "out")
+    os.makedirs(d, exist_ok=True)
+    return d
+
+
+def apk():
+    return str(_ctx().getPackageCodePath())
+
+
+def native_lib():
+    """What ctypes opens the C library by"""
+    d = os.path.join(str(_ctx().getApplicationInfo().nativeLibraryDir), "libtropotab.so")
+    return d if os.path.exists(d) else "libtropotab.so"
+
+
+# --- The programming cable -------------------------------------------------------------------------------------------------
+
+def usb_list():
+    """[{"name", "vid", "pid", "chip", "product", "allowed"}]"""
+    return json.loads(str(_call(_j("Usb").list, _ctx()))) + standin.ports(files_dir(), _debug())
+
+
+def usb_open(name, baud, bits, stop, parity):
+    """The cable open: .read(n, ms), .write(bytes, ms), .waiting(), .forget(), .drain(), .unsent(), .set(baud, bits, stop,
+    parity), .lines(dtr, rts), .close()"""
+    if name.startswith("tcp:"):
+        return standin.Port(name)
+    return _Wrap(_call(_j("UsbPort").open, _ctx(), name, baud, bits, stop, parity))
+
+
+# --- Bluetooth --------------------------------------------------------------------------------------------------------------
+
+def ble_trouble():
+    """What keeps the tablet from looking for Bluetooth devices, in words, or None"""
+    t = _call(_j("Ble").trouble, _ctx())
+    return None if t is None else str(t)
+
+
+class _Scan:
+    def __init__(self, obj):
+        self._w = _Wrap(obj)
+
+    def next(self, ms):
+        r = self._w.next(ms)
+        return None if r is None else json.loads(str(r))
+
+    def stop(self):
+        self._w.stop()
+
+
+def ble_scan(service):
+    return _Scan(_call(_j("Ble$Scan"), _ctx(), service))
+
+
+def ble_link(address, ms):
+    """A device connected: .connected(), .read(uuid, ms), .close()"""
+    return _Wrap(_call(_j("Ble$Link"), _ctx(), address, ms))
+
+
+# --- Sound --------------------------------------------------------------------------------------------------------------------
+
+def sound_plugged(listening):
+    """{"id", "name", "usb"} of what a radio's sound cable is plugged into, or None"""
+    r = _call(_j("Sound").plugged, _ctx(), bool(listening))
+    return None if r is None else json.loads(str(r))
+
+
+def sound_play(wav):
+    """A WAV on its way out: .ended(ms), .stop(), .error()"""
+    return _Wrap(_call(_j("Sound$Play"), _ctx(), wav))
+
+
+def sound_listen(rate):
+    """What comes in: .read(bytes), .stop()"""
+    return _Wrap(_call(_j("Sound$Listen"), _ctx(), rate))
+
+
+def media_sound(path, most_s):
+    """A recording's sound as Android reads it: (its rate, 16-bit samples of one channel as bytes)"""
+    p = _call(_j("Media").sound, path, int(most_s))
+    return int(p.rate), bytes(p.data)
+
+
+# --- PDFs, the camera ----------------------------------------------------------------------------------------------------------
+
+def pdf_pages(path):
+    return int(_call(_j("Media").pages, path))
+
+
+def pdf_page(path, page, dpi, most, png):
+    _call(_j("Media").page, path, int(page), int(dpi), int(most), png)
+
+
+def cam_find(front):
+    """The number of the camera that looks away from the screen (or at who holds it), or -1"""
+    return int(_call(_j("Cam").find, bool(front)))
+
+
+def cam_open(number, live, still):
+    """The camera open: .live(ms, quality), .photo(), .close()"""
+    return _Wrap(_call(_j("Cam"), _ctx(), int(number), int(live), int(still)))
+
+
+# --- The tablet itself -----------------------------------------------------------------------------------------------------------
+
+def now():
+    return json.loads(str(_call(_j("Tablet").now, _ctx())))
+
+
+def about():
+    return json.loads(str(_call(_j("Tablet").about, _ctx())))
+
+
+_is = {}
+
+
+def _debug():
+    """Whether this is a debug build of the app"""
+    if "debug" not in _is:
+        _is["debug"] = bool(about().get("debug"))
+    return _is["debug"]
+
+
+def network():
+    """{"online", "free", "wifi"}"""
+    return json.loads(str(_call(_j("Tablet").network, _ctx())))
+
+
+def cards():
+    """The memory cards the app may read: [{"path", "name", "usb"}]"""
+    return json.loads(str(_call(_j("Tablet").cards, _ctx())))
+
+
+def program_start(name):
+    """The bridge ("bridge") or the SSTV receiver ("sstv") wanted, in a process of its own"""
+    return bool(_call(_j("Programs").start, _ctx(), name))
+
+
+def program_stop(name):
+    """... and not wanted, its process gone when this returns: whether it has"""
+    return bool(_call(_j("Programs").stop, _ctx(), name))
+
+
+def program_wanted(name):
+    return bool(_call(_j("Programs").wanted, name))
+
+
+def panel_ready(address, key):
+    _call(_j("PanelService").ready, address, key)
+
+
+def panel_doing(text):
+    _call(_j("PanelService").doing, text)
+
+
+def panel_state(text, busy, stay):
+    _call(_j("PanelService").state, text, bool(busy), bool(stay))
+
+
+def at_boot(yes=None):
+    """Whether Tropo Tab starts with the tablet; yes: set"""
+    p = _ctx().getSharedPreferences("tab", 0)
+    if yes is not None:
+        p.edit().putBoolean("at_boot", bool(yes)).commit()
+    return bool(p.getBoolean("at_boot", False))
+
+
+def quit():
+    _call(_j("PanelService").quit, _ctx())
+
+
+if FAKE:
+    _fake = importlib.import_module(FAKE)
+    globals().update({k: getattr(_fake, k) for k in dir(_fake) if not k.startswith("_") and callable(getattr(_fake, k))})
