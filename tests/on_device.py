@@ -17,6 +17,7 @@ import os
 import re
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 import urllib.error
@@ -65,7 +66,8 @@ class Device:
     def install(self):
         adb("uninstall", APP, check=False)
         adb("install", "-r", "-t", self.a.apk, timeout=600)
-        for p in ("ACCESS_FINE_LOCATION", "RECORD_AUDIO", "CAMERA", "READ_EXTERNAL_STORAGE", "WRITE_EXTERNAL_STORAGE"):
+        for p in ("ACCESS_FINE_LOCATION", "RECORD_AUDIO", "CAMERA", "READ_EXTERNAL_STORAGE", "WRITE_EXTERNAL_STORAGE",
+                  "BLUETOOTH_SCAN", "BLUETOOTH_CONNECT"):
             sh("pm grant %s android.permission.%s" % (APP, p), check=False)
         sh("settings put global window_animation_scale 0; settings put global transition_animation_scale 0", check=False)
 
@@ -198,6 +200,24 @@ def works(d, radio):
     rx = d.until(lambda: d.ask("/api/status")["rx"], lambda r: r["service"] == "active" and r.get("state") in ("listening", "no sound card"), 60, "listening")
     d.ask("/api/rx/stop", {})
     step("the SSTV receiver in its own process: " + rx["state"])
+
+    # The T-Deck's card in the tablet's slot (a small one, made here): the sea floor, and of the aerial photos the overview
+    slot = [v for v in sh("ls /storage").split() if re.match(r"^[0-9A-F]{4}-[0-9A-F]{4}$", v)]
+    if slot:
+        with tempfile.TemporaryDirectory() as tmp:
+            t.card(tmp)
+            adb("push", os.path.join(tmp, "maps"), "/storage/%s/" % slot[0])
+        d.until(lambda: d.ask("/api/tab")["maps"]["cards"], lambda c: c and c[0]["sea"] and c[0]["aerial"], 30, "the card")
+        for kind in ("sea", "aerial"):
+            d.ask("/api/tab/load", {"kind": kind})
+            v = d.until(lambda: d.ask("/api/tab")["maps"]["load"], lambda v: not v["running"], 60, "the map from the card")
+            assert v["error"] is None and v["done"] == v["total"], v
+        m = d.ask("/api/maps")
+        assert (m["sea"]["zmax"], m["aerial"]["zmax"], m["aerial"]["files"]) == (12, 13, 2), m
+        assert d.ask("/maps/aerial/%s/12/4042/2487" % m["aerial"]["v"], raw=True)[:2] == b"\xff\xd8"
+        step("the T-Deck's card read in the slot: the sea floor, and the photos up to zoom 13")
+    else:
+        step("no memory card here")
 
     # Other devices
     v = d.ask("/api/tab/set", {"others": True})

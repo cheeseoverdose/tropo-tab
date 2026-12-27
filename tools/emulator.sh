@@ -18,7 +18,7 @@ export ANDROID_AVD_HOME="${ANDROID_AVD_HOME:-$HOME/.android/avd}"          # (th
 mkdir -p "$ANDROID_AVD_HOME"
 ram=2048                        # as the tablet has; the newer Androids don't get by on that
 [ "$api" -lt 31 ] || ram=4096
-echo no | "$bin/avdmanager" create avd --force -n tab -k "$image" > /dev/null
+echo no | "$bin/avdmanager" create avd --force -n tab -k "$image" -c 128M > /dev/null
 cat >> "$ANDROID_AVD_HOME/tab.avd/config.ini" <<-END
 	hw.lcd.width=800
 	hw.lcd.height=1280
