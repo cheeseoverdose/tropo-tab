@@ -77,7 +77,8 @@ public final class Sound {
             final AudioManager m = manager(c);
             final AudioDeviceInfo to = device(c, false);
             int out = AudioFormat.CHANNEL_OUT_MONO;
-            int size = Math.max(AudioTrack.getMinBufferSize(fmt[0], out, AudioFormat.ENCODING_PCM_16BIT), fmt[0] / 2);
+            // Half a second of it, in whole samples: SSTV's 22050 a second is no even number when halved
+            int size = Math.max(AudioTrack.getMinBufferSize(fmt[0], out, AudioFormat.ENCODING_PCM_16BIT), fmt[0] / 2 * 2);
             final AudioTrack t = new AudioTrack(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA)
                     .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build(),
                     new AudioFormat.Builder().setSampleRate(fmt[0]).setChannelMask(out)
