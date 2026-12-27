@@ -43,6 +43,10 @@ public final class ViewActivity extends Activity {
         return inFront > 0;
     }
 
+    private int dp(int n) {
+        return Math.round(n * getResources().getDisplayMetrics().density);
+    }
+
     @Override
     protected void onCreate(Bundle kept) {
         super.onCreate(kept);
@@ -52,7 +56,7 @@ public final class ViewActivity extends Activity {
             finish();
             return;
         }
-        int dark = Color.rgb(16, 20, 24), d = Math.round(getResources().getDisplayMetrics().density);
+        int dark = Color.rgb(16, 20, 24);
         getWindow().setStatusBarColor(dark);
         getWindow().setNavigationBarColor(dark);
         LinearLayout all = new LinearLayout(this);
@@ -70,7 +74,7 @@ public final class ViewActivity extends Activity {
         title.setTextColor(Color.rgb(230, 238, 233));
         title.setTextSize(17);
         title.setSingleLine();
-        title.setPadding(8 * d, 0, 16 * d, 0);
+        title.setPadding(dp(8), 0, dp(16), 0);
         Button save = new Button(this, null, android.R.attr.borderlessButtonStyle);
         save.setText("Save");
         save.setTextSize(17);
@@ -99,7 +103,7 @@ public final class ViewActivity extends Activity {
                 save.setOnClickListener(b -> web.keep(f, t2));
             });
         };
-        all.addView(bar, new LinearLayout.LayoutParams(-1, 48 * d));
+        all.addView(bar, new LinearLayout.LayoutParams(-1, dp(48)));
         all.addView(web, new LinearLayout.LayoutParams(-1, 0, 1));
         all.setOnApplyWindowInsetsListener((v, in) -> {
             if (Build.VERSION.SDK_INT >= 35) {
