@@ -43,4 +43,5 @@ done
 sleep 5
 adb shell input keyevent 82 || true
 adb shell settings put system screen_off_timeout 1800000 || true
+adb shell settings put global hide_error_dialogs 1 || true          # (its home screen is often too slow for Android's liking)
 echo "Android $(adb shell getprop ro.build.version.release | tr -d '\r') ($(adb shell getprop ro.product.cpu.abilist | tr -d '\r')), up in $((n * 2)) s"

@@ -296,7 +296,7 @@ def looks(d, radio):
         time.sleep(4)
         for name in ("sum", "msg", "pics", "gps", "more", "pi", "cam", "wx") if way == 0 else ("sum", "gps", "pi"):
             g.run("go('s-%s')" % name)
-            time.sleep(5 if name == "gps" else 2.5)
+            time.sleep(12 if name == "gps" else 4)
             wide = g.run("document.documentElement.scrollWidth - innerWidth")
             assert wide <= 0, "%s is %d px wider than the window" % (name, wide)
             d.shot(name + ("-sideways" if way else ""))
