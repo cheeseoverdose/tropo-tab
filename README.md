@@ -29,6 +29,11 @@ Android from 7.0 with a USB port that takes devices.
 3. Open **Tropo Tab**. The first start takes a minute or so, while it unpacks.
 4. Plug the adapter into the tablet, the cable into the adapter, **then** the cable into the radio, and switch the radio on.
    Android asks whether Tropo Tab may use the cable: tick the box so it doesn't ask again, and **OK**.
+5. **More > The tablet** has what Android lets it use (Bluetooth for the Kestrel, the microphone, the camera, files): allow what
+   you want of it there.
+
+Leave it on the home Wi-Fi for a while the first time: it fetches the radio's firmware, NZART's maps and band plans, the
+satellites and the 3D sea floor by itself.
 
 Pulling out: the radio's end first, then the tablet's. The cable's data line is also the radio's PTT, and a cable that has lost
 its power may hold it down.
@@ -114,12 +119,17 @@ python3 tests/run_here.py --firmware ../tropo      # the page, at the address it
 
 ## What has been tried
 
-- Tropo Pi's own tests on the stand-ins, and the app's own, on a computer.
-- The app on Android emulators, with the simulated radio over the network in the cable's place. The workflow does that for
-  every build.
+- **On a computer**: Tropo Pi's own tests on the stand-ins, and the app's own, with a pretend tablet and RadioFoundry's simulated
+  radio on the cable: the radio's GPS copied, a codeplug backed up, edited and written, firmware installed, a picture sent out
+  of the headset jack and received back, maps loaded from a T-Deck's card, an update of the app.
+- **The app itself on Android emulators** with the tablet's screen (7.1, 9, 11 and 14; on 11 the same ARM code that the tablet
+  runs), with the simulated radio over the network in the cable's place: all of that again but the headset jack and the update,
+  with Tropo's newest build fetched from GitHub and installed on the simulated radio, and every page photographed in Android's
+  own browser part, the 3D sea floor too. `Build` does Android 9 for every version; the others when it is started by hand.
 
-**Not yet**: a real tablet, a real cable (Android's USB side of it), a real radio, the headset jack, a Kestrel, the tablet's
-camera, and how smooth the 3D sea floor is on a Tab A.
+**Not yet**: a real tablet, a real cable (Android's USB side of it), a real radio, the headset jack, a Kestrel, the tablet's own
+camera, and how smooth the 3D sea floor is on a Tab A. Until the cable has proved itself, look at the GPS and back the codeplug
+up first, and leave installing firmware to the Pi or RadioFoundry's web page.
 
 ## Licence
 

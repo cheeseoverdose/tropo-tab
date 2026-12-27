@@ -164,8 +164,18 @@ def works(d, radio):
             assert j["error"] is None and j["result"]["git"] == b["git"], j
             assert radio.flash["progmem"][0xC000:0xC000 + len(image)] == image and radio.restarts == 1
             step("and installed on the simulated radio: %d KB, checked, and it restarted with it" % (len(image) // 1024))
+            time.sleep(1)
             up()
             assert d.ask("/api/codeplug")["backups"], "no backup before it"
+            first = d.ask("/api/cpedit")["model"]["channels"][0]
+            d.ask("/api/cpedit/channel", dict(first, name="Tab test"))
+            d.ask("/api/cpedit/write", {})
+            j = d.until(lambda: d.ask("/api/radio/job")["job"], lambda j: j["kind"] == "cpwrite" and not j["running"], 120, "the codeplug")
+            assert j["error"] is None, j
+            time.sleep(1)
+            up()
+            assert d.ask("/api/cpedit")["model"]["channels"][0]["name"] == "Tab test"
+            step("a channel renamed in the codeplug, and that written to the radio")
         else:
             step("no build of the firmware from GitHub here: " + fw["state"]["error"])
 
