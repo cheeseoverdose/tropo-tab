@@ -78,7 +78,7 @@ has changed. Stopped, it goes on from where it was when it is started again.
 7. In the recovery: **Factory reset > Format data**. This erases the tablet.
 8. **Apply update > Apply from ADB**, and `adb sideload lineage-24.0-20261208-UNOFFICIAL-gta2swifi.zip`.
 9. **Apply update > Apply from ADB** once more, and `adb sideload tropo-os.zip`. The recovery doesn't know who signed this one, and
-   asks "Install anyway?": **Yes**.
+   asks "Install anyway?": **Yes**. (Should it want the recovery restarted first: yes to that too.)
 10. **Reboot system now.** The first start takes 5 to 15 minutes.
 
 ## Living with it

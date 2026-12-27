@@ -90,7 +90,7 @@ def held_there(d):
     # What it opens itself may come, and Home is the way back
     sh("am start -a android.settings.SETTINGS")
     d.until(in_front, lambda w: "settings" in w.lower(), 20, "Android's settings")
-    time.sleep(1)
+    time.sleep(6)
     d.shot("settings")
     press("home")
     tropo_in_front(d, "back from the settings")
@@ -119,11 +119,23 @@ def controls(d):
     its(d, {"set": {"now": int(time.time() * 1000)}})
     c = its(d, {"set": {"auto_time": True}})["controls"]
     assert c["auto_time"] and abs(int(sh("date +%s")) - time.time()) < 60
-    for turn, wide in (("side", True), ("up", False), ("auto", None)):
+    if sdk() >= 31:             # (as Android gives Tropo OS from the start)
+        sh("appops set %s WRITE_SETTINGS allow" % o.APP)
+
+    def way():
+        s = sh("dumpsys window displays")
+        w, h = map(int, re.search(r"cur=(\d+)x(\d+)", s).groups())
+        return w > h, re.search(r"mCurrentRotation=(?:ROTATION_)?(\d+)|mRotation=(\d+)", s + sh("dumpsys window")).group(0)
+    seen = []
+    for turn, wide in (("side", True), ("side", True), ("up", False), ("auto", None)):
         its(d, {"set": {"turn": turn}})
         time.sleep(3)
-        w, h = map(int, re.search(r"cur=(\d+)x(\d+)", sh("dumpsys window displays")).groups())
-        assert wide is None or (w > h) == wide, (turn, w, h)
+        seen.append(way())
+        assert wide is None or seen[-1][0] == wide, (turn, seen)
+        if turn == "side" and len(seen) == 1:
+            d.shot("sideways")
+    if sdk() >= 31:
+        assert seen[0][1] != seen[1][1], seen          # pressed again: the other way round
     step("brightness, time-out, volumes, time zone, clock and which way up: Android took all of them")
 
 
@@ -310,16 +322,15 @@ def put_in(package):
             adb("push", os.path.join(tmp, "system", "product", n), "/product/", timeout=300)
     sh("chown -R 0:0 /product/app/TropoTab /product/priv-app/TropoHelper /product/etc/tropo; find /product/app/TropoTab /product/priv-app/TropoHelper /product/etc/tropo -type d -exec chmod 755 {} +")
     print(sh("restorecon -R /product; ls -lZ /product/etc/init /product/etc/tropo /product/app/TropoTab /product/overlay | head -40"), flush=True)
-    # A set-up wizard of its own is what a new tablet starts with: not here
-    wizard = sh("cmd package query-activities --brief -a android.intent.action.MAIN -c android.intent.category.HOME", check=False)
-    print("Home screens it came with: " + " ".join(re.findall(r"\S+/\S+", wizard)), flush=True)
-    for name in re.findall(r"(\S+)/\S*(?:[Ss]etup|DefaultActivity|[Pp]rovision)\S*", wizard):
-        path = sh("pm path " + name, check=False).strip().replace("package:", "")
-        if path.startswith(("/system", "/product")):
-            print("out: " + os.path.dirname(path), flush=True)
-            sh("rm -rf " + os.path.dirname(path))
-    sh("sync")
-    print("no set-up done yet: %s" % sh("grep -c . /product/etc/init/tropo.rc"), flush=True)
+    sh("chmod 644 /product/etc/tropo/* /product/etc/init/tropo.rc /product/etc/sysconfig/tropo.xml /product/etc/permissions/privapp-permissions-tropo.xml")
+    # The emulator's own set-up, which says that it is set up before anybody has looked: a new tablet has none, once fit.sh has run
+    wizard = sh("ls -d /system/*app/*Setup* /system_ext/*app/*Setup* /product/*app/*Setup* /system*/*app/*Provision /product/*app/*Provision 2>/dev/null", check=False).split()
+    print("out: %s" % (" ".join(wizard) or "nothing"), flush=True)
+    for w in wizard:
+        if "ManagedProvisioning" not in w:
+            sh("rm -rf " + w)
+    # ... and nothing kept from its first start: a new tablet
+    sh("stop; sleep 3; cd /; rm -rf /data/* 2> /dev/null; sync; ls -A /data", check=False)
 
 
 def system(d, package):
@@ -328,13 +339,13 @@ def system(d, package):
     adb("emu", "kill", check=False)
     ended()
     t = time.monotonic()
-    p = emulator("-wipe-data", wait=False)
+    p = emulator(wait=False)
     subprocess.run(["adb", "wait-for-device"], timeout=300)
     # What shows from the start-up picture to Tropo
     seen, last = [], None
-    end = time.monotonic() + 600
+    end = time.monotonic() + 420
     while time.monotonic() < end:
-        time.sleep(3)
+        time.sleep(2)
         w = re.sub(r".* u0 (\S+).*", r"\1", in_front() or "nothing yet")
         if w != last:
             last = w
@@ -435,7 +446,7 @@ def main():
     finally:
         with open(os.path.join(a.out, "log.txt"), "w") as f:
             f.write(sh("logcat -b main,system,crash,events -d -v time | grep -iE 'tropo|AndroidRuntime|LockTask|FATAL|privapp|avc: .*(tropo|shell)' | "
-                       "grep -vE 'notification_enqueue|SystemServerTiming|adbd service' | tail -700", check=False))
+                       "grep -vE 'notification_enqueue|SystemServerTiming|adbd service|WifiPermissionsUtil|WifiService|input_focus|Ime|wm_|TaskLaunchParams' | tail -700", check=False))
             for n in ("panel", "bridge"):
                 f.write("\n===== %s\n" % n + o.mine("cat files/run/%s.log 2>/dev/null" % n, check=False))
     if bad:

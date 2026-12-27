@@ -20,6 +20,9 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <!-- Which way up the tablet's screen is, on Tropo's page: only Tropo OS has this (Android gives it to what is in the
+         system's own place) -->
+    <uses-permission android:name="android.permission.WRITE_SETTINGS" />
     <!-- Tropo OS: its small helper switches the tablet off (os/) -->
     <uses-permission android:name="io.github.cheeseoverdose.tropoos.DO" />
     <!-- The Kestrel DROP. Up to Android 11 looking for a Bluetooth device counts as Location, and listing the Wi-Fi networks
@@ -114,6 +117,7 @@
             android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
             </intent-filter>
         </receiver>
 

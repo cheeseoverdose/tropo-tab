@@ -12,6 +12,7 @@ import android.net.Network;
 import android.net.NetworkCapabilities;
 import android.os.Build;
 import android.provider.Settings;
+import android.view.WindowManager;
 
 import org.json.JSONException;
 import org.json.JSONObject;
@@ -91,7 +92,9 @@ public final class Controls {
                 d.setSystemSetting(Owner.me(c), Settings.System.SCREEN_OFF_TIMEOUT, String.valueOf(number(v, 15, 86400) * 1000L));
                 break;
             case TURN:
+                boolean again = v.equals(way(c));
                 c.getSharedPreferences(BootReceiver.PREFS, Context.MODE_PRIVATE).edit().putString(TURN, v).commit();
+                if (Settings.System.canWrite(c)) turned(c, v, again);
                 MainActivity.turned();
                 break;
             case "media":
@@ -155,11 +158,25 @@ public final class Controls {
         return c.getSharedPreferences(BootReceiver.PREFS, Context.MODE_PRIVATE).getString(TURN, "auto");
     }
 
-    /** A window of Tropo's turned as its page says: "auto" (with the tablet), "up" or "side" */
+    /** The whole tablet turned so, where Tropo may (Tropo OS). Said once more, it is the other way round: for a tablet that hangs
+     *  with its socket on the other side */
+    private static void turned(Context c, String t, boolean again) {
+        boolean auto = t.equals("auto");
+        int now = ((WindowManager) c.getSystemService(Context.WINDOW_SERVICE)).getDefaultDisplay().getRotation();
+        int side = t.equals("side") ? 1 : 0;            // (a quarter turn, or none, on a tablet that is made upright)
+        int to = now % 2 == side ? again ? (now + 2) % 4 : now : side;
+        Settings.System.putInt(c.getContentResolver(), Settings.System.ACCELEROMETER_ROTATION, auto ? 1 : 0);
+        if (!auto) Settings.System.putInt(c.getContentResolver(), Settings.System.USER_ROTATION, to);
+    }
+
+    /**
+     * A window of Tropo's turned as its page says: "auto" (with the tablet), "up" or "side". Where the whole tablet is turned
+     * so there is nothing to do; and Android 16 and later wouldn't turn a big screen for one app, but put it in a strip of it
+     */
     @SuppressLint("SourceLockedOrientationActivity")
     static void turn(Activity a) {
         String t = way(a);
-        a.setRequestedOrientation(!Owner.has(a) ? ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED : t.equals("up")
+        a.setRequestedOrientation(!Owner.has(a) || Settings.System.canWrite(a) ? ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED : t.equals("up")
                 ? ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT : t.equals("side") ? ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
                 : ActivityInfo.SCREEN_ORIENTATION_FULL_SENSOR);
     }

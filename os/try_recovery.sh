@@ -72,7 +72,9 @@ look() {                # everything of Tropo OS in the partition, as it should 
 	rm -rf "$W/ours"; mkdir "$W/ours"; unzip -q -o "$ours" -d "$W/ours"
 	(cd "$S" && sha256sum --quiet -c "$W/ours/sums")
 	(cd "$W/ours/system" && find . -type f) | while read -r f; do
-		[ "$(stat -c '%a %u:%g' "$S/$f")" = "644 0:0" ] || { echo "$f is $(stat -c '%a %u:%g' "$S/$f")"; exit 1; }
+		m=$(stat -c '%a %u:%g' "$S/$f")
+		# (LineageOS's own tool leaves what is in addon.d so that it can be run)
+		case "$f $m" in *" 644 0:0" | "./addon.d/"*" 755 0:0") ;; *) echo "$f is $m"; exit 1 ;; esac
 		[ "$(getfattr -n security.selinux --only-values "$S/$f" 2> /dev/null | tr -d '\0')" = u:object_r:system_file:s0 ] || { echo "$f has another label"; exit 1; }
 	done
 	(cd "$W/ours/system" && find . -type d) | while read -r f; do

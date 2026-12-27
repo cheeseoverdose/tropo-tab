@@ -477,7 +477,8 @@ On the tablet: "Apply update", then "Apply from ADB". It says "Now send the pack
         raise Stop("Stopped. The tablet waits in its recovery; start this again to go on from here.")
 
     def tropo(self):
-        say('Tropo OS goes on top. The recovery doesn\'t know who signed it, and asks "Install anyway?": this time, "Yes".')
+        say('Tropo OS goes on top. The recovery doesn\'t know who signed it, and asks "Install anyway?": this time, "Yes".\n'
+            '(Should it say that the recovery has to be restarted before anything more is installed: "Yes" to that too. It comes back to the same menu.)')
         self.send("tropo-os.zip", "Tropo OS (a minute)")
         n = choose("What does the tablet say?", '"Tropo OS ... Done. Now: Reboot system now."', '"Not installed:" and why', "An error, or nothing")
         if n == 1:

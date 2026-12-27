@@ -33,7 +33,8 @@
         <label class="field"><span>Goes off by itself after</span><select id="os-off"></select></label>
         <p class="note" style="margin:-4px 0 12px">While the radio is on the cable it stays on, unless that is turned off under The tablet.</p>
         <div class="seg three" id="os-turn" style="margin-bottom:0"><button data-t="auto">Turns<small>with the tablet</small></button>
-          <button data-t="up">Upright<small>always</small></button><button data-t="side">Sideways<small>always</small></button></div></div>
+          <button data-t="up">Upright<small>always</small></button><button data-t="side">Sideways<small>always</small></button></div>
+        <p class="note" id="os-over" hidden>Press it once more for the other way round.</p></div>
       <div class="card"><h2>Sound</h2>
         <label class="field"><span>Voice memos and test tones, on the tablet's speaker</span><input type="range" id="os-media" min="0" max="100"></label>
         <label class="field" style="margin-bottom:0"><span>Warnings</span><input type="range" id="os-warnings" min="0" max="100"></label></div>`),
@@ -141,6 +142,7 @@
     const near = OFF.reduce((a, o) => Math.abs(o[0] - c.off_s) < Math.abs(a[0] - c.off_s) ? o : a);
     if (document.activeElement !== $("os-off")) $("os-off").value = near[0];
     for (const b of $("os-turn").children) b.classList.toggle("on", b.dataset.t === c.turn);
+    hid($("os-over"), c.turn === "auto" || !os);
     hid($("ow-bt").closest(".card"), c.bluetooth === null); $("ow-bt").checked = !!c.bluetooth;
   }
 
