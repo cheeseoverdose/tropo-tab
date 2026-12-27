@@ -41,6 +41,10 @@ its power may hold it down.
 Newer versions come from the app's own page: **More > The tablet > Updates**, over Wi-Fi. It checks what it fetched against the
 sum that GitHub gives for it, and Android takes it only if it is signed with the same key as what is installed.
 
+During 2027 Google means to have Android ask, all over the world, that the developer of every app is registered with it
+([what it says](https://developer.android.com/developer-verification)); this app's isn't. Once that has reached you, an app
+like this, and its updates, goes on after a setting made once on the tablet, Google's "advanced flow", with a day's wait.
+
 ## What is where
 
 The page is the Pi's, and [its README](https://github.com/cheeseoverdose/tropo-pi/blob/main/pi/README.md) is its manual. What
