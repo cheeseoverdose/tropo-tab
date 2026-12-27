@@ -340,7 +340,8 @@ def tap(text):
 
 
 def in_front():
-    return sh("dumpsys window | grep -m1 mCurrentFocus", check=False).strip()
+    """The window that has the screen: "ActivityRecord{... u0 app/.Window t12}" """
+    return sh("dumpsys activity activities | grep -m1 -E 'topResumedActivity|mResumedActivity'", check=False).strip()
 
 
 def hands(d, g):
