@@ -60,8 +60,7 @@ final class Web extends WebView {
         WHAT.put("microphone", new String[] {Manifest.permission.RECORD_AUDIO});
         WHAT.put("camera", new String[] {Manifest.permission.CAMERA});
         WHAT.put("files", new String[] {Manifest.permission.READ_EXTERNAL_STORAGE, Manifest.permission.WRITE_EXTERNAL_STORAGE});
-        WHAT.put("location", Build.VERSION.SDK_INT >= 31 ? new String[] {"android.permission.BLUETOOTH_SCAN",
-                "android.permission.BLUETOOTH_CONNECT"} : new String[] {Manifest.permission.ACCESS_FINE_LOCATION});
+        WHAT.put("location", new String[] {Manifest.permission.ACCESS_FINE_LOCATION});
     }
 
     private final Activity activity;

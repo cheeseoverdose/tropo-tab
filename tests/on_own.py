@@ -234,17 +234,36 @@ def given_back(d):
     assert not held() and not owner(), sh("dumpsys device_policy", check=False)[:600]
     press("home")
     assert o.APP not in in_front(), in_front()
-    assert d.ask("/api/tab")["own"]["has"] is False
+    d.until(lambda: d.ask("/api/tab")["own"]["has"], lambda h: h is False, 20, "whether it has the tablet")
     step("given back: %s is the home screen, Tropo runs on as an app" % in_front().split(" u0 ")[-1].split(" ")[0])
 
 
 def taken(d):
     """As a computer gives it the tablet"""
-    said = sh("dpm set-device-owner %s/tropo.tab.Owner" % o.APP)
+    for n in range(20):         # (an Android just started may not be ready to: a second go, as a person would)
+        said = sh("dpm set-device-owner %s/tropo.tab.Owner 2>&1" % o.APP, check=False)
+        if "Success" in said:
+            break
+        print("Not yet: " + said[:500], flush=True)
+        time.sleep(5)
     assert "Success" in said, said
     d.until(held, bool, 60, "the screen held")
     tropo_in_front(d, "in front")
     step("adb gave it the tablet: " + said.strip().splitlines()[0])
+
+
+def allowed(d):
+    """It may use all it needs, though nobody was asked and this test allowed nothing"""
+    d.until(lambda: d.ask("/api/tab")["now"]["may"], lambda m: all(m.values()), 40, "what Android lets it use")
+    has = {p: g == "true" for p, g in re.findall(r"android\.permission\.(\w+): granted=(true|false)", sh("dumpsys package " + o.APP))}
+    want = set(o.USES) - ({"WRITE_EXTERNAL_STORAGE"} if sdk() > 28 else set())
+    want |= {"BLUETOOTH_SCAN", "BLUETOOTH_CONNECT"} if sdk() >= 31 else set()
+    want |= {"POST_NOTIFICATIONS"} if sdk() >= 33 else set()
+    assert all(has.get(p) for p in want), {p: has.get(p) for p in want}
+    d.until(lambda: sh("settings get secure location_mode").strip(), lambda m: m not in ("0", "null", ""), 20, "Android's Location")
+    said = d.until(lambda: d.ask("/api/tab")["now"]["bluetooth"], lambda b: "allowed" not in (b or "") and "Location" not in (b or ""),
+                   40, "Bluetooth")
+    step("Android lets it use everything it needs (%s); Bluetooth: %s" % (", ".join(sorted(want)), said or "ready"))
 
 
 def page(d, radio=None):
@@ -354,8 +373,7 @@ def system(d, package):
     again(d)
     v = d.until(lambda: d.ask("/api/tab"), lambda v: v["own"]["has"], 60, "its own")
     assert v["own"]["os"]["version"], v["own"]
-    assert all(v["now"]["may"].values()), v["now"]["may"]
-    step("Tropo OS %s, and it may use everything it needs" % v["own"]["os"])
+    step("Tropo OS %s" % v["own"]["os"])
     for r in ("bool/config_disableUsbPermissionDialogs", "bool/config_disableLockscreenByDefault", "string/android_start_title"):
         print("  %s: %s" % (r, sh("cmd overlay lookup android android:" + r, check=False).strip()), flush=True)
     assert sh("cmd overlay lookup android android:bool/config_disableUsbPermissionDialogs", check=False).strip() == "true"
@@ -386,11 +404,13 @@ def main():
             o.APP = "io.github.cheeseoverdose.tropotab"
             system(d, a.os)
         else:
-            d.install()
+            d.install(allow=False)
             d.start()
             assert d.ask("/api/tab")["own"] == {"has": False, "os": None}
             its(d, {"set": {"bright": 10}}, code=400)
+            sh("settings put secure location_mode 0")       # (it has to switch this on, for the Wi-Fi's names and the Kestrel)
             taken(d)
+        allowed(d)
         time.sleep(5)
         d.shot("held")
         held_there(d)

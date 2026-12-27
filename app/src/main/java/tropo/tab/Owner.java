@@ -33,9 +33,8 @@ public final class Owner extends DeviceAdminReceiver {
     private static final String STARTS = "starts", RESTING = "resting", SET = "owner_set";
     private static final int TRIES = 3;
     /** What it uses, allowed without asking: there is nobody else on the tablet to ask about */
-    private static final String[] USES = {Manifest.permission.ACCESS_FINE_LOCATION, "android.permission.BLUETOOTH_SCAN",
-            "android.permission.BLUETOOTH_CONNECT", Manifest.permission.RECORD_AUDIO, Manifest.permission.CAMERA,
-            Manifest.permission.READ_EXTERNAL_STORAGE, Manifest.permission.WRITE_EXTERNAL_STORAGE,
+    private static final String[] USES = {Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.RECORD_AUDIO,
+            Manifest.permission.CAMERA, Manifest.permission.READ_EXTERNAL_STORAGE, Manifest.permission.WRITE_EXTERNAL_STORAGE,
             "android.permission.POST_NOTIFICATIONS"};
 
     // --- Whether it has the tablet -------------------------------------------------------------------------------------------

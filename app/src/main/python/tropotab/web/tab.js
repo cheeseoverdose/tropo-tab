@@ -135,7 +135,7 @@
       c.allowed ? "In use" : "", "good", c.allowed || !APP ? "" : "Allow", () => APP.askCable())) :
       [row("No cable", a.has_usb_host === false ? "This tablet's port takes no USB devices" : "", "", "")]);
     // What Android lets the app use: only what is missing has a button
-    const wants = [["location", "Bluetooth", "For the Kestrel DROP. Up to Android 11 this is Android's Location: Tropo Tab doesn't ask where you are."],
+    const wants = [["location", "Bluetooth", "For the Kestrel DROP. Android calls looking for Bluetooth devices Location: Tropo Tab doesn't ask where you are."],
       ["microphone", "Microphone", "To record voice memos, and to hear the radio through the headset jack"],
       ["camera", "Camera", "For the Camera page"], ["files", "Files", "To read maps from the memory card, and to save in Downloads"]];
     hid($("tab-may-card"), !APP || j.own && j.own.has && !n.bluetooth && Object.values(may).every(Boolean));

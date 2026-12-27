@@ -25,13 +25,13 @@
     <uses-permission android:name="android.permission.WRITE_SETTINGS" />
     <!-- Tropo OS: its small helper switches the tablet off (os/) -->
     <uses-permission android:name="io.github.cheeseoverdose.tropoos.DO" />
-    <!-- The Kestrel DROP. Up to Android 11 looking for a Bluetooth device counts as Location, and listing the Wi-Fi networks
-         there are does on every Android: nothing here asks where you are -->
-    <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
-    <uses-permission android:name="android.permission.BLUETOOTH_ADMIN" android:maxSdkVersion="30" />
+    <!-- The Kestrel DROP. Asked for as Android 9 has it, on every Android: for an app made for that one, a newer Android makes
+         its own BLUETOOTH_SCAN and BLUETOOTH_CONNECT of these two by itself, and lets nobody give it those when it asks for
+         them by name, not even the tablet's owner. Looking for a Bluetooth device counts as Location then, as listing the Wi-Fi
+         networks there are does: nothing here asks where you are -->
+    <uses-permission android:name="android.permission.BLUETOOTH" />
+    <uses-permission android:name="android.permission.BLUETOOTH_ADMIN" />
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
-    <uses-permission android:name="android.permission.BLUETOOTH_SCAN" android:usesPermissionFlags="neverForLocation" />
-    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
     <!-- Voice memos, the radio's sound from the headset jack; its sound out at full level -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
@@ -99,10 +99,11 @@
             android:exported="false"
             android:windowSoftInputMode="adjustResize" />
 
+        <!-- (location: the Kestrel looked for with the screen off, which Android counts as that) -->
         <service
             android:name=".PanelService"
             android:exported="false"
-            android:foregroundServiceType="connectedDevice|mediaPlayback|microphone|camera" />
+            android:foregroundServiceType="connectedDevice|mediaPlayback|microphone|camera|location" />
         <service
             android:name=".WorkService$Radio"
             android:exported="false"
