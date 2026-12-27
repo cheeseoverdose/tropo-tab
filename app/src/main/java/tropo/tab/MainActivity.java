@@ -27,7 +27,10 @@ import org.json.JSONObject;
 
 import java.lang.ref.WeakReference;
 
-/** The panel's page, the whole screen of it; before that how the start goes, and what is wrong where it doesn't start */
+/**
+ * The panel's page, the whole screen of it; before that how the start goes, and what is wrong where it doesn't start. Where
+ * Tropo has the tablet (Owner) it is its home screen too
+ */
 public final class MainActivity extends Activity {
     /** What the page is written for: an older browser part than this can't show it */
     static final int NEEDS = 88;
@@ -39,14 +42,16 @@ public final class MainActivity extends Activity {
     private LinearLayout start;
     private TextView says, more;
     private ProgressBar round;
-    private Button one, two;
+    private Button one, two, three;
     private String at;
-    private boolean here, anyway;
+    private boolean here, anyway, owner;
 
     @Override
     protected void onCreate(Bundle kept) {
         super.onCreate(kept);
         shown = new WeakReference<>(this);
+        owner = Owner.has(this);
+        Controls.turn(this);
         getWindow().setStatusBarColor(Color.rgb(16, 20, 24));
         getWindow().setNavigationBarColor(Color.rgb(16, 20, 24));
         all = new FrameLayout(this);
@@ -72,6 +77,40 @@ public final class MainActivity extends Activity {
         PanelService.start(this);
         came(getIntent());
         look.run();
+        if (owner) new Thread(() -> Owner.take(getApplicationContext()), "owner").start();
+    }
+
+    private static void there(Shown what) {
+        MainActivity a = shown.get();
+        if (a != null) a.runOnUiThread(() -> what.go(a));
+    }
+
+    private interface Shown {
+        void go(MainActivity a);
+    }
+
+    /** Which way up Tropo's page says it is */
+    static void turned() {
+        there(Controls::turn);
+        ViewActivity.turned();
+    }
+
+    /** The screen no longer held (Owner), and what comes after that */
+    static void letGo(Runnable then) {
+        MainActivity a = shown.get();
+        if (a == null || a.isDestroyed()) {
+            then.run();
+            return;
+        }
+        a.runOnUiThread(() -> {
+            try {
+                a.stopLockTask();
+            } catch (IllegalStateException | SecurityException e) {
+                // it wasn't
+            }
+            a.owner = false;
+            a.main.postDelayed(then, 300);
+        });
     }
 
     static void closeAll() {
@@ -123,10 +162,12 @@ public final class MainActivity extends Activity {
         s.addView(more);
         one = new Button(this);
         two = new Button(this);
+        three = new Button(this);
         LinearLayout row = new LinearLayout(this);
         row.setGravity(Gravity.CENTER);
         row.addView(one);
         row.addView(two);
+        row.addView(three);
         start.addView(name);
         start.addView(round);
         start.addView(says);
@@ -140,6 +181,7 @@ public final class MainActivity extends Activity {
         more.setVisibility(View.GONE);
         one.setVisibility(View.GONE);
         two.setVisibility(View.GONE);
+        three.setVisibility(View.GONE);
     }
 
     private void stuck(String what, String detail, String first, Runnable does, String second, Runnable other) {
@@ -154,6 +196,18 @@ public final class MainActivity extends Activity {
         if (second != null) {
             two.setText(second);
             two.setOnClickListener(v -> other.run());
+        }
+        // As the tablet's home screen it mustn't be a dead end
+        three.setVisibility(owner ? View.VISIBLE : View.GONE);
+        three.setText("Android's settings");
+        three.setOnClickListener(v -> settings());
+    }
+
+    private void settings() {
+        try {
+            startActivity(new Intent(android.provider.Settings.ACTION_SETTINGS));
+        } catch (ActivityNotFoundException e) {
+            Toast.makeText(this, "This tablet has none", Toast.LENGTH_LONG).show();
         }
     }
 
@@ -176,7 +230,7 @@ public final class MainActivity extends Activity {
                     ClipboardManager c = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
                     c.setPrimaryClip(ClipData.newPlainText("Tropo Tab", failed));
                     Toast.makeText(MainActivity.this, "Copied", Toast.LENGTH_SHORT).show();
-                }, "Close", () -> PanelService.quit(MainActivity.this));
+                }, owner ? "Start again" : "Close", () -> PanelService.quit(MainActivity.this));
                 return;
             }
             if (PanelService.address == null) {
@@ -215,6 +269,7 @@ public final class MainActivity extends Activity {
     private void here() {
         if (here) return;
         here = true;
+        Owner.works(this);
         web.setVisibility(View.VISIBLE);
         start.setVisibility(View.GONE);
         web.requestFocus();
@@ -257,6 +312,8 @@ public final class MainActivity extends Activity {
     protected void onResume() {
         super.onResume();
         web.onResume();
+        owner = Owner.has(this);
+        Owner.hold(this);
     }
 
     @Override
@@ -278,17 +335,22 @@ public final class MainActivity extends Activity {
         super.onConfigurationChanged(c);        // turned: the page fits itself to its new width
     }
 
+    /** Behind whatever was in front before it: not where it is the home screen, which has nothing behind it */
+    private void behind() {
+        if (!owner) moveTaskToBack(true);
+    }
+
     /** Back: what the page has open closes; with nothing open the app goes behind, still running */
     @Override
     public void onBackPressed() {
         if (!here) {
-            moveTaskToBack(true);
+            behind();
             return;
         }
         web.evaluateJavascript("window.tropoTab ? tropoTab.back() : false", yes -> {
             if ("true".equals(yes)) return;
             if (web.canGoBack() && !String.valueOf(web.getUrl()).equals(at + "/")) web.goBack();
-            else moveTaskToBack(true);
+            else behind();
         });
     }
 

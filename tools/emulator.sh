@@ -2,11 +2,17 @@
 # emulator.sh - an Android emulator with the Galaxy Tab A's screen, made and started, for tests/on_device.py. Comes back when
 # Android is up. On a computer with KVM and the Android SDK (GitHub's machines have both).
 #
-#   tools/emulator.sh 28 x86        Android 9, as the tablet's last; 25 is its first (7.1), 30 x86 also runs the tablet's ARM code
+#   tools/emulator.sh 28 x86        Android 9, as Samsung's last for the tablet; 25 is its first (7.1), 30 x86 also runs the tablet's
+#                                   ARM code; 37 x86_64 is Tropo OS's (what more the emulator is told comes after these two)
 set -eu
 api=$1 abi=$2
-image="system-images;android-$api;google_apis;$abi"
+shift 2
 bin=$ANDROID_HOME/cmdline-tools/latest/bin
+all=$("$bin/sdkmanager" --list 2> /dev/null | awk '{ print $1 }' | grep -E "^system-images;android-$api(\\.0)?;" | sort -u)
+image=$(echo "$all" | grep -E ";google_apis;$abi$" | head -1)
+[ -n "$image" ] || image=$(echo "$all" | grep -E ";default;$abi$" | head -1)
+[ -n "$image" ] || { echo "There's no Android $api for $abi. There are:"; echo "$all"; exit 1; }
+echo "$image"
 [ -w /dev/kvm ] || {
 	echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules > /dev/null
 	sudo udevadm control --reload-rules
@@ -36,7 +42,7 @@ cat >> "$ANDROID_AVD_HOME/tab.avd/config.ini" <<-END
 	disk.dataPartition.size=4096M
 END
 nohup "$ANDROID_HOME/emulator/emulator" -avd tab -no-window -no-snapshot -no-boot-anim -gpu swiftshader_indirect \
-	-camera-back $camera -camera-front $camera > "${RUNNER_TEMP:-/tmp}/emulator.log" 2>&1 &
+	-camera-back $camera -camera-front $camera "$@" > "${RUNNER_TEMP:-/tmp}/emulator.log" 2>&1 &
 pid=$!
 n=0
 until [ "$(adb shell getprop sys.boot_completed 2> /dev/null | tr -d '\r')" = 1 ]; do

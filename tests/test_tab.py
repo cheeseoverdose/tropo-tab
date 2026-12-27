@@ -5,6 +5,7 @@
 #   RFOUNDRY_CHECKOUT=../tropo python3 -m unittest tests.test_tab       (with cpsSim and navSim built there)
 
 import hashlib
+import http.client
 import io
 import json
 import os
@@ -188,7 +189,6 @@ class Tab(unittest.TestCase):
         self.assertEqual(self.h.ask("/api/tab/set", {"stay": True}, headers={"X-Tropo": ""})[0], 403)
 
     def test_other_devices_and_their_code(self):
-        import http.client
         self.assertFalse(self.ask("/api/tab")["others"]["on"])
         with self.assertRaises(OSError):
             socket.create_connection(("127.0.0.1", 8080), timeout=2)
@@ -471,6 +471,58 @@ class Tab(unittest.TestCase):
         s = until(notice, lambda s: s["text"] != "", 10)
         self.assertIn("able", s["text"])
 
+    def test_the_tablets_own_pages(self):
+        """Where Tropo has the tablet to itself: its Wi-Fi, screen, sound, clock and power"""
+        def did():
+            try:
+                with open(os.path.join(self.files, "own.json")) as f:
+                    return json.load(f)
+            except OSError:
+                return []
+        self.assertEqual(self.ask("/api/tab")["own"], {"has": False, "os": None})
+        self.assertEqual(self.h.ask("/api/tab/own", {"set": {"bright": 20}})[0], 400)       # somebody else's tablet
+        self.h.given(own=True, os=True)
+        try:
+            v = until(lambda: self.ask("/api/tab")["own"], lambda o: o["has"], 10)
+            self.assertEqual((v["has"], v["os"]["version"]), (True, "1.16"))
+            v = self.ask("/api/tab/own", {"set": {"bright": 20, "auto_time": False, "zone": "Etc/UTC", "turn": "side"}})
+            self.assertEqual([v["controls"][k] for k in ("bright", "auto_time", "zone", "turn")], [20, False, "Etc/UTC", "side"])
+            self.assertEqual(self.h.ask("/api/tab/own", {"set": {"nonsense": 1}})[0], 400)
+            self.assertEqual(self.h.ask("/api/tab/own", {"power": "explode"})[0], 400)
+            self.assertEqual(self.h.ask("/api/tab/own", {})[0], 400)
+            # The Wi-Fi: a password too short, a wrong one, the right one; forgotten again
+            near = {n["name"]: n for n in self.ask("/api/tab/own?look=1")["wifi"]["near"]}
+            self.assertEqual((near["Home Wi-Fi"]["wants"], near["Home Wi-Fi"]["saved"], near["Cafe"]["wants"]), ("wpa", False, "open"))
+            code, j = self.h.ask("/api/tab/own", {"join": {"name": "Home Wi-Fi", "password": "short"}})
+            self.assertEqual((code, j["error"]), (400, "A Wi-Fi password has 8 to 63 characters"))
+            wifi = lambda: self.ask("/api/tab/own")["wifi"]  # noqa: E731
+            self.assertEqual(self.ask("/api/tab/own", {"join": {"name": "Home Wi-Fi", "password": "wrong password"}})["wifi"]["joining"], "Home Wi-Fi")
+            self.assertIn("password", until(wifi, lambda w: w.get("failed"), 5)["failed"]["why"])
+            self.ask("/api/tab/own", {"join": {"name": "Home Wi-Fi", "password": "right password"}})
+            w = until(wifi, lambda w: w.get("now"), 5)
+            self.assertEqual((w["now"]["name"], w.get("failed"), w["saved"]), ("Home Wi-Fi", None, ["Boat"]))
+            self.ask("/api/tab/own", {"forget": "Home Wi-Fi"})
+            self.assertIsNone(wifi().get("now"))
+            self.assertFalse(self.ask("/api/tab/own", {"wifi": False})["wifi"]["on"])
+            self.ask("/api/tab/own", {"wifi": True})
+            self.ask("/api/tab/own", {"power": "restart"})
+            self.ask("/api/tab/own", {"give_back": True})
+            self.assertEqual(did()[-2:], [["power", "restart"], ["give_back"]])
+            # Who has the page open on another device has the radio, not the tablet
+            self.ask("/api/tab/set", {"others": True})
+            guest = "a-guest-that-gave-the-code"
+            with open(os.path.join(self.files, "data", "guests.json"), "w") as f:
+                json.dump({hashlib.sha256(guest.encode()).hexdigest(): time.time()}, f)
+            for path, body in (("/api/tab/own", None), ("/api/tab/own", json.dumps({"power": "off"}))):
+                c = http.client.HTTPConnection("127.0.0.1", 8080, timeout=10)
+                c.request("POST" if body else "GET", path, body, {"Cookie": "tab=" + guest, "X-Tropo": "1", "Content-Type": "application/json"})
+                self.assertEqual(c.getresponse().status, 403)
+                c.close()
+            self.assertEqual(did()[-1], ["give_back"])
+        finally:
+            self.ask("/api/tab/set", {"others": False})
+            self.h.given(own=False, os=False)
+
     def test_an_update(self):
         v = self.ask("/api/tab/update", {"op": "look"})["update"]
         self.assertTrue(v["newer"], v)
@@ -486,6 +538,15 @@ class Tab(unittest.TestCase):
         self.assertEqual((g["error"], g["file"]), (None, "tropo-tab-7.apk"))
         with open(os.path.join(self.files, "out", g["file"]), "rb") as f:
             self.assertEqual(f.read(), GitHub.apk)
+        # Where Tropo has the tablet it goes in by itself
+        put = lambda: open(os.path.join(self.files, "own.json")).read() if os.path.exists(os.path.join(self.files, "own.json")) else ""  # noqa: E731
+        self.assertNotIn("install", put())
+        self.assertEqual(self.h.ask("/api/tab/update", {"op": "put", "file": g["file"]})[0], 400)
+        self.h.given(own=True)
+        self.addCleanup(lambda: self.h.given(own=False))
+        self.ask("/api/tab/update", {"op": "get"})
+        self.assertIn('["install", "tropo-tab-7.apk"]', until(put, lambda s: "install" in s))
+        self.assertEqual(self.h.ask("/api/tab/update", {"op": "put", "file": "../x.apk"})[0], 400)
 
     def test_pdfs_come_as_pages(self):
         if not shutil.which("pdftoppm"):

@@ -32,6 +32,10 @@ public final class ViewActivity extends Activity {
         for (ViewActivity a : open.toArray(new ViewActivity[0])) if (a != null) a.runOnUiThread(a::finish);
     }
 
+    static void turned() {
+        for (ViewActivity a : open.toArray(new ViewActivity[0])) if (a != null) a.runOnUiThread(() -> Controls.turn(a));
+    }
+
     /** The page that was open here till just now, once: the panel gives back what it had (the editor: the radio's cable) */
     static String closed() {
         String c = closed;
@@ -51,6 +55,7 @@ public final class ViewActivity extends Activity {
     protected void onCreate(Bundle kept) {
         super.onCreate(kept);
         open.add(this);
+        Controls.turn(this);
         String path = getIntent().getStringExtra("path");
         if (path == null || !path.startsWith("/") || PanelService.address == null) {
             finish();
@@ -123,6 +128,12 @@ public final class ViewActivity extends Activity {
         super.onStart();
         inFront++;
         PanelService.visible = true;
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        Owner.hold(this);
     }
 
     @Override

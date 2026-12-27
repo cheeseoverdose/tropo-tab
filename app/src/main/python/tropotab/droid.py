@@ -254,6 +254,58 @@ def quit():
     _call(_j("PanelService").quit, _ctx())
 
 
+# --- The whole tablet, where Tropo has it to itself (Owner.java, and Tropo OS: os/) ------------------------------------------------
+
+def owner():
+    return bool(_call(_j("Owner").has, _ctx()))
+
+
+def give_back():
+    _call(_j("Owner").giveBack, _ctx())
+
+
+def install(name):
+    """An update in out_dir() put in without questions; when it works this app ends, and the new one starts"""
+    _call(_j("Install").now, _ctx(), name)
+
+
+def controls():
+    """{"bright", "off_s", "turn", "media", "warnings", "now", "auto_time", "zone", "zone_name", "zone_h", "bluetooth", "owner",
+    "os": {"version", "base"} or null}"""
+    return json.loads(str(_call(_j("Controls").state, _ctx())))
+
+
+def control(what, value):
+    _call(_j("Controls").set, _ctx(), what, value)
+
+
+def clock_from_radio(t):
+    """The tablet's clock to this Unix time, where it has none from the internet: whether it took it"""
+    return bool(_call(_j("Controls").fromRadio, _ctx(), int(t * 1000)))
+
+
+def power(what):
+    """restart, off, or again (Tropo to have the tablet from its next start on, which this is)"""
+    _call(getattr(_j("Controls"), what), _ctx())
+
+
+def wifi(look):
+    """How the Wi-Fi is, and what there is near (Wifi.java); look: have it look round"""
+    return json.loads(str(_call(_j("Wifi").state, _ctx(), bool(look))))
+
+
+def wifi_power(on):
+    _call(_j("Wifi").power, _ctx(), bool(on))
+
+
+def wifi_join(name, password):
+    _call(_j("Wifi").join, _ctx(), name, password)
+
+
+def wifi_forget(name):
+    _call(_j("Wifi").forget, _ctx(), name)
+
+
 if FAKE:
     _fake = importlib.import_module(FAKE)
     globals().update({k: getattr(_fake, k) for k in dir(_fake) if not k.startswith("_") and callable(getattr(_fake, k))})

@@ -1,0 +1,85 @@
+#!/sbin/sh
+#
+# Tropo OS, put on the LineageOS that a Galaxy Tab A 8.0 (SM-T380) has just been given: from LineageOS's recovery, "Apply
+# update" > "Apply from ADB" (os/README.md). It writes only in the system partition, beside LineageOS's own files, and takes
+# two of those out or over: the set-up wizard and the start-up picture. LineageOS put on again without this is as it was.
+#
+# The recovery gives: $2, a file number for what it shows on the screen; $3, this package
+
+SHOW=/proc/self/fd/$2
+ZIP=$3
+T=/tmp/tropo-os
+M=/mnt/system
+S=$M/system
+LABEL=u:object_r:system_file:s0
+
+say() {
+	echo "ui_print $*" > "$SHOW"
+	echo "ui_print" > "$SHOW"
+}
+
+end() {
+	cd /
+	rm -rf $T
+	sync
+	umount $M 2> /dev/null
+	exit "$1"
+}
+
+fail() {
+	say " "
+	say "Not installed: $*"
+	say "Nothing is broken: LineageOS is as it was, or can be put on again."
+	end 1
+}
+
+value() {
+	sed -n "s/^$1=//p" "$2" 2> /dev/null | head -n 1
+}
+
+say "Tropo OS @VERSION@"
+echo "progress 0.9 20" > "$SHOW"
+
+# --- The system there is: this tablet's LineageOS, just put on -------------------------------------------------------------
+
+dev=$(grep -v '^#' /etc/recovery.fstab | grep '[[:space:]]/system[[:space:]]' | head -n 1 | sed 's/[[:space:]].*//')
+[ -b "$dev" ] || fail "this recovery isn't the one for this tablet (no system partition)"
+grep -q " $M " /proc/mounts && umount $M
+mkdir -p $M
+mount -t ext4 -o rw,discard "$dev" $M || mount -t ext4 -o rw "$dev" $M || fail "the system partition doesn't open"
+[ -f $S/build.prop ] || fail "there is no Android on the tablet yet: put LineageOS on first"
+device=$(value ro.lineage.device $S/build.prop)
+sdk=$(value ro.build.version.sdk $S/build.prop)
+base=$(value ro.lineage.version $S/product/etc/build.prop)
+[ "$device" = @DEVICE@ ] || fail "it is for the Galaxy Tab A 8.0 SM-T380 (@DEVICE@), and this is ${device:-another}"
+[ "$sdk" = @SDK@ ] || fail "it is for LineageOS 24, and this is ${base:-another Android}"
+say "On LineageOS $base"
+free=$(df -k $M | tail -n 1 | while read -r a b c d e; do echo "$d"; done)
+[ "${free:-0}" -gt @NEEDS@ ] || fail "the system partition has only ${free:-0} KB free, and it needs @NEEDS@"
+
+# --- Its files ----------------------------------------------------------------------------------------------------------------
+
+rm -rf $T
+mkdir -p $T
+unzip -o -q "$ZIP" -d $T || fail "the package doesn't open"
+cd $T/system || fail "the package has nothing in it"
+sha256sum -c ../sums > /dev/null 2>&1 || fail "the package came damaged: send it again"
+
+# (an earlier Tropo OS out first: nothing of it is to stay behind)
+rm -rf $S/product/app/TropoTab $S/product/priv-app/TropoHelper $S/product/etc/tropo
+find . -type d | while read -r d; do
+	d=${d#.}
+	[ -d "$S$d" ] && continue
+	mkdir -p "$S$d" && chown 0:0 "$S$d" && chmod 755 "$S$d" && chcon $LABEL "$S$d" || exit 1
+done || fail "a folder can't be made"
+find . -type f | while read -r f; do
+	f=${f#.}
+	cp -f ".$f" "$S$f" && chown 0:0 "$S$f" && chmod 644 "$S$f" && chcon $LABEL "$S$f" || exit 1
+done || fail "a file can't be written"
+(cd $S && sha256sum -c $T/sums > /dev/null 2>&1) || fail "what was written doesn't read back the same"
+. $S/product/etc/tropo/fit.sh
+fit $S || fail "LineageOS's own settings can't be written"
+
+say "Done. Now: Reboot system now."
+say "The first start takes some minutes."
+end 0

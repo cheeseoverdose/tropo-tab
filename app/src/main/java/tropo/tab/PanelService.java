@@ -11,6 +11,8 @@ import android.content.Intent;
 import android.content.IntentFilter;
 import android.graphics.Color;
 import android.hardware.usb.UsbManager;
+import android.media.AudioManager;
+import android.media.ToneGenerator;
 import android.net.wifi.WifiManager;
 import android.os.Build;
 import android.os.Handler;
@@ -197,7 +199,7 @@ public final class PanelService extends Service {
             if (busy || stay) wifi.acquire();
             else wifi.release();
         }
-        if (cable || busy || stay || visible || address == null) idleFrom = SystemClock.elapsedRealtime();
+        if (cable || busy || stay || visible || address == null || Owner.has(this)) idleFrom = SystemClock.elapsedRealtime();
         else if (SystemClock.elapsedRealtime() - idleFrom > IDLE_MS) {
             quit(this);
             return;
@@ -222,9 +224,25 @@ public final class PanelService extends Service {
                             + "the cable has no power, and it can then hold the radio on the air. Take the cable out of the radio "
                             + "first, or charge the tablet."))
                     .setContentIntent(open()).setAutoCancel(true).build());
+            if (Owner.has(this)) aloud();
         }
         if (!low && warned) m.cancel(LOW);
         warned = low;
+    }
+
+    /** As the tablet's home screen it has no notifications over it: the screen on, where its page says it, and a sound */
+    @SuppressWarnings("deprecation")
+    private void aloud() {
+        PowerManager.WakeLock lit = ((PowerManager) getSystemService(POWER_SERVICE)).newWakeLock(
+                PowerManager.SCREEN_BRIGHT_WAKE_LOCK | PowerManager.ACQUIRE_CAUSES_WAKEUP, "tropotab:warning");
+        lit.acquire(30000);
+        try {
+            ToneGenerator t = new ToneGenerator(AudioManager.STREAM_ALARM, ToneGenerator.MAX_VOLUME);
+            t.startTone(ToneGenerator.TONE_CDMA_EMERGENCY_RINGBACK, 4000);
+            main.postDelayed(t::release, 5000);
+        } catch (RuntimeException e) {
+            Log.w("TropoTab", "No warning tone: " + e);
+        }
     }
 
     // --- Its notification ------------------------------------------------------------------------------------------------------

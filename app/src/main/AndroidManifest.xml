@@ -14,14 +14,19 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
+    <!-- Its own Wi-Fi page, where Tropo has the tablet to itself (Owner): only then does Android let it -->
+    <uses-permission android:name="android.permission.CHANGE_WIFI_STATE" />
     <!-- It goes on with the screen off, for as long as the radio's cable is in -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
-    <!-- The Kestrel DROP. Up to Android 11 looking for a Bluetooth device counts as Location: nothing here asks where you are -->
+    <!-- Tropo OS: its small helper switches the tablet off (os/) -->
+    <uses-permission android:name="io.github.cheeseoverdose.tropoos.DO" />
+    <!-- The Kestrel DROP. Up to Android 11 looking for a Bluetooth device counts as Location, and listing the Wi-Fi networks
+         there are does on every Android: nothing here asks where you are -->
     <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
     <uses-permission android:name="android.permission.BLUETOOTH_ADMIN" android:maxSdkVersion="30" />
-    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" android:maxSdkVersion="30" />
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <uses-permission android:name="android.permission.BLUETOOTH_SCAN" android:usesPermissionFlags="neverForLocation" />
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
     <!-- Voice memos, the radio's sound from the headset jack; its sound out at full level -->
@@ -72,6 +77,19 @@
                 android:resource="@xml/cables" />
         </activity>
 
+        <!-- The same page as the tablet's home screen: Owner switches it on where Tropo has the tablet to itself -->
+        <activity-alias
+            android:name=".Home"
+            android:enabled="false"
+            android:exported="true"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.HOME" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity-alias>
+
         <activity
             android:name=".ViewActivity"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|density|keyboard|keyboardHidden|navigation|touchscreen|uiMode|fontScale|locale|layoutDirection|mcc|mnc"
@@ -96,6 +114,20 @@
             android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
+            </intent-filter>
+        </receiver>
+
+        <!-- What Android is told when Tropo is to have the tablet (Owner) -->
+        <receiver
+            android:name=".Owner"
+            android:exported="true"
+            android:permission="android.permission.BIND_DEVICE_ADMIN">
+            <meta-data
+                android:name="android.app.device_admin"
+                android:resource="@xml/owner" />
+            <intent-filter>
+                <action android:name="android.app.action.DEVICE_ADMIN_ENABLED" />
+                <action android:name="android.app.action.DEVICE_OWNER_CHANGED" />
             </intent-filter>
         </receiver>
 

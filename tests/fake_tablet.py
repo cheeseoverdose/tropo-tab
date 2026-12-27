@@ -358,6 +358,102 @@ def at_boot(yes=None):
         return False
 
 
+# --- The whole tablet, Tropo's own (tablet.json: "own": true, and "os": true for Tropo OS). What it was told is in own.json -------
+
+_ZONE = {"Pacific/Auckland": ("New Zealand Daylight Time", 13.0), "Etc/UTC": ("Coordinated Universal Time", 0.0)}
+_NEAR = [("Home Wi-Fi", 4, "wpa"), ("Barn", 2, "wpa"), ("Cafe", 3, "open"), ("New one", 1, "sae"), ("eduroam", 2, "other")]
+_own = {"bright": 60, "off_s": 300, "turn": "auto", "media": 50, "warnings": 70, "auto_time": True, "zone": "Pacific/Auckland",
+        "bluetooth": True}
+_net = {"on": True, "now": None, "saved": {"Boat": "whatever1"}, "joining": None, "until": 0, "failed": None}
+_did = []
+
+
+def _done(*what):
+    _did.append(list(what))
+    _tell("own.json", _did)
+
+
+def owner():
+    return bool(_given().get("own"))
+
+
+def give_back():
+    _done("give_back")
+
+
+def install(name):
+    if not owner():
+        raise OSError("Android asks before it installs something here")
+    _done("install", name)
+
+
+def controls():
+    name, h = _ZONE.get(_own["zone"], (_own["zone"], 0.0))
+    os_ = {"version": "1.16", "base": "24.0-20261208-UNOFFICIAL-gta2swifi"} if _given().get("os") else None
+    return dict(_own, now=int(time.time() * 1000), zone_name=name, zone_h=h, owner=owner(), os=os_)
+
+
+def control(what, value):
+    if not owner():
+        raise OSError("Android keeps this to itself here")
+    if what not in dict(_own, now=0):
+        raise OSError("No such setting: " + what)
+    if what != "now":
+        _own[what] = (value == "true") if type(_own[what]) is bool else type(_own[what])(value)
+    _done("set", what, value)
+
+
+def clock_from_radio(t):
+    if not owner() or _given().get("online"):
+        return False
+    _tell("clock.json", t)
+    return True
+
+
+def power(what):
+    _done("power", what)
+
+
+def wifi(look):
+    if _net["joining"] and time.monotonic() > _net["until"]:
+        name, password = _net["joining"]
+        _net["joining"] = None
+        if password == "wrong password":
+            _net["failed"] = {"name": name, "why": "It didn't let the tablet on: is the password right?"}
+        else:
+            _net["saved"][name], _net["now"] = password, name
+    near = [{"name": n, "level": lv, "wants": w, "saved": n in _net["saved"]} for n, lv, w in _NEAR] if _net["on"] else []
+    out = {"has": True, "on": _net["on"], "near": near, "saved": sorted(set(_net["saved"]) - {n for n, _, _ in _NEAR})}
+    if _net["on"] and _net["now"]:
+        out["now"] = {"name": _net["now"], "level": 4, "address": "192.168.1.40", "mbps": 72, "ghz": "2.4"}
+    if _net["joining"]:
+        out["joining"] = _net["joining"][0]
+    if _net["failed"]:
+        out["failed"] = _net["failed"]
+    return out
+
+
+def wifi_power(on):
+    _net.update(on=on, joining=None, failed=None)
+    if not on:
+        _net["now"] = None
+
+
+def wifi_join(name, password):
+    wants = {n: w for n, _, w in _NEAR}.get(name)
+    if wants == "other":
+        raise OSError("This one wants more than a password: join it in Android's settings")
+    if name not in _net["saved"] and wants != "open" and not 8 <= len(password or "") <= 63:
+        raise OSError("A Wi-Fi password has 8 to 63 characters")
+    _net.update(joining=(name, password), until=time.monotonic() + 1.0, failed=None)
+
+
+def wifi_forget(name):
+    _net["saved"].pop(name, None)
+    if _net["now"] == name:
+        _net["now"] = None
+
+
 def quit():
     for n in list(_programs):
         program_stop(n)

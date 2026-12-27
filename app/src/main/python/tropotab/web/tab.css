@@ -28,3 +28,20 @@
 #tab-meter { height:8px; border-radius:4px; background:#26303a; overflow:hidden; margin-top:10px; }
 #tab-meter i { display:block; height:100%; width:0; background:var(--accent); }
 .tab-app #rx-view p.note:first-of-type { display:none; }
+/* The tablet's own pages, where Tropo has it (tab-own.js) */
+.tab-own .tab-notown { display:none !important; }
+.ow-net { border-top:1px solid var(--line); }
+.ow-net:first-child { border-top:0; }
+.ow-net > button { width:100%; background:none; border-radius:0; padding:10px 0; min-height:56px; font-weight:400; justify-content:flex-start; gap:12px; text-align:left; }
+.ow-net > button span { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; }
+.ow-net small { display:block; color:var(--dim); font-size:13px; }
+.ow-net .mine, .ow-net .mine small { color:var(--accent); }
+.ow-net .failed small { color:var(--warn); }
+.ow-bars { width:20px; height:16px; flex:none; fill:#33404b; } .ow-bars .in { fill:currentColor; }
+.ow-under { display:flex; flex-wrap:wrap; gap:10px; align-items:center; padding:2px 0 14px; }
+.ow-under > input { flex:1 1 220px; width:auto; }
+.ow-show { display:flex; align-items:center; gap:8px; min-height:44px; color:var(--dim2); font-size:15px; }
+.ow-show input { width:22px; height:22px; accent-color:var(--accent); }
+#s-clk input[type=date], #s-clk input[type=time], #s-clk select, #s-disp select { width:100%; font:inherit; font-size:18px; padding:12px; min-height:48px;
+  border-radius:10px; border:1px solid var(--line); background:#0d1115; color:var(--fg); color-scheme:dark; }
+#s-disp input[type=range] { height:36px; margin:0; }

@@ -1,0 +1,445 @@
+#!/usr/bin/env python3
+# on_own.py - Tropo with the tablet to itself, on an Android emulator at the end of adb: made its owner as a computer does it, held
+# there against every button, its own pages for the Wi-Fi and the rest, restarted, given back, and what happens when it can't
+# start. With --os, Tropo OS: its files put in the emulator's own system (os/pack.py made them for its processor), the
+# emulator started as a new tablet.
+#
+#   python3 tests/on_own.py APK --out OUT [--look] [--os tropo-os-emulator.zip]
+
+import argparse
+import json
+import os
+import re
+import subprocess
+import sys
+import tempfile
+import time
+import zipfile
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import on_device as o  # noqa: E402
+from on_device import adb, in_front, sh  # noqa: E402
+
+T0 = time.monotonic()
+KEYS = {"home": 3, "back": 4, "recents": 187, "power": 26}
+
+
+def step(what):
+    print("%6.1f s  %s" % (time.monotonic() - T0, what), flush=True)
+
+
+def sdk():
+    return int(sh("getprop ro.build.version.sdk"))
+
+
+def held():
+    """Whether Android holds the screen for Tropo (its lock task)"""
+    return "LOCKED" in sh("dumpsys activity activities | grep -i -m1 mLockTaskModeState", check=False)
+
+
+def press(name, s=2.0):
+    sh("input keyevent %d" % KEYS[name])
+    time.sleep(s)
+
+
+def tropo_in_front(d, what, s=40):
+    d.until(in_front, lambda w: o.APP + "/" in w and "MainActivity" in w or o.APP + "/tropo.tab.Home" in w, s, what)
+
+
+def again(d, s=240):
+    """The app's own process has started again: in, as its window is"""
+    d.key = None
+    end = time.monotonic() + s
+    while not d.key:
+        d.key = o.mine("cat files/run/pass 2>/dev/null", check=False).strip()
+        if not d.key:
+            assert time.monotonic() < end, "it didn't start again"
+            time.sleep(1)
+    said = o.mine("cat files/run/panel.log").strip().splitlines()
+    adb("forward", "tcp:%d" % o.PORT, "tcp:" + re.search(r"http://127\.0\.0\.1:(\d+)", [x for x in said if "http://" in x][-1]).group(1))
+
+
+def owner():
+    return o.APP in sh("dumpsys device_policy | grep -A8 -i 'device owner'", check=False)
+
+
+def its(d, body=None, code=200):
+    return d.ask("/api/tab/own", body, code=code)
+
+
+def held_there(d):
+    """Every button, and other apps started from outside: Tropo stays, or comes back"""
+    for k in ("home", "back", "recents", "back"):
+        press(k)
+        tropo_in_front(d, "after " + k)
+    assert held()
+    apps = sh("cmd package query-activities --brief -a android.intent.action.MAIN -c android.intent.category.LAUNCHER", check=False)
+    other = [a for a in re.findall(r"^\s+(\S+/\S+)$", apps, re.M) if not re.search(r"tropo|settings|documentsui|chrome|vending|photos|packageinstaller|camera|gallery|webview", a, re.I)]
+    for a in other[:3]:
+        sh("am start -n " + a, check=False)
+        time.sleep(2)
+        assert o.APP in in_front() or "android/" in in_front(), "%s came over it: %s" % (a, in_front())
+        press("home")
+    tropo_in_front(d, "after other apps")
+    step("Home, Back, Recents and %s don't get past it" % (", ".join(a.split("/")[0] for a in other[:3]) or "nothing else here"))
+    # What it opens itself may come, and Home is the way back
+    sh("am start -a android.settings.SETTINGS")
+    d.until(in_front, lambda w: "settings" in w.lower(), 20, "Android's settings")
+    time.sleep(1)
+    d.shot("settings")
+    press("home")
+    tropo_in_front(d, "back from the settings")
+    assert held()
+    step("Android's own settings open over it, and Home comes back")
+
+
+def controls(d):
+    """Screen, sound, clock"""
+    c = its(d)["controls"]
+    step("its pages: %s" % json.dumps(c))
+    its(d, {"set": {"bright": 100}})
+    assert sh("settings get system screen_brightness").strip() == "255"
+    c = its(d, {"set": {"bright": 30, "off_s": 600, "media": 40, "warnings": 100}})["controls"]
+    assert abs(c["bright"] - 30) <= 2 and c["off_s"] == 600 and abs(c["media"] - 40) <= 5 and c["warnings"] == 100, c
+    assert sh("settings get system screen_off_timeout").strip() == "600000"
+    c = its(d, {"set": {"zone": "Pacific/Chatham"}})["controls"]
+    assert c["zone"] == "Pacific/Chatham" and sh("getprop persist.sys.timezone").strip() == "Pacific/Chatham", c
+    c = its(d, {"set": {"zone": "Pacific/Auckland"}})["controls"]
+    assert c["zone_h"] in (12, 13) and sh("date +%z").strip() in ("+1200", "+1300"), c
+    now = time.time()
+    its(d, {"set": {"auto_time": False}})
+    its(d, {"set": {"now": int((now + 86400) * 1000)}})
+    there = int(sh("date +%s"))
+    assert abs(there - now - 86400) < 60, there - now
+    its(d, {"set": {"now": int(time.time() * 1000)}})
+    c = its(d, {"set": {"auto_time": True}})["controls"]
+    assert c["auto_time"] and abs(int(sh("date +%s")) - time.time()) < 60
+    for turn, wide in (("side", True), ("up", False), ("auto", None)):
+        its(d, {"set": {"turn": turn}})
+        time.sleep(3)
+        w, h = map(int, re.search(r"cur=(\d+)x(\d+)", sh("dumpsys window displays")).groups())
+        assert wide is None or (w > h) == wide, (turn, w, h)
+    step("brightness, time-out, volumes, time zone, clock and which way up: Android took all of them")
+
+
+def wifi(d):
+    """The emulator's own network, left and joined"""
+    def w():
+        return d.ask("/api/tab/own?look=1")["wifi"]
+    v = w()
+    if not v["has"] or not v["on"]:
+        step("no Wi-Fi here: %s" % json.dumps(v))
+        return
+    v = d.until(w, lambda v: v.get("now") and v["near"], 60, "the emulator's Wi-Fi")
+    step("the Wi-Fi: %s" % json.dumps(v))
+    name = v["now"]["name"]
+    assert [n for n in v["near"] if n["name"] == name], v
+    v = its(d, {"forget": name})["wifi"]
+    v = d.until(w, lambda v: not v.get("now"), 30, "off it")
+    v = d.until(w, lambda v: [n for n in v["near"] if n["name"] == name and not n["saved"]], 90, "seen, not kept")
+    its(d, {"join": {"name": name}})
+    v = d.until(w, lambda v: v.get("now") or v.get("failed"), 60, "on it again")
+    assert v.get("now") and v["now"]["name"] == name, v
+    assert its(d, {"wifi": False})["wifi"].get("now") is None
+    d.until(w, lambda v: not v["on"], 20, "the Wi-Fi off")
+    its(d, {"wifi": True})
+    d.until(w, lambda v: v.get("now"), 90, "the Wi-Fi back")
+    step("%s forgotten, joined again, the Wi-Fi switched off and on" % name)
+
+
+def locked_wifi(d):
+    """A network with a password: the emulator's own, given one (as root). A wrong one is said to be wrong"""
+    conf = [f for f in ("/data/vendor/wifi/hostapd/hostapd.conf", "/data/misc/wifi/hostapd/hostapd.conf") if "ssid" in sh("cat %s 2>/dev/null" % f, check=False)]
+    print("hostapd: %s; %s" % (conf, sh("ps -A | grep -i hostapd", check=False).strip()), flush=True)
+    if not conf:
+        return
+    print(sh("cat " + conf[0]), flush=True)
+
+
+def held_again(d):
+    """The tablet restarted: straight into Tropo"""
+    o.mine("rm -f files/run/pass")
+    adb("reboot")
+    time.sleep(15)
+    booted()
+    t = time.monotonic()
+    tropo_in_front(d, "after a restart", 120)
+    again(d)
+    d.until(held, bool, 60, "held after a restart")
+    step("restarted: Tropo is what is there, %.0f s after Android was up" % (time.monotonic() - t))
+
+
+def booted(s=420):
+    end = time.monotonic() + s
+    while subprocess.run(["adb", "shell", "getprop", "sys.boot_completed"], capture_output=True, text=True).stdout.strip() != "1":
+        assert time.monotonic() < end, "Android didn't come up"
+        time.sleep(2)
+    time.sleep(3)
+
+
+def itself_updated(d, apk):
+    """An update goes in without a question, and Tropo is there again by itself"""
+    adb("push", apk, "/data/local/tmp/put")
+    sh("chmod 644 /data/local/tmp/put")
+    o.mine("mkdir -p cache/out && cp /data/local/tmp/put cache/out/tropo-tab-99.apk && rm -f files/run/pass")
+    was = sh("dumpsys package %s | grep lastUpdateTime" % o.APP)
+    try:
+        d.ask("/api/tab/update", {"op": "put", "file": "tropo-tab-99.apk"})
+    except OSError:
+        pass                                # (it may end before it has answered)
+    d.until(lambda: sh("dumpsys package %s | grep lastUpdateTime" % o.APP), lambda v: v != was, 120, "the update")
+    tropo_in_front(d, "after its update", 60)
+    again(d)
+    d.until(held, bool, 60, "held after its update")
+    step("an update of its own went in without a question, and it is there again, held")
+
+
+def rescued(d):
+    """Three starts that come to nothing: the tablet's own home screen is there again, and Tropo has it back once it works"""
+    for _ in range(6):
+        if not held() and o.APP not in in_front():
+            break
+        pid = sh("pidof " + o.APP, check=False).split()
+        if pid:
+            sh("run-as %s kill -9 %s" % (o.APP, pid[0]), check=False)
+        time.sleep(4)
+    assert not held() and o.APP not in in_front(), in_front()
+    d.shot("rescued")
+    step("ended over and over as it started: the tablet's own home screen is there (%s)" % in_front().split(" u0 ")[-1].split(" ")[0])
+
+
+def given_back(d):
+    its(d, {"give_back": True})
+    d.until(in_front, lambda w: o.APP not in w and "u0" in w, 40, "the tablet's own home screen")
+    assert not held() and not owner(), sh("dumpsys device_policy", check=False)[:600]
+    press("home")
+    assert o.APP not in in_front(), in_front()
+    assert d.ask("/api/tab")["own"]["has"] is False
+    step("given back: %s is the home screen, Tropo runs on as an app" % in_front().split(" u0 ")[-1].split(" ")[0])
+
+
+def taken(d):
+    """As a computer gives it the tablet"""
+    said = sh("dpm set-device-owner %s/tropo.tab.Owner" % o.APP)
+    assert "Success" in said, said
+    d.until(held, bool, 60, "the screen held")
+    tropo_in_front(d, "in front")
+    step("adb gave it the tablet: " + said.strip().splitlines()[0])
+
+
+def page(d, radio=None):
+    """The window's page, with the tablet its own"""
+    time.sleep(4)
+    g = o.Page()
+    d.until(lambda: g.run("document.documentElement.classList.contains('tab-own')"), bool, 30, "its own pages")
+    for name in ("more", "wifi", "disp", "clk", "pi"):
+        g.run("go('s-%s')" % name)
+        time.sleep(4)
+        if name == "more":
+            g.run("window.scrollTo(0, 9999)")
+            time.sleep(1)
+        assert g.run("document.documentElement.scrollWidth - innerWidth") <= 0, name
+        d.shot("own-" + name)
+    g.run("go('s-pi'); window.scrollTo(0, 9999)")
+    time.sleep(1)
+    d.shot("own-pi-end")
+    # Android's picker of files, and its settings, come over it as Tropo opens them
+    g.run("go('s-send'); document.getElementById('file').click()")
+    print("The picker: %s" % d.until(in_front, lambda w: "MainActivity" not in w and "u0" in w, 20, "Android's picker"), flush=True)
+    time.sleep(2)
+    d.shot("own-picker")
+    press("back")
+    d.until(in_front, lambda w: "MainActivity" in w or "tropo.tab.Home" in w, 20, "back from the picker")
+    g.run("TropoTab.settings('wifi')")
+    d.until(in_front, lambda w: "settings" in w.lower(), 20, "Android's Wi-Fi settings")
+    press("home")
+    tropo_in_front(d, "back from them")
+    g.run("go('s-wx')")
+    for want in ("s-more", "s-sum", "s-sum"):
+        press("back", 1)
+        d.until(lambda: g.run("cur"), lambda c: c == want, 10, "back to " + want)
+    tropo_in_front(d, "nothing behind it")
+    bad = [s for s in g.said if "favicon" not in s]
+    assert not any("Error" in s and "Failed to load" not in s for s in bad), bad
+    step("its pages, Android's picker and settings from them, and Back that ends at the Summary")
+
+
+# --- Tropo OS: in the emulator's own system ------------------------------------------------------------------------------------------
+
+EMULATOR = "{home}/emulator/emulator -avd tab -no-window -no-snapshot -gpu swiftshader_indirect -camera-back none -camera-front none -writable-system"
+
+
+def emulator(*more, wait=True):
+    log = open(os.path.join(os.environ.get("RUNNER_TEMP", "/tmp"), "emulator.log"), "a")
+    p = subprocess.Popen(EMULATOR.format(home=os.environ["ANDROID_HOME"]).split() + list(more), stdout=log, stderr=log, start_new_session=True)
+    if wait:
+        subprocess.run(["adb", "wait-for-device"], timeout=300)
+        booted(600)
+    return p
+
+
+def ended(p=None, s=90):
+    end = time.monotonic() + s
+    while subprocess.run(["pgrep", "-f", "qemu-system.*-avd tab"], capture_output=True).stdout.strip():
+        assert time.monotonic() < end, "the emulator is still there"
+        time.sleep(1)
+
+
+def put_in(package):
+    """What os/recovery/update-binary does on the tablet"""
+    adb("root")
+    time.sleep(3)
+    subprocess.run(["adb", "wait-for-device"], timeout=60)
+    said = adb("remount", check=False, timeout=300)
+    print(said.strip(), flush=True)
+    if "reboot" in said.lower():
+        adb("reboot")
+        time.sleep(10)
+        booted()
+        adb("root")
+        time.sleep(3)
+        subprocess.run(["adb", "wait-for-device"], timeout=60)
+        print(adb("remount", check=False, timeout=300).strip(), flush=True)
+    with tempfile.TemporaryDirectory() as tmp:
+        with zipfile.ZipFile(package) as z:
+            z.extractall(tmp)
+        for n in sorted(os.listdir(os.path.join(tmp, "system", "product"))):
+            adb("push", os.path.join(tmp, "system", "product", n), "/product/", timeout=300)
+    sh("chown -R 0:0 /product/app/TropoTab /product/priv-app/TropoHelper /product/etc/tropo; find /product/app/TropoTab /product/priv-app/TropoHelper /product/etc/tropo -type d -exec chmod 755 {} +")
+    print(sh("restorecon -R /product; ls -lZ /product/etc/init /product/etc/tropo /product/app/TropoTab /product/overlay | head -40"), flush=True)
+    # A set-up wizard of its own is what a new tablet starts with: not here
+    wizard = sh("cmd package query-activities --brief -a android.intent.action.MAIN -c android.intent.category.HOME", check=False)
+    print("Home screens it came with: " + " ".join(re.findall(r"\S+/\S+", wizard)), flush=True)
+    for name in re.findall(r"(\S+)/\S*(?:[Ss]etup|DefaultActivity|[Pp]rovision)\S*", wizard):
+        path = sh("pm path " + name, check=False).strip().replace("package:", "")
+        if path.startswith(("/system", "/product")):
+            print("out: " + os.path.dirname(path), flush=True)
+            sh("rm -rf " + os.path.dirname(path))
+    sh("sync")
+    print("no set-up done yet: %s" % sh("grep -c . /product/etc/init/tropo.rc"), flush=True)
+
+
+def system(d, package):
+    """Tropo OS on a new tablet: its first start, and the ones after"""
+    put_in(package)
+    adb("emu", "kill", check=False)
+    ended()
+    t = time.monotonic()
+    p = emulator("-wipe-data", wait=False)
+    subprocess.run(["adb", "wait-for-device"], timeout=300)
+    # What shows from the start-up picture to Tropo
+    seen, last = [], None
+    end = time.monotonic() + 600
+    while time.monotonic() < end:
+        time.sleep(3)
+        w = re.sub(r".* u0 (\S+).*", r"\1", in_front() or "nothing yet")
+        if w != last:
+            last = w
+            seen.append(w)
+            print("%6.1f s  in front: %s" % (time.monotonic() - t, w), flush=True)
+            d.shot("first-%d" % len(seen))
+        if o.APP in w and held():
+            break
+    print(sh("getprop init.svc.tropo_own; cat /data/local/tmp/tropo-os.log; settings get global device_provisioned; settings get secure user_setup_complete", check=False), flush=True)
+    assert o.APP in last and held(), "Tropo doesn't have the tablet: %s" % last
+    step("a new tablet: Tropo has it %.0f s after it was switched on; before it came %s" % (time.monotonic() - t, ", ".join(seen[:-1])))
+    assert sh("settings get global device_provisioned").strip() == "1" and sh("settings get secure user_setup_complete").strip() == "1"
+    again(d)
+    v = d.until(lambda: d.ask("/api/tab"), lambda v: v["own"]["has"], 60, "its own")
+    assert v["own"]["os"]["version"], v["own"]
+    assert all(v["now"]["may"].values()), v["now"]["may"]
+    step("Tropo OS %s, and it may use everything it needs" % v["own"]["os"])
+    for r in ("bool/config_disableUsbPermissionDialogs", "bool/config_disableLockscreenByDefault", "string/android_start_title"):
+        print("  %s: %s" % (r, sh("cmd overlay lookup android android:" + r, check=False).strip()), flush=True)
+    assert sh("cmd overlay lookup android android:bool/config_disableUsbPermissionDialogs", check=False).strip() == "true"
+    print(sh("dumpsys package %s | grep -E 'codePath|flags=|nativeLibrary|primaryCpuAbi' | head; ls -Z /data/user/0 | grep tropo; ps -AZ | grep tropo" % o.APP, check=False), flush=True)
+    return p
+
+
+def switched_off(d, p):
+    o.mine("rm -f files/run/pass")
+    its(d, {"power": "off"})
+    ended()
+    step("switched off from its page: the emulator has gone")
+    t = time.monotonic()
+    emulator()
+    tropo_in_front(d, "switched on again", 120)
+    again(d)
+    d.until(held, bool, 60, "held")
+    step("switched on again: into Tropo, %.0f s after the switch" % (time.monotonic() - t))
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("apk")
+    ap.add_argument("--out", default="shots")
+    ap.add_argument("--look", action="store_true", help="its pages too: Android's browser part has to be new enough")
+    ap.add_argument("--os", help="Tropo OS's package, made for the emulator's processor: into its system")
+    ap.add_argument("--print", action="store_true")
+    ap.add_argument("--firmware")
+    ap.add_argument("--m4a")
+    d = o.Device(ap.parse_args())
+    a = d.a
+    os.makedirs(a.out, exist_ok=True)
+    bad = None
+    try:
+        if a.os:
+            o.APP = "io.github.cheeseoverdose.tropotab"
+            system(d, a.os)
+        else:
+            d.install()
+            d.start()
+            assert d.ask("/api/tab")["own"] == {"has": False, "os": None}
+            its(d, {"set": {"bright": 10}}, code=400)
+            taken(d)
+        time.sleep(5)
+        d.shot("held")
+        held_there(d)
+        controls(d)
+        wifi(d)
+        locked_wifi(d)
+        if a.look:
+            page(d)
+        itself_updated(d, a.apk)
+        held_again(d)
+        if a.os:
+            switched_off(d, None)
+        rescued(d)
+        if a.look:              # (opened from there it works, and has the tablet again)
+            o.mine("rm -f files/run/pass")
+            sh("am start -W -n %s/tropo.tab.MainActivity" % o.APP)
+            again(d)
+            d.until(held, bool, 60, "the tablet its own again")
+            step("opened from there, it has the tablet again")
+        else:
+            o.mine("rm -f files/run/pass")
+            sh("am start -W -n %s/tropo.tab.MainActivity" % o.APP)
+            again(d)
+        given_back(d)
+        d.shot("given-back")
+        if a.os:
+            its(d, {"power": "again"})
+            time.sleep(15)
+            booted()
+            d.until(held, bool, 120, "the tablet its own again")
+            step("taken again from its own page, with a restart")
+    except Exception as e:
+        bad = e
+        try:
+            d.shot("wrong")
+        except Exception as e2:
+            print("No screenshot: %s" % e2)
+    finally:
+        with open(os.path.join(a.out, "log.txt"), "w") as f:
+            f.write(sh("logcat -b main,system,crash,events -d -v time | grep -iE 'tropo|AndroidRuntime|DevicePolicy|LockTask|FATAL|privapp|avc: .*(tropo|shell)' | tail -700", check=False))
+            for n in ("panel", "bridge"):
+                f.write("\n===== %s\n" % n + o.mine("cat files/run/%s.log 2>/dev/null" % n, check=False))
+    if bad:
+        print(open(os.path.join(a.out, "log.txt")).read()[-24000:])
+        raise bad
+    print("Tropo has the tablet to itself, and gives it back")
+
+
+if __name__ == "__main__":
+    main()

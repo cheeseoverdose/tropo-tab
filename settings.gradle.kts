@@ -14,3 +14,6 @@ dependencyResolutionManagement {
 }
 rootProject.name = "tropo-tab"
 include(":app")
+// Tropo OS's own small program (os/README.md)
+include(":helper")
+project(":helper").projectDir = file("os/helper")

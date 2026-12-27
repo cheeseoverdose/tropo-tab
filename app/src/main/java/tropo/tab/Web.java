@@ -364,11 +364,12 @@ final class Web extends WebView {
             activity.runOnUiThread(() -> Usb.ask(activity));
         }
 
-        /** One of Android's own settings pages: app, bluetooth, location or wifi */
+        /** One of Android's own settings pages: app, bluetooth, location or wifi; all: the first of them */
         @JavascriptInterface
         public void settings(String which) {
             String a = which.equals("bluetooth") ? Settings.ACTION_BLUETOOTH_SETTINGS : which.equals("location")
                     ? Settings.ACTION_LOCATION_SOURCE_SETTINGS : which.equals("wifi") ? Settings.ACTION_WIFI_SETTINGS
+                    : which.equals("all") ? Settings.ACTION_SETTINGS
                     : Settings.ACTION_APPLICATION_DETAILS_SETTINGS;
             Intent i = new Intent(a);
             if (a.equals(Settings.ACTION_APPLICATION_DETAILS_SETTINGS))

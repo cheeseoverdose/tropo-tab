@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- What Tropo OS's helper may do beyond an ordinary app. Android doesn't start when a program in its place asks for one that
+     isn't listed: tests/check_os.py holds this against what it asks for -->
+<permissions>
+    <privapp-permissions package="io.github.cheeseoverdose.tropoos">
+        <permission name="android.permission.SHUTDOWN" />
+        <permission name="android.permission.WRITE_SECURE_SETTINGS" />
+    </privapp-permissions>
+</permissions>

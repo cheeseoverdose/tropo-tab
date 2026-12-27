@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The radio's cable plugged in is Tropo's: Android doesn't ask each time -->
+    <bool name="config_disableUsbPermissionDialogs">true</bool>
+    <!-- No lock screen, from the first start on -->
+    <bool name="config_disableLockscreenByDefault">true</bool>
+    <!-- What shows between the start-up picture and Tropo -->
+    <string name="android_start_title">Tropo is starting…</string>
+</resources>

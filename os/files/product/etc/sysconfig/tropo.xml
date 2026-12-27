@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<config>
+    <!-- Tropo keeps the radio's cable with the screen off -->
+    <allow-in-power-save package="io.github.cheeseoverdose.tropotab" />
+    <!-- Both hear from Android from the first start on, before anybody has opened them -->
+    <initial-package-state package="io.github.cheeseoverdose.tropotab" stopped="false" />
+    <initial-package-state package="io.github.cheeseoverdose.tropoos" stopped="false" />
+</config>

@@ -12,7 +12,7 @@ import threading
 import time
 import traceback
 
-from . import cards, door, droid, jobs, log, page, patches, paths, proc, serialport, settings, update, webp, worker
+from . import cards, door, droid, jobs, log, own, page, patches, paths, proc, serialport, settings, update, webp, worker
 
 PORTS = range(8088, 8099)           # the panel's own address on the tablet: the first of these that is free
 OTHERS = 8080                       # ... and on its Wi-Fi, while it is open to other devices
@@ -73,6 +73,7 @@ class Tablet:
         self.about = droid.about()
         self._now = (0.0, None)
         self._net = (0.0, None)
+        self._own = (0.0, None)
 
     def now(self):
         """What changes (asked every 3 s at most: the page asks each second)"""
@@ -84,6 +85,13 @@ class Tablet:
             v["cables"] = droid.usb_list()
             self._now = (time.monotonic(), v)
         return self._now[1]
+
+    def own(self):
+        """Whether Tropo has the tablet to itself, and what Tropo OS it is on"""
+        if self._own[1] is None or time.monotonic() - self._own[0] > 5:
+            c = droid.controls()
+            self._own = (time.monotonic(), {"has": c["owner"], "os": c["os"]})
+        return self._own[1]
 
     def network(self):
         if self._net[1] is None or time.monotonic() - self._net[0] > 10:
@@ -210,11 +218,12 @@ class Panel:
             return r
 
         for name, kind in (("tab.css", "text/css"), ("tab.js", "text/javascript"), ("tab-head.js", "text/javascript"),
-                           ("tab-save.js", "text/javascript")):
+                           ("tab-own.js", "text/javascript"), ("tab-save.js", "text/javascript")):
             app.add_url_rule("/" + name, "tab_" + name.replace(".", "_").replace("-", "_"),
                              lambda name=name, kind=kind: self._text(page.own(name), kind))
 
         ok = tp.ok
+        own.routes(app, ok, self.door)
 
         @app.route("/api/tab")
         def api_tab():
@@ -252,8 +261,13 @@ class Panel:
                 self.updates.look()
             elif j.get("op") == "get":
                 self.updates.start()
+            elif j.get("op") == "put":
+                try:
+                    self.updates.put(j.get("file"))
+                except update.UpdateError as e:
+                    raise ValueError(str(e))
             else:
-                raise ValueError("op: look or get")
+                raise ValueError("op: look, get or put")
             return ok(update=self.updates.view())
 
         @app.route("/tab/pdf/<name>")
@@ -302,7 +316,7 @@ class Panel:
             "battery", "charging", "battery_c", "free_mb", "may", "bluetooth", "jack", "listen", "uptime")},
             "cables": [{k: c[k] for k in ("name", "chip", "product", "allowed")} for c in n["cables"]],
             "maps": self.loader.view(), "set": settings.all(), "boot": droid.at_boot(), "update": self.updates.view(),
-            "net": {k: self.tablet.network()[k] for k in ("online", "free")},
+            "net": {k: self.tablet.network()[k] for k in ("online", "free")}, "own": self.tablet.own(),
             "others": {"on": others, "addresses": ["http://%s:%d" % (a, OTHERS) for a in n["addresses"]] if others else []}}
         if by == "app":
             v["others"]["code"] = self.door.code

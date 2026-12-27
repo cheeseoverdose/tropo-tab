@@ -1,0 +1,10 @@
+{
+  "name": "LineageOS 24.0 (Android 17) for the SM-T380, 8 December 2026, by CitizenEldon",
+  "page": "https://github.com/CitizenEldon/lineageos-sm-t380/releases/tag/24.0-20261208",
+  "from": "https://github.com/CitizenEldon/lineageos-sm-t380/releases/download/24.0-20261208/",
+  "recovery_says": ["Version 24.0 (20261208)", "Product name - gta2swifi"],
+  "files": {
+    "recovery.img": {"bytes": 31029264, "sha256": "30ed167568057ce59b510c91f4e52b44b328e97b5ddcfb60a2d9ae7b269ee4e9"},
+    "lineage-24.0-20261208-UNOFFICIAL-gta2swifi.zip": {"bytes": 1049431719, "sha256": "59f054b15b2e6f5a555311d74afee989b36e0378081d67d2030d373ef43e7d6e"}
+  }
+}

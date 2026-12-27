@@ -7,6 +7,7 @@ plugins {
 
 // ./gradlew :app:assembleRelease                       the tablet's: 32-bit and 64-bit ARM
 // ./gradlew :app:assembleDebug -Pabis=x86_64           an emulator's
+// ./gradlew :helper:assembleRelease                    Tropo OS's small helper (os/)
 val abis = ((findProperty("abis") as String?) ?: "armeabi-v7a,arm64-v8a").split(",")
 val code = (System.getenv("TAB_CODE") ?: "1").toInt()
 val buildPy = (findProperty("python") as String?) ?: "python3.11"
@@ -41,6 +42,7 @@ android {
         // Not for the Play Store: its wishes about newer Androids don't hold here. What does is checked by :app:lintRelease
         disable += listOf("ExpiredTargetSdkVersion", "OldTargetApi")
         checkReleaseBuilds = false
+        textReport = true
     }
 
     // The releases' own key, where the workflow has it (.github/workflows/build.yml); without it the debug key, and then
@@ -60,7 +62,8 @@ android {
             signingConfig = signingConfigs.getByName(if (key != null) "tab" else "debug")
         }
         debug {
-            applicationIdSuffix = ".debug"
+            // (Tropo OS knows the app by its own name: -Pplain, for trying that)
+            if (findProperty("plain") == null) applicationIdSuffix = ".debug"
         }
     }
 }

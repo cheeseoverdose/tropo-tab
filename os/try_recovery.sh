@@ -1,0 +1,120 @@
+#!/bin/bash
+# try_recovery.sh ROM.zip RECOVERY.img TROPO-OS.zip - puts Tropo OS on the very LineageOS the tablet gets, with the very programs
+# of its recovery: the system partition is that of the package, in a file; the recovery's own shell and tools (64-bit ARM, so
+# on such a computer) run os/recovery/update-binary on it. Then LineageOS is updated over it as its installer does, and Tropo
+# OS has to be there still. Needs root, brotli, cpio and setools' getfattr (attr).
+set -eu
+rom=$(realpath "$1") recovery=$(realpath "$2") ours=$(realpath "$3")
+here=$(cd "$(dirname "$0")" && pwd)
+W=${WORK:-$(mktemp -d)}
+R=$W/recovery S=$W/seen/system
+mkdir -p "$R" "$W/seen"
+
+echo "--- the system partition, out of the package"
+python3 "$here/unpack.py" "$rom" "$W/new.img"
+cp --sparse=always "$W/new.img" "$W/system.img"
+
+echo "--- the recovery's own programs"
+python3 - "$recovery" "$W/ramdisk" <<'PY'
+import gzip, struct, sys
+d = open(sys.argv[1], "rb").read()
+assert d[:8] == b"ANDROID!"
+k, _, r, _, _, _, _, page = struct.unpack("<8I", d[8:40])
+up = lambda n: (n + page - 1) // page * page
+open(sys.argv[2], "wb").write(gzip.decompress(d[page + up(k):page + up(k) + r]))
+PY
+(cd "$R" && cpio -idm --quiet < "$W/ramdisk")
+# As its init.rc leaves it
+[ -e "$R/sbin" ] || ln -s /system/bin "$R/sbin"
+mkdir -p "$R/mnt/system" "$R/tmp" "$R/proc" "$R/dev" "$R/sideload"
+mount -t tmpfs -o size=1500m tmpfs "$R/tmp"
+mount -t tmpfs -o dev tmpfs "$R/dev"
+mount -t proc proc "$R/proc"
+for n in "null 1 3" "zero 1 5" "random 1 8" "urandom 1 9"; do set -- $n; mknod -m 666 "$R/dev/$1" c "$2" "$3"; done
+ln -s /proc/self/fd "$R/dev/fd"
+dev=$(grep -v '^#' "$R/system/etc/recovery.fstab" | grep '[[:space:]]/system[[:space:]]' | sed 's/[[:space:]].*//')
+echo "the system partition is $dev there"
+loop=
+done_() {
+	umount -l "$R/mnt/system" "$W/seen" "$R/proc" "$R/dev" "$R/tmp" 2> /dev/null || true
+	[ -z "$loop" ] || losetup -d "$loop" 2> /dev/null || true
+}
+trap done_ EXIT
+flash() {               # the partition written anew, as LineageOS's installer does
+	[ -z "$loop" ] || losetup -d "$loop"
+	cp --sparse=always "$W/new.img" "$W/system.img"
+	loop=$(losetup -f --show "$W/system.img")
+	mkdir -p "$R$(dirname "$dev")"
+	rm -f "$R$dev"
+	mknod "$R$dev" b "$(stat -c %Hr "$loop")" "$(stat -c %Lr "$loop")"
+}
+inside() { chroot "$R" /system/bin/env -i PATH=/system/bin ANDROID_ROOT=/system "$@"; }
+flash
+inside /system/bin/uname -m
+
+install() {             # what the recovery does with a package: update-binary out of it, started with where to say things
+	cp "$1" "$R/sideload/package.zip"
+	inside /system/bin/sh -c 'rm -f /tmp/update-binary; unzip -p /sideload/package.zip META-INF/com/google/android/update-binary > /tmp/update-binary && chmod 755 /tmp/update-binary && /tmp/update-binary 3 9 /sideload/package.zip 9>/tmp/said; echo $? > /tmp/status'
+	sed 's/^/    /' "$R/tmp/said"
+	echo "    status $(cat "$R/tmp/status")"
+	return "$(cat "$R/tmp/status")"
+}
+refuses() {             # ... and it must say no
+	if install "$1"; then echo "it took it all the same"; exit 1; fi
+}
+look() {                # everything of Tropo OS in the partition, as it should be
+	mount -o ro "$loop" "$W/seen"
+	rm -rf "$W/ours"; mkdir "$W/ours"; unzip -q -o "$ours" -d "$W/ours"
+	(cd "$S" && sha256sum --quiet -c "$W/ours/sums")
+	(cd "$W/ours/system" && find . -type f) | while read -r f; do
+		[ "$(stat -c '%a %u:%g' "$S/$f")" = "644 0:0" ] || { echo "$f is $(stat -c '%a %u:%g' "$S/$f")"; exit 1; }
+		[ "$(getfattr -n security.selinux --only-values "$S/$f" 2> /dev/null | tr -d '\0')" = u:object_r:system_file:s0 ] || { echo "$f has another label"; exit 1; }
+	done
+	(cd "$W/ours/system" && find . -type d) | while read -r f; do
+		[ "$(stat -c '%a %u:%g' "$S/$f")" = "755 0:0" ] || { echo "$f is $(stat -c '%a %u:%g' "$S/$f")"; exit 1; }
+		[ "$(getfattr -n security.selinux --only-values "$S/$f" 2> /dev/null | tr -d '\0')" = u:object_r:system_file:s0 ] || { echo "$f has another label"; exit 1; }
+	done
+	[ ! -e "$S/system_ext/priv-app/LineageSetupWizard" ]
+	[ "$(stat -c '%a %u:%g' "$S/build.prop")" = "$1" ]
+	grep -qx 'ro.product.locale=en-NZ' "$S/build.prop"
+	[ "$(grep -c '^persist.sys.timezone=Pacific/Auckland$' "$S/build.prop")" = 1 ]
+	echo "    all of it is there; $(df -m --output=avail "$W/seen" | tail -1 | tr -d ' ') MB free in the partition"
+	# What isn't Tropo OS's is as LineageOS has it
+	umount "$W/seen"
+	mkdir -p "$W/was"; mount -o loop,ro "$W/new.img" "$W/was"; mount -o ro "$loop" "$W/seen"
+	diff -rq --no-dereference "$W/was" "$W/seen" 2> /dev/null | grep -v "^Only in $W/seen" > "$W/differs" || true
+	sed "s#$W/##g; s/^/    changed: /" "$W/differs"
+	[ "$(wc -l < "$W/differs")" -le 3 ]
+	umount "$W/was" "$W/seen"
+}
+
+mount -o ro "$loop" "$W/seen"; was=$(stat -c '%a %u:%g' "$S/build.prop"); umount "$W/seen"
+echo "--- Tropo OS on it"; install "$ours"; look "$was"
+echo "--- once more over itself"; install "$ours"; look "$was"
+
+echo "--- LineageOS updated over it"
+mkdir -p "$R/tmp/install/bin"
+for f in backuptool.sh backuptool.functions; do unzip -p "$rom" install/bin/$f > "$R/tmp/install/bin/$f"; chmod 755 "$R/tmp/install/bin/$f"; done
+inside /tmp/install/bin/backuptool.sh backup "$dev" ext4
+flash
+inside /tmp/install/bin/backuptool.sh restore "$dev" ext4
+look "$was"
+
+echo "--- and what it must refuse: another tablet's LineageOS, a package that came damaged, no Android at all"
+mount "$loop" "$W/seen"; sed -i 's/^ro.lineage.device=.*/ro.lineage.device=gta4lwifi/' "$S/build.prop"; umount "$W/seen"
+refuses "$ours"
+flash
+python3 - "$ours" "$W/bad.zip" <<'PY'
+import sys, zipfile
+a, b = zipfile.ZipFile(sys.argv[1]), zipfile.ZipFile(sys.argv[2], "w", zipfile.ZIP_DEFLATED)
+for i in a.infolist():
+    d = a.read(i)
+    b.writestr(i, d[:-1] + bytes([d[-1] ^ 1]) if i.filename.endswith("own.sh") else d)
+b.close()
+PY
+refuses "$W/bad.zip"
+mount -o ro "$loop" "$W/seen"; [ ! -e "$S/product/app/TropoTab" ]; umount "$W/seen"
+losetup -d "$loop"; loop=; truncate -s 0 "$W/system.img"; truncate -s 100M "$W/system.img"; mkfs.ext4 -q "$W/system.img"
+loop=$(losetup -f --show "$W/system.img"); rm -f "$R$dev"; mknod "$R$dev" b "$(stat -c %Hr "$loop")" "$(stat -c %Lr "$loop")"
+refuses "$ours"
+echo "Tropo OS goes on this LineageOS, and stays over an update"

@@ -59,9 +59,9 @@
       <p class="note">Whoever has the code can do all this page can, putting your radio on the air too. Off, every device that had it is out.</p></div>`),
     make(`<div class="card"><h2>Running</h2>
       <div class="check first"><span>Keep the screen on<small>While the radio is on the cable and this page is in front</small></span><input type="checkbox" id="tab-screen"></div>
-      <div class="check"><span>Keep running<small>Otherwise it stops by itself after 15 minutes with no cable in and nobody looking</small></span><input type="checkbox" id="tab-stay"></div>
-      <div class="check"><span>Start with the tablet</span><input type="checkbox" id="tab-boot"></div>
-      <button class="danger wide" id="tab-quit" style="margin-top:12px">Stop Tropo Tab</button></div>`),
+      <div class="check tab-notown"><span>Keep running<small>Otherwise it stops by itself after 15 minutes with no cable in and nobody looking</small></span><input type="checkbox" id="tab-stay"></div>
+      <div class="check tab-notown"><span>Start with the tablet</span><input type="checkbox" id="tab-boot"></div>
+      <button class="danger wide tab-notown" id="tab-quit" style="margin-top:12px">Stop Tropo Tab</button></div>`),
     make(`<div class="card"><h2>Updates</h2><div class="kv"><div>Installed</div><div id="tab-ver">–</div><div>Newest</div><div id="tab-new">–</div></div>
       <div class="bar" id="tab-upbar" hidden style="margin:12px 0 0"><i></i></div>
       <div class="btns"><button class="primary" id="tab-up" hidden>Update</button><button id="tab-look">Look now</button></div>
@@ -92,10 +92,11 @@
     $("tab-look").disabled = false; txt($("tab-look"), "Look now");
   };
   let installed = null;
+  const own = () => !!(T && T.own && T.own.has);         // the tablet is Tropo's: its updates go in by themselves (update.py)
   $("tab-up").onclick = async () => {
     const g = T && T.update.get;
-    if (g && g.file) { APP.install(g.file); return; }
-    try { const j = await api("/api/tab/update", { body: { op: "get" } }); T.update = j.update; drawUp(); look(true); } catch (e) { toast(e.message); }
+    if (g && g.file && !own()) { APP.install(g.file); return; }
+    try { const j = await api("/api/tab/update", { body: g && g.file ? { op: "put", file: g.file } : { op: "get" } }); T.update = j.update; drawUp(); look(true); } catch (e) { toast(e.message); }
   };
 
   function row(name, small, value, tone, button, does) {
@@ -116,10 +117,11 @@
       n ? "The same: up to date" : u.checked ? "–" : "Not looked yet");
     hid($("tab-up"), !u.newer || g.running); txt($("tab-up"), g.file ? "Install it" : "Update");
     hid($("tab-upbar"), !g.running); if (g.running && g.total) $("tab-upbar").firstChild.style.width = 100 * g.done / g.total + "%";
-    const note = g.running ? mbs(g.done) + " of " + mbs(g.total) : g.error || (g.file ? "Android asks before it installs it. What is kept here stays." :
+    const note = g.running ? mbs(g.done) + " of " + mbs(g.total) : g.error || (g.file ? (own() ? "Installing it. Tropo starts again by itself." :
+      "Android asks before it installs it.") + " What is kept here stays." :
       u.newer ? n.subject : u.error || "");
     txt($("tab-upnote"), note || ""); hid($("tab-upnote"), !note); cls($("tab-upnote"), "note" + (g.error || (!u.newer && u.error) ? " warn" : ""));
-    if (g.file && installed !== g.file && APP) { installed = g.file; APP.install(g.file); }     // once by itself, then by the button
+    if (g.file && installed !== g.file && APP && !own()) { installed = g.file; APP.install(g.file); }     // once by itself, then by the button
   }
 
   function draw(j) {
@@ -136,7 +138,7 @@
     const wants = [["location", "Bluetooth", "For the Kestrel DROP. Up to Android 11 this is Android's Location: Tropo Tab doesn't ask where you are."],
       ["microphone", "Microphone", "To record voice memos, and to hear the radio through the headset jack"],
       ["camera", "Camera", "For the Camera page"], ["files", "Files", "To read maps from the memory card, and to save in Downloads"]];
-    hid($("tab-may-card"), !APP);
+    hid($("tab-may-card"), !APP || j.own && j.own.has && !n.bluetooth && Object.values(may).every(Boolean));
     rows($("tab-may"), JSON.stringify([may, n.bluetooth]), () => wants.map(([k, name, why]) => {
       const off = k === "location" && may.location && n.bluetooth;       // allowed, but switched off on the tablet
       return row(name, off ? n.bluetooth + "." : why, may[k] && !off ? "Allowed" : "", "good", may[k] && !off ? "" : off ? "Settings" : "Allow",
@@ -146,6 +148,7 @@
     txt($("tab-addr"), j.others.addresses.join("  ") || "The tablet isn't on a Wi-Fi now"); txt($("tab-code"), j.others.code || "");
     for (const k of ["screen", "stay"]) $("tab-" + k).checked = j.set[k];
     $("tab-boot").checked = j.boot;
+    if (window.tropoOwn) tropoOwn.tab(j);
     drawUp(); drawMaps(); drawBle(); drawSide();
   }
   // Asked for often on the pages that show it, seldom otherwise

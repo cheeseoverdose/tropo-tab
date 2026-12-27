@@ -1,0 +1,66 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Tropo OS's small helper: what shows while the tablet starts for the first time, and what Android lets only a program in
+     its own place do (/product/priv-app). What it may do beyond an ordinary app is listed in
+     os/files/product/etc/permissions/privapp-permissions-tropo.xml: Android doesn't start at all when one is missing there. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- Off, and off and on again -->
+    <uses-permission android:name="android.permission.SHUTDOWN" />
+    <!-- "This tablet is set up": what Android's own set-up wizard says at its end -->
+    <uses-permission android:name="android.permission.WRITE_SECURE_SETTINGS" />
+
+    <!-- Only Tropo Tab, signed with the same key, may tell it to -->
+    <permission
+        android:name="io.github.cheeseoverdose.tropoos.DO"
+        android:label="@string/may"
+        android:protectionLevel="signature" />
+
+    <queries>
+        <package android:name="io.github.cheeseoverdose.tropotab" />
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.HOME" />
+        </intent>
+    </queries>
+
+    <application
+        android:allowBackup="false"
+        android:label="@string/name"
+        android:supportsRtl="false"
+        android:theme="@style/Start">
+
+        <!-- The first home screen there is on a new tablet: before the others (its priority), until Tropo has the tablet -->
+        <activity
+            android:name=".Start"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|density|keyboard|keyboardHidden|navigation|uiMode|fontScale|locale|layoutDirection"
+            android:excludeFromRecents="true"
+            android:exported="true"
+            android:launchMode="singleTask">
+            <intent-filter android:priority="10">
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.HOME" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
+
+        <activity
+            android:name=".Power"
+            android:excludeFromRecents="true"
+            android:exported="true"
+            android:noHistory="true"
+            android:permission="io.github.cheeseoverdose.tropoos.DO"
+            android:theme="@android:style/Theme.NoDisplay">
+            <intent-filter>
+                <action android:name="io.github.cheeseoverdose.tropoos.OFF" />
+                <action android:name="io.github.cheeseoverdose.tropoos.RESTART" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
+
+        <provider
+            android:name=".Say"
+            android:authorities="io.github.cheeseoverdose.tropoos"
+            android:exported="true"
+            android:permission="io.github.cheeseoverdose.tropoos.DO" />
+    </application>
+</manifest>
