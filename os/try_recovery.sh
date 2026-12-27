@@ -97,7 +97,25 @@ look() {                # everything of Tropo OS in the partition, as it should 
 	umount "$W/was" "$W/seen"
 }
 
-mount -o ro "$loop" "$W/seen"; was=$(stat -c '%a %u:%g' "$S/build.prop"); umount "$W/seen"
+echo "--- what Tropo needs this LineageOS to have"
+mount -o ro "$loop" "$W/seen"; was=$(stat -c '%a %u:%g' "$S/build.prop")
+python3 - "$S" <<'PY'
+import glob, os, sys, xml.etree.ElementTree as E
+has, not_ = {}, {}
+for part in ("", "vendor/", "product/", "system_ext/", "odm/", "vendor/odm/"):
+    for d in ("permissions", "sysconfig"):
+        for f in glob.glob(os.path.join(sys.argv[1], part + "etc", d, "**", "*.xml"), recursive=True):
+            for e in E.parse(f).getroot():
+                if e.tag in ("feature", "unavailable-feature"):
+                    (has if e.tag == "feature" else not_).setdefault(e.get("name"), f[len(sys.argv[1]) + 1:])
+# A tablet that may have an owner at all; the radio's cable; the Kestrel; the rest of what Tropo works with
+want = ["android.software.device_admin", "android.hardware.usb.host", "android.hardware.bluetooth_le", "android.hardware.wifi",
+        "android.hardware.microphone", "android.hardware.camera", "android.software.webview"]
+for w in want:
+    print("    %-34s %s" % (w, has.get(w, "MISSING")) + (", but taken away by " + not_[w] if w in not_ else ""))
+sys.exit(any(w not in has or w in not_ for w in want))
+PY
+umount "$W/seen"
 echo "--- Tropo OS on it"; install "$ours"; look "$was"
 echo "--- once more over itself"; install "$ours"; look "$was"
 
