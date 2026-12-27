@@ -75,14 +75,18 @@ def held_there(d):
         tropo_in_front(d, "after " + k)
     assert held()
     apps = sh("cmd package query-activities --brief -a android.intent.action.MAIN -c android.intent.category.LAUNCHER", check=False)
-    other = [a for a in re.findall(r"^\s+(\S+/\S+)$", apps, re.M) if not re.search(r"tropo|settings|documentsui|chrome|vending|photos|packageinstaller|camera|gallery|webview", a, re.I)]
-    for a in other[:3]:
+    # (what can pick a file, show a web page or take a photo is what Tropo opens itself)
+    may = "".join(sh("cmd package query-activities --brief " + i, check=False) for i in (
+        "-a android.intent.action.GET_CONTENT -t '*/*'", "-a android.intent.action.GET_CONTENT -t image/png", "-a android.media.action.IMAGE_CAPTURE",
+        "-a android.intent.action.VIEW -d https://github.com/", "-a android.settings.SETTINGS"))
+    other = [a for a in re.findall(r"^\s+(\S+/\S+)$", apps, re.M) if " %s/" % a.split("/")[0] not in may and "tropo" not in a]
+    for a in other[:4]:
         sh("am start -n " + a, check=False)
-        time.sleep(2)
-        assert o.APP in in_front() or "android/" in in_front(), "%s came over it: %s" % (a, in_front())
+        time.sleep(2.5)
+        assert a.split("/")[0] + "/" not in in_front(), "%s came over it: %s" % (a, in_front())
         press("home")
     tropo_in_front(d, "after other apps")
-    step("Home, Back, Recents and %s don't get past it" % (", ".join(a.split("/")[0] for a in other[:3]) or "nothing else here"))
+    step("Home, Back, Recents and %s don't get past it" % (", ".join(a.split("/")[0] for a in other[:4]) or "nothing else here"))
     # What it opens itself may come, and Home is the way back
     sh("am start -a android.settings.SETTINGS")
     d.until(in_front, lambda w: "settings" in w.lower(), 20, "Android's settings")
@@ -288,19 +292,17 @@ def ended(p=None, s=90):
 
 def put_in(package):
     """What os/recovery/update-binary does on the tablet"""
-    adb("root")
-    time.sleep(3)
-    subprocess.run(["adb", "wait-for-device"], timeout=60)
-    said = adb("remount", check=False, timeout=300)
-    print(said.strip(), flush=True)
-    if "reboot" in said.lower():
+    def writable():
+        for a in (["root"], ["wait-for-device"], ["remount"]):
+            p = subprocess.run(["adb", *a], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=300)
+            print("adb %s: %s" % (a[0], p.stdout.decode().strip()), flush=True)
+            time.sleep(3)
+        return "ok" in sh("touch /product/.try && rm /product/.try && echo ok", check=False)
+    if not writable():
         adb("reboot")
         time.sleep(10)
         booted()
-        adb("root")
-        time.sleep(3)
-        subprocess.run(["adb", "wait-for-device"], timeout=60)
-        print(adb("remount", check=False, timeout=300).strip(), flush=True)
+        assert writable(), "the emulator's system can't be written to"
     with tempfile.TemporaryDirectory() as tmp:
         with zipfile.ZipFile(package) as z:
             z.extractall(tmp)
@@ -432,7 +434,8 @@ def main():
             print("No screenshot: %s" % e2)
     finally:
         with open(os.path.join(a.out, "log.txt"), "w") as f:
-            f.write(sh("logcat -b main,system,crash,events -d -v time | grep -iE 'tropo|AndroidRuntime|DevicePolicy|LockTask|FATAL|privapp|avc: .*(tropo|shell)' | tail -700", check=False))
+            f.write(sh("logcat -b main,system,crash,events -d -v time | grep -iE 'tropo|AndroidRuntime|LockTask|FATAL|privapp|avc: .*(tropo|shell)' | "
+                       "grep -vE 'notification_enqueue|SystemServerTiming|adbd service' | tail -700", check=False))
             for n in ("panel", "bridge"):
                 f.write("\n===== %s\n" % n + o.mine("cat files/run/%s.log 2>/dev/null" % n, check=False))
     if bad:

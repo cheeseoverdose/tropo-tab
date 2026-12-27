@@ -219,8 +219,9 @@ public final class Owner extends DeviceAdminReceiver {
     /** Its page has come: it works */
     static void works(Context c) {
         SharedPreferences p = prefs(c);
-        if (p.getInt(STARTS, 0) == 0 && !p.getBoolean(RESTING, false)) return;
+        boolean rested = p.getBoolean(RESTING, false);
+        if (p.getInt(STARTS, 0) == 0 && !rested) return;
         p.edit().remove(STARTS).remove(RESTING).commit();
-        take(c);
+        if (rested) take(c);
     }
 }

@@ -40,8 +40,11 @@ done_() {
 	[ -z "$loop" ] || losetup -d "$loop" 2> /dev/null || true
 }
 trap done_ EXIT
+there() {               # (the recovery's umount lets go of a loop device as well)
+	losetup "$loop" > /dev/null 2>&1 || losetup "$loop" "$W/system.img"
+}
 flash() {               # the partition written anew, as LineageOS's installer does
-	[ -z "$loop" ] || losetup -d "$loop"
+	[ -z "$loop" ] || losetup -d "$loop" 2> /dev/null || true
 	cp --sparse=always "$W/new.img" "$W/system.img"
 	loop=$(losetup -f --show "$W/system.img")
 	mkdir -p "$R$(dirname "$dev")"
@@ -53,9 +56,10 @@ flash
 inside /system/bin/uname -m
 
 install() {             # what the recovery does with a package: update-binary out of it, started with where to say things
+	there
 	cp "$1" "$R/sideload/package.zip"
-	inside /system/bin/sh -c 'rm -f /tmp/update-binary; unzip -p /sideload/package.zip META-INF/com/google/android/update-binary > /tmp/update-binary && chmod 755 /tmp/update-binary && /tmp/update-binary 3 9 /sideload/package.zip 9>/tmp/said; echo $? > /tmp/status'
-	sed 's/^/    /' "$R/tmp/said"
+	inside /system/bin/sh -c 'rm -f /tmp/update-binary; unzip -p /sideload/package.zip META-INF/com/google/android/update-binary > /tmp/update-binary && chmod 755 /tmp/update-binary && /tmp/update-binary 3 9 /sideload/package.zip 9>&1; echo $? > /tmp/status' |
+		sed 's/^ui_print //; /^ui_print$/d; /^progress /d; s/^/    /'
 	echo "    status $(cat "$R/tmp/status")"
 	return "$(cat "$R/tmp/status")"
 }
@@ -63,6 +67,7 @@ refuses() {             # ... and it must say no
 	if install "$1"; then echo "it took it all the same"; exit 1; fi
 }
 look() {                # everything of Tropo OS in the partition, as it should be
+	there
 	mount -o ro "$loop" "$W/seen"
 	rm -rf "$W/ours"; mkdir "$W/ours"; unzip -q -o "$ours" -d "$W/ours"
 	(cd "$S" && sha256sum --quiet -c "$W/ours/sums")
@@ -95,13 +100,14 @@ echo "--- once more over itself"; install "$ours"; look "$was"
 echo "--- LineageOS updated over it"
 mkdir -p "$R/tmp/install/bin"
 for f in backuptool.sh backuptool.functions; do unzip -p "$rom" install/bin/$f > "$R/tmp/install/bin/$f"; chmod 755 "$R/tmp/install/bin/$f"; done
+there
 inside /tmp/install/bin/backuptool.sh backup "$dev" ext4
 flash
 inside /tmp/install/bin/backuptool.sh restore "$dev" ext4
 look "$was"
 
 echo "--- and what it must refuse: another tablet's LineageOS, a package that came damaged, no Android at all"
-mount "$loop" "$W/seen"; sed -i 's/^ro.lineage.device=.*/ro.lineage.device=gta4lwifi/' "$S/build.prop"; umount "$W/seen"
+there; mount "$loop" "$W/seen"; sed -i 's/^ro.lineage.device=.*/ro.lineage.device=gta4lwifi/' "$S/build.prop"; umount "$W/seen"
 refuses "$ours"
 flash
 python3 - "$ours" "$W/bad.zip" <<'PY'
@@ -113,8 +119,8 @@ for i in a.infolist():
 b.close()
 PY
 refuses "$W/bad.zip"
-mount -o ro "$loop" "$W/seen"; [ ! -e "$S/product/app/TropoTab" ]; umount "$W/seen"
-losetup -d "$loop"; loop=; truncate -s 0 "$W/system.img"; truncate -s 100M "$W/system.img"; mkfs.ext4 -q "$W/system.img"
+there; mount -o ro "$loop" "$W/seen"; [ ! -e "$S/product/app/TropoTab" ]; umount "$W/seen"
+losetup -d "$loop" 2> /dev/null || true; loop=; truncate -s 0 "$W/system.img"; truncate -s 100M "$W/system.img"; mkfs.ext4 -q "$W/system.img"
 loop=$(losetup -f --show "$W/system.img"); rm -f "$R$dev"; mknod "$R$dev" b "$(stat -c %Hr "$loop")" "$(stat -c %Lr "$loop")"
 refuses "$ours"
 echo "Tropo OS goes on this LineageOS, and stays over an update"

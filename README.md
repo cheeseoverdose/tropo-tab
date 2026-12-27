@@ -11,6 +11,9 @@ Android from 7.0 with a USB port that takes devices.
 
 **It hasn't been on a real tablet with a real radio yet.** What has been tried, and on what, is [below](#what-has-been-tried).
 
+**[Tropo OS](os/README.md)** makes a whole operating system of it, for the SM-T380 alone: Samsung's Android wiped, LineageOS in its
+place, and the tablet starts straight into Tropo.
+
 ## What you need
 
 - **The tablet**, with Chrome up to date in the Play Store: on Android 7 to 9 Chrome is also the part of Android that draws the
@@ -70,6 +73,20 @@ It keeps running with the screen off while the radio is plugged in, with a notic
 minutes after you leave it with nothing plugged in and nothing to do. **Stop** on the notice, or under The tablet, stops it at
 once. It says so when the battery is down to 15 % with the radio plugged in.
 
+## The tablet to itself
+
+An Android tablet can be handed over to one app. Tropo Tab then is its home screen, there from the moment it starts, with nothing
+else to get to; it has pages of its own for the Wi-Fi, the screen and sound, the clock and the power (under More), and puts its
+updates in without asking. [Tropo OS](os/README.md) does this by itself. On another tablet, with Tropo Tab installed and every account
+taken off it, a computer does it:
+
+```
+adb shell dpm set-device-owner io.github.cheeseoverdose.tropotab/tropo.tab.Owner
+```
+
+**More > The tablet > Give the tablet back** undoes it. If Tropo can't start three times running, the tablet's own home screen comes
+back by itself.
+
 ## How it works
 
 `tropo-pi` is a submodule, and its Python runs as it is, unchanged, on [Chaquopy](https://chaquo.com/chaquopy/)'s CPython 3.11.
@@ -120,6 +137,9 @@ python3 tests/run_here.py --firmware ../tropo      # the page, at the address it
 | `tests/pi_suite.py` | Tropo Pi's own tests, on the stand-ins |
 | `tests/test_words.py` | that nothing on the page still says "the Pi" |
 | `tests/on_device.py` | the app itself, on an emulator |
+| `tests/on_own.py` | Tropo with the tablet to itself, on an emulator; with `--os`, Tropo OS from its first start |
+| `tests/test_install.py` | Tropo OS's installer, against a pretend tablet |
+| `tests/check_os.py`, `os/try_recovery.sh` | Tropo OS's package; put on the real LineageOS by its own recovery's programs |
 
 ## What has been tried
 

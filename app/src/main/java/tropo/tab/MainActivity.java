@@ -270,6 +270,8 @@ public final class MainActivity extends Activity {
         if (here) return;
         here = true;
         Owner.works(this);
+        owner = Owner.has(this);
+        Owner.hold(this);
         web.setVisibility(View.VISIBLE);
         start.setVisibility(View.GONE);
         web.requestFocus();
