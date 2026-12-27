@@ -8,7 +8,6 @@ import android.media.MediaCodec;
 import android.media.MediaExtractor;
 import android.media.MediaFormat;
 import android.os.ParcelFileDescriptor;
-import android.util.Log;
 
 import java.io.ByteArrayOutputStream;
 import java.io.File;
@@ -16,9 +15,6 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Locale;
 
 /** What ffmpeg and pdftoppm do on the Pi, by Android's own parts: a recording's sound, a PDF's pages as pictures */
 public final class Media {
@@ -50,6 +46,10 @@ public final class Media {
                 }
             }
             if (f == null) throw new IOException("There's no sound in it");
+            // All of it, with the hundredths of a second of silence that a file says to leave off its ends: Android 9 reads that
+            // wrongly where a file counts its tracks' time and its own in different units, and left off the first second
+            f.setInteger("encoder-delay", 0);
+            f.setInteger("encoder-padding", 0);
             codec = MediaCodec.createDecoderByType(f.getString(MediaFormat.KEY_MIME));
             codec.configure(f, null, null, 0);
             codec.start();
@@ -63,11 +63,12 @@ public final class Media {
     }
 
     private static Pcm decode(MediaExtractor x, MediaCodec codec, MediaFormat f, int most) throws IOException {
-        Out out = new Out(f);
-        boolean fed = false, done = false;
+        int rate = f.getInteger(MediaFormat.KEY_SAMPLE_RATE), ch = f.getInteger(MediaFormat.KEY_CHANNEL_COUNT);
+        boolean floats = false, fed = false, done = false;
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
         MediaCodec.BufferInfo b = new MediaCodec.BufferInfo();
         long end = System.nanoTime() + 120000000000L;
-        while (!done && out.seconds() < most) {
+        while (!done && out.size() < 2L * rate * most) {
             if (System.nanoTime() > end) throw new IOException("Android took too long to read it");
             if (!fed) {
                 int i = codec.dequeueInputBuffer(5000);
@@ -81,108 +82,35 @@ public final class Media {
             }
             int i = codec.dequeueOutputBuffer(b, 5000);
             if (i == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
-                out.says(codec.getOutputFormat());
+                MediaFormat o = codec.getOutputFormat();
+                rate = o.getInteger(MediaFormat.KEY_SAMPLE_RATE);
+                ch = o.getInteger(MediaFormat.KEY_CHANNEL_COUNT);
+                floats = o.containsKey("pcm-encoding") && o.getInteger("pcm-encoding") == AudioFormat.ENCODING_PCM_FLOAT;
             } else if (i >= 0) {
                 ByteBuffer d = codec.getOutputBuffer(i);
                 if (d != null && b.size > 0) {
-                    byte[] raw = new byte[b.size];
                     d.position(b.offset);
-                    d.get(raw);
-                    out.take(raw, b.presentationTimeUs);
+                    d.limit(b.offset + b.size);
+                    mono(d.order(ByteOrder.nativeOrder()), ch, floats, out);
                 }
                 codec.releaseOutputBuffer(i, false);
                 done = (b.flags & MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0;
             }
         }
-        return out.end();
+        return new Pcm(rate, out.toByteArray());
     }
 
-    /**
-     * What a decoder gives, to samples of one channel. What it says its sound is isn't always so (Android 9's AAC decoder gave
-     * one channel and said two), so the first buffers wait here till their times tell: from one buffer's time to the next's is
-     * as long as what is in it lasts. When it lasts that long only as what the file says it holds, that is what it is.
-     */
-    private static final class Out {
-        private final int inRate, inCh;
-        private int rate, ch;
-        private boolean floats, sure;
-        private final List<byte[]> first = new ArrayList<>();
-        private final List<Long> times = new ArrayList<>();
-        private final ByteArrayOutputStream out = new ByteArrayOutputStream();
-
-        Out(MediaFormat f) {
-            inRate = rate = f.getInteger(MediaFormat.KEY_SAMPLE_RATE);
-            inCh = ch = f.getInteger(MediaFormat.KEY_CHANNEL_COUNT);
+    private static void mono(ByteBuffer d, int ch, boolean floats, ByteArrayOutputStream out) {
+        int frames = d.remaining() / (ch * (floats ? 4 : 2));
+        byte[] o = new byte[frames * 2];
+        for (int i = 0; i < frames; i++) {
+            float sum = 0;
+            for (int c = 0; c < ch; c++) sum += floats ? d.getFloat() * 32768f : d.getShort();
+            int v = Math.max(-32768, Math.min(32767, Math.round(sum / ch)));
+            o[2 * i] = (byte) v;
+            o[2 * i + 1] = (byte) (v >> 8);
         }
-
-        void says(MediaFormat o) {
-            settle();
-            rate = o.getInteger(MediaFormat.KEY_SAMPLE_RATE);
-            ch = o.getInteger(MediaFormat.KEY_CHANNEL_COUNT);
-            floats = o.containsKey("pcm-encoding") && o.getInteger("pcm-encoding") == AudioFormat.ENCODING_PCM_FLOAT;
-            sure = ch == inCh && rate == inRate;
-        }
-
-        void take(byte[] raw, long us) {
-            if (sure) {
-                mono(raw);
-                return;
-            }
-            first.add(raw);
-            times.add(us);
-            if (first.size() == 6) settle();
-        }
-
-        /** Which it is, by the buffers that are here */
-        private void settle() {
-            if (first.isEmpty()) return;
-            long bytes = 0;
-            for (int i = 0; i + 1 < first.size(); i++) bytes += first.get(i).length;
-            double s = (times.get(times.size() - 1) - times.get(0)) / 1e6, best = 0.15;
-            int r = rate, c = ch;
-            for (int k = 0; k < 4 && s > 0; k++) {
-                int r1 = k % 2 == 0 ? rate : inRate, c1 = k < 2 ? ch : inCh;
-                double off = Math.abs(bytes / (double) (c1 * (floats ? 4 : 2)) / r1 / s - 1);
-                if (off < best - 0.01) {
-                    best = off;
-                    r = r1;
-                    c = c1;
-                }
-            }
-            if (r != rate || c != ch) Log.w("TropoTab", "The decoder says " + ch + " channel(s) at " + rate + " Hz; by its times it is "
-                    + c + " at " + r);
-            rate = r;
-            ch = c;
-            sure = true;
-            for (byte[] b : first) mono(b);
-            first.clear();
-            times.clear();
-        }
-
-        private void mono(byte[] raw) {
-            ByteBuffer d = ByteBuffer.wrap(raw).order(ByteOrder.nativeOrder());
-            int frames = raw.length / (ch * (floats ? 4 : 2));
-            byte[] o = new byte[frames * 2];
-            for (int i = 0; i < frames; i++) {
-                float sum = 0;
-                for (int c = 0; c < ch; c++) sum += floats ? d.getFloat() * 32768f : d.getShort();
-                int v = Math.max(-32768, Math.min(32767, Math.round(sum / ch)));
-                o[2 * i] = (byte) v;
-                o[2 * i + 1] = (byte) (v >> 8);
-            }
-            out.write(o, 0, o.length);
-        }
-
-        double seconds() {
-            return out.size() / 2.0 / rate;
-        }
-
-        Pcm end() {
-            settle();
-            Log.i("TropoTab", String.format(Locale.ROOT, "A recording: %d channel(s) at %d Hz in the file, %d at %d from the decoder, %.2f s",
-                    inCh, inRate, ch, rate, seconds()));
-            return new Pcm(rate, out.toByteArray());
-        }
+        out.write(o, 0, o.length);
     }
 
     /** How many pages a PDF has */

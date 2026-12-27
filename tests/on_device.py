@@ -70,7 +70,7 @@ class Device:
         sh("settings put global window_animation_scale 0; settings put global transition_animation_scale 0", check=False)
 
     def start(self):
-        sh("logcat -c", check=False)
+        sh("logcat -G 16M; logcat -c", check=False)
         t = time.monotonic()
         sh("am start -W -n %s/tropo.tab.MainActivity" % APP)
         while True:
@@ -88,8 +88,10 @@ class Device:
 
     @staticmethod
     def log(n=120):
-        return sh("logcat -d -v time | grep -E 'TropoTab|python|AndroidRuntime|DEBUG|chromium|ActivityManager.*tropotab' | tail -%d" % n,
-                  check=False)
+        how = sh("dumpsys activity exit-info %s 2>/dev/null | grep -E 'timestamp|reason|description'" % APP, check=False)
+        return sh("logcat -b main,system,crash,events -d -v time | grep -E 'TropoTab|python|AndroidRuntime|DEBUG  |chromium|ANR|am_anr|"
+                  "am_crash|(ActivityManager|am_(kill|proc_died|proc_start)).*tropotab|lowmemorykiller' | grep -v 'avc: ' | tail -%d" % n,
+                  check=False) + how
 
     def ask(self, path, body=None, data=None, headers=None, raw=False, code=200, method=None):
         h = {"X-Tropo": "1", "Cookie": "tab=" + self.key, "Host": "127.0.0.1"}
@@ -458,7 +460,7 @@ def main():
         if radio:
             radio.close()
     if bad:
-        print(open(os.path.join(a.out, "log.txt")).read()[-6000:])
+        print(open(os.path.join(a.out, "log.txt")).read()[-24000:])
         raise bad
     print("All of it works")
 

@@ -11,6 +11,9 @@ on:
         description: Try it on the other Androids as well, and photograph its pages
         type: boolean
         default: true
+      only:
+        description: Or only on these (a list as in the job "try")
+        type: string
       print:
         description: Its photographs in the log too
         type: boolean
@@ -125,7 +128,7 @@ jobs:
         # last. The others when they are asked for: the tablet's first (7.1), one that can run the tablet's own ARM code,
         # and one whose browser part is new enough to draw the page
         android: >-
-          ${{ fromJSON(inputs.more && '["28 x86 emulator.apk", "25 x86 emulator.apk", "30 x86 emulator-arm.apk",
+          ${{ fromJSON(inputs.only || inputs.more && '["28 x86 emulator.apk", "25 x86 emulator.apk", "30 x86 emulator-arm.apk",
           "34 x86_64 emulator.apk --look --sea3d 25"]' || '["28 x86 emulator.apk"]') }}
     steps:
       - uses: actions/checkout@v4
