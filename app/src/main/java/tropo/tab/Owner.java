@@ -124,6 +124,8 @@ public final class Owner extends DeviceAdminReceiver {
         if (Build.VERSION.SDK_INT >= 28) step("the bar", () -> d.setLockTaskFeatures(me, DevicePolicyManager.LOCK_TASK_FEATURE_SYSTEM_INFO
                 | DevicePolicyManager.LOCK_TASK_FEATURE_HOME | DevicePolicyManager.LOCK_TASK_FEATURE_GLOBAL_ACTIONS));
         step("no lock screen", () -> d.setKeyguardDisabled(me, true));
+        // ("This tablet belongs to ...", in Android's settings)
+        if (Build.VERSION.SDK_INT >= 26) step("its name", () -> d.setOrganizationName(me, "Tropo"));
         // (Android lets no app list the Wi-Fi networks there are, or look for the Kestrel, with Location off)
         if (Build.VERSION.SDK_INT >= 30) step("location", () -> d.setLocationEnabled(me, true));
         else step("location", () -> d.setSecureSetting(me, Settings.Secure.LOCATION_MODE, "3"));

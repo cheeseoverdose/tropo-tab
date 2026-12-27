@@ -11,10 +11,12 @@ while [ $n -lt 40 ]; do
 	out=$(cmd device_policy set-device-owner --user 0 $TROPO/tropo.tab.Owner 2>&1)
 	echo "$(date '+%F %T') $out" >> $LOG
 	case "$out" in Success*)
-		# The first time only: Android's windows open and close at double speed, which this tablet needs
+		# The first time only: Android's windows open and close at double speed, which this tablet needs; what opens over
+		# Tropo turns with the tablet too; and plugged into a computer the tablet shows its files
 		settings put global window_animation_scale 0.5
 		settings put global transition_animation_scale 0.5
 		settings put system accelerometer_rotation 1
+		svc usb setScreenUnlockedFunctions mtp >> $LOG 2>&1
 		exit 0 ;;
 	esac
 	n=$((n + 1))

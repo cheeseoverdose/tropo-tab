@@ -8,7 +8,9 @@ import hashlib
 import json
 import os
 import re
+import shutil
 import stat
+import struct
 import subprocess
 import sys
 import tempfile
@@ -239,6 +241,37 @@ class Installer(unittest.TestCase):
         with tarfile.open(self.at("here", "tropo-os", "recovery.tar")) as t:
             self.assertEqual(t.getnames(), ["recovery.img"])
             self.assertEqual(t.extractfile("recovery.img").read(), self.web["recovery.img"])
+
+    @unittest.skipUnless(shutil.which("heimdall"), "needs the real Heimdall")
+    def test_the_real_heimdall_reads_a_table(self):
+        """The installer reads what the real one says of a table laid out as this tablet's is, and of one that isn't"""
+        import install
+        t = install.Tools(self.tmp.name)
+        t.heimdall = shutil.which("heimdall")
+        real, do = t.run, install.Install.table
+
+        class Fake:
+            pass
+        for system, right in ((7176192, True), (6000000, False)):
+            table = struct.pack("<II", 0x12349876, 6) + b"COM_TAR2" + b"MSM8917\0" + bytes(4)
+            for i, (n, c) in enumerate(dict(GOOD["table"], SYSTEM=system).items()):
+                table += struct.pack("<9I", 0, 2, i, 5, 1, 8192, c, 0, 0) + n.encode().ljust(32, b"\0") + b"x.img".ljust(32, b"\0") + bytes(32)
+
+            def run(*a, tool=None, timeout=60):
+                if a[0] == "download-pit":
+                    with open(a[2], "wb") as f:
+                        f.write(table)
+                    return 0, ""
+                return real(*a, tool=tool, timeout=timeout)
+            t.run = run
+            i = Fake()
+            i.t, i.at = t, self.at
+            if right:
+                do(i)
+            else:
+                with self.assertRaises(install.Stop) as e:
+                    do(i)
+                self.assertIn("SYSTEM has 3072000000 bytes", str(e.exception))
 
     def test_lineageos_sent_again(self):
         way = self.all_well()

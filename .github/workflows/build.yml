@@ -52,6 +52,10 @@ jobs:
       - run: cmake -S app/src/main/cpp -B build/native && cmake --build build/native -j4
       - run: make -C firmware/tests/host cpsSim navSim
       - run: python tests/test_words.py
+      - name: Tropo OS's installer
+        run: |
+          sudo apt-get install -y -qq heimdall-flash > /dev/null
+          python tests/test_install.py
       - run: python tests/test_tab.py
         env:
           RFOUNDRY_CHECKOUT: ${{ github.workspace }}/firmware
@@ -127,6 +131,7 @@ jobs:
           # (all of this one is signed with a key of this machine's: a debug build of the app under its own name, which can be looked into)
           ./gradlew --no-daemon :app:assembleDebug -Pabis=x86_64 -Pplain
           mv app/build/outputs/apk/debug/app-debug.apk out/emulator-os.apk
+          find "$HOME" -name debug.keystore 2> /dev/null || true
           env -u TAB_KEYSTORE os/overlay.sh os-out/overlay-debug.apk
           pack out/tropo-os-emulator.zip out/emulator-os.apk os/helper/build/outputs/apk/debug/helper-debug.apk os-out/overlay-debug.apk --abi x86_64
           python tests/check_os.py out/tropo-os-emulator.zip out/emulator-os.apk x86_64

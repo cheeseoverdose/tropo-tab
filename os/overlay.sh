@@ -13,6 +13,10 @@ if [ -n "${TAB_KEYSTORE:-}" ]; then
 	"$tools/apksigner" sign --ks "$TAB_KEYSTORE" --ks-key-alias tropo-tab --ks-pass env:TAB_KEYSTORE_PASSWORD \
 		--key-pass env:TAB_KEYSTORE_PASSWORD --out "$1" "$tmp/2.apk"
 else
-	"$tools/apksigner" sign --ks "$HOME/.android/debug.keystore" --ks-key-alias androiddebugkey --ks-pass pass:android --out "$1" "$tmp/2.apk"
+	# (Gradle makes it with the first debug build, in one of these)
+	for k in "${ANDROID_USER_HOME:-/none}" "$HOME/.android" "${XDG_CONFIG_HOME:-$HOME/.config}/.android"; do
+		[ -f "$k/debug.keystore" ] && key=$k/debug.keystore && break
+	done
+	"$tools/apksigner" sign --ks "${key:?no debug key yet: build something with Gradle first}" --ks-key-alias androiddebugkey --ks-pass pass:android --out "$1" "$tmp/2.apk"
 fi
 rm -rf "$tmp"
