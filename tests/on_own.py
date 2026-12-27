@@ -283,19 +283,7 @@ def page(d, radio=None):
 
 # --- Tropo OS: in the emulator's own system ------------------------------------------------------------------------------------------
 
-EMULATOR = "{home}/emulator/emulator -avd tab -no-window -no-snapshot -gpu swiftshader_indirect -camera-back none -camera-front none -writable-system"
-
-
-def emulator(*more, wait=True):
-    log = open(os.path.join(os.environ.get("RUNNER_TEMP", "/tmp"), "emulator.log"), "a")
-    p = subprocess.Popen(EMULATOR.format(home=os.environ["ANDROID_HOME"]).split() + list(more), stdout=log, stderr=log, start_new_session=True)
-    if wait:
-        subprocess.run(["adb", "wait-for-device"], timeout=300)
-        booted(600)
-    return p
-
-
-def ended(p=None, s=90):
+def ended(s=120):
     end = time.monotonic() + s
     while subprocess.run(["pgrep", "-f", "qemu-system.*-avd tab"], capture_output=True).stdout.strip():
         assert time.monotonic() < end, "the emulator is still there"
@@ -336,10 +324,9 @@ def put_in(package):
 def system(d, package):
     """Tropo OS on a new tablet: its first start, and the ones after"""
     put_in(package)
-    adb("emu", "kill", check=False)
-    ended()
+    adb("reboot")               # (not the emulator itself: what was written into its system is gone with it)
     t = time.monotonic()
-    p = emulator(wait=False)
+    time.sleep(5)
     subprocess.run(["adb", "wait-for-device"], timeout=300)
     # What shows from the start-up picture to Tropo
     seen, last = [], None
@@ -351,7 +338,10 @@ def system(d, package):
             last = w
             seen.append(w)
             print("%6.1f s  in front: %s" % (time.monotonic() - t, w), flush=True)
-            d.shot("first-%d" % len(seen))
+            try:
+                d.shot("first-%d" % len(seen))
+            except RuntimeError as e:           # (its adb comes and goes at first)
+                print(e)
         if o.APP in w and held():
             break
     print(sh("getprop init.svc.tropo_own; cat /data/local/tmp/tropo-os.log; settings get global device_provisioned; settings get secure user_setup_complete", check=False), flush=True)
@@ -367,20 +357,12 @@ def system(d, package):
         print("  %s: %s" % (r, sh("cmd overlay lookup android android:" + r, check=False).strip()), flush=True)
     assert sh("cmd overlay lookup android android:bool/config_disableUsbPermissionDialogs", check=False).strip() == "true"
     print(sh("dumpsys package %s | grep -E 'codePath|flags=|nativeLibrary|primaryCpuAbi' | head; ls -Z /data/user/0 | grep tropo; ps -AZ | grep tropo" % o.APP, check=False), flush=True)
-    return p
 
 
-def switched_off(d, p):
-    o.mine("rm -f files/run/pass")
+def switched_off(d):
     its(d, {"power": "off"})
     ended()
     step("switched off from its page: the emulator has gone")
-    t = time.monotonic()
-    emulator()
-    tropo_in_front(d, "switched on again", 120)
-    again(d)
-    d.until(held, bool, 60, "held")
-    step("switched on again: into Tropo, %.0f s after the switch" % (time.monotonic() - t))
 
 
 def main():
@@ -416,8 +398,6 @@ def main():
             page(d)
         itself_updated(d, a.apk)
         held_again(d)
-        if a.os:
-            switched_off(d, None)
         rescued(d)
         if a.look:              # (opened from there it works, and has the tablet again)
             o.mine("rm -f files/run/pass")
@@ -432,11 +412,14 @@ def main():
         given_back(d)
         d.shot("given-back")
         if a.os:
+            o.mine("rm -f files/run/pass")
             its(d, {"power": "again"})
             time.sleep(15)
             booted()
             d.until(held, bool, 120, "the tablet its own again")
+            again(d)
             step("taken again from its own page, with a restart")
+            switched_off(d)
     except Exception as e:
         bad = e
         try:
@@ -450,6 +433,7 @@ def main():
             for n in ("panel", "bridge"):
                 f.write("\n===== %s\n" % n + o.mine("cat files/run/%s.log 2>/dev/null" % n, check=False))
     if bad:
+        print(sh("getprop init.svc.tropo_own; cat /data/local/tmp/tropo-os.log; ls /product/etc/tropo /product/app", check=False))
         print(open(os.path.join(a.out, "log.txt")).read()[-24000:])
         raise bad
     print("Tropo has the tablet to itself, and gives it back")

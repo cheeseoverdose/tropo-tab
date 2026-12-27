@@ -41,7 +41,9 @@ cat >> "$ANDROID_AVD_HOME/tab.avd/config.ini" <<-END
 	hw.mainKeys=no
 	disk.dataPartition.size=4096M
 END
-nohup "$ANDROID_HOME/emulator/emulator" -avd tab -no-window -no-snapshot -no-boot-anim -gpu swiftshader_indirect \
+# (Tropo OS has a start-up picture of its own: that is to be seen)
+case " $* " in *" -writable-system "*) ;; *) set -- "$@" -no-boot-anim ;; esac
+nohup "$ANDROID_HOME/emulator/emulator" -avd tab -no-window -no-snapshot -gpu swiftshader_indirect \
 	-camera-back $camera -camera-front $camera "$@" > "${RUNNER_TEMP:-/tmp}/emulator.log" 2>&1 &
 pid=$!
 n=0
