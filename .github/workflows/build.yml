@@ -64,6 +64,10 @@ jobs:
       - run: python tests/test_tab.py
         env:
           RFOUNDRY_CHECKOUT: ${{ github.workspace }}/firmware
+      - name: Its page, in Chrome
+        run: |
+          pip install playwright
+          python tests/test_page.py
       - name: Tropo Pi's own tests
         run: python tests/pi_suite.py
         env:

@@ -1,0 +1,121 @@
+// sea3d-reader.js - what this tablet's own drawing of the 3D sea floor (sea3d-light.js) has worked out of a square
+// beforehand, on top of what the Pi's reader.js does. Run as a worker in the place of that one, which it loads; and on the
+// page itself in a browser too old for that.
+//
+// Of each quarter of a square, 256 cells wide: the corners of four meshes over it, of 128, 64, 32 and 16 pieces to a side
+// (each corner the mean of the cells round it, as the Pi's page has the graphics chip work out for every picture), with how
+// the ground rises round each, which says how many depth lines there is room for; its lowest and highest; how far each mesh
+// strays from the ground; and whether it has holes. And the heights as they are, in metres from the square's middle one.
+"use strict";
+if (typeof document === "undefined") importScripts("/3d/reader.js");
+const SquareLight = (() => {
+  const CELLS = 512, EDGE = 6, S = CELLS + 1 + 2 * EDGE, NONE = 65535, QUARTER = CELLS / 2, STEPS = [2, 4, 8, 16];
+  const HOLE = -32000; // what a height is where there is none
+  // where each mesh starts, in corners from its quarter's first: its own corners row by row, then those of its skirt
+  const OFF = [];
+  let PER = 0;
+  for (const s of STEPS) {
+    const n = QUARTER / s;
+    OFF.push(PER);
+    PER += (n + 1) * (n + 1) + 4 * (n + 1);
+  }
+
+  // Four bytes to a corner: its height, as the square counts them, and how the ground rises round it to the east and to
+  // the north, a byte each: the root of that over 4, so that the sea floor's gentle slopes aren't all nought
+  function meshes(v, low, level, step) {
+    const out = new Uint16Array(2 * 4 * PER), steep = step / (16 << level) / 4, last = S - 1;
+    const byte = d => {
+      const a = d < 0 ? -d : d, q = Math.round(127 * Math.sqrt(a * steep > 1 ? 1 : a * steep));
+      return (d < 0 ? -q : q) & 255;
+    };
+    for (let q = 0; q < 4; q++) {
+      const x0 = EDGE + (q & 1) * QUARTER, y0 = EDGE + (q >> 1) * QUARTER, lo = low[q];
+      for (let k = 0; k < 4; k++) {
+        const s = STEPS[k], n = QUARTER / s, half = Math.min(s >> 1, EDGE), up = half * S;
+        const from = 2 * (q * PER + OFF[k]);
+        let o = from;
+        for (let y = 0; y <= n; y++) {
+          const cy = y0 + y * s, above = Math.max(0, cy - 8) * S, under = Math.min(last, cy + 8) * S;
+          for (let x = 0; x <= n; x++) {
+            const cx = x0 + x * s, i = cy * S + cx;
+            const c = v[i];
+            let a = c, w = 1;
+            if (k || c === NONE) { // (the finest has the cells as they are)
+              const l = v[i - half], r = v[i + half], t = v[i - up], b = v[i + up];
+              const tl = v[i - up - half], tr = v[i - up + half], bl = v[i + up - half], br = v[i + up + half];
+              a = w = 0;
+              if (c !== NONE) { a += 4 * c; w += 4; }
+              if (l !== NONE) { a += 2 * l; w += 2; }
+              if (r !== NONE) { a += 2 * r; w += 2; }
+              if (t !== NONE) { a += 2 * t; w += 2; }
+              if (b !== NONE) { a += 2 * b; w += 2; }
+              if (tl !== NONE) { a += tl; w++; }
+              if (tr !== NONE) { a += tr; w++; }
+              if (bl !== NONE) { a += bl; w++; }
+              if (br !== NONE) { a += br; w++; }
+            }
+            out[o++] = w ? a / w + 0.5 : lo;
+            const e = v[cy * S + Math.min(last, cx + 8)], f = v[cy * S + Math.max(0, cx - 8)], g = v[above + cx], h = v[under + cx];
+            out[o++] = byte(e === NONE || f === NONE ? 0 : e - f) | byte(g === NONE || h === NONE ? 0 : g - h) << 8;
+          }
+        }
+        // the skirt: the corners along each side once more, in the order that view.js has them (mesh)
+        const put = i => { out[o++] = out[from + 2 * i]; out[o++] = out[from + 2 * i + 1]; };
+        for (let i = 0; i <= n; i++) put(i);
+        for (let i = 0; i <= n; i++) put(n * (n + 1) + i);
+        for (let i = 0; i <= n; i++) put(i * (n + 1));
+        for (let i = 0; i <= n; i++) put(i * (n + 1) + n);
+      }
+    }
+    return out;
+  }
+
+  // From what reader.js says of a square ({h, k, even, lean, mm, holes, off}) to what the tablet draws it with
+  function light(r, level, step, zero) {
+    const v = r.even, n = S * S, low = new Uint16Array(4), high = new Uint16Array(4), off = new Float32Array(16), holes = new Uint8Array(4);
+    let lo = NONE, hi = 0;
+    for (let q = 0; q < 4; q++) {
+      low[q] = NONE;
+      for (let p = 0; p < 4; p++) {
+        const i = ((q >> 1) * 2 + (p >> 1)) * 4 + (q & 1) * 2 + (p & 1);
+        if (r.mm[2 * i] > r.mm[2 * i + 1]) { holes[q] = 1; continue; } // (nothing there at all)
+        low[q] = Math.min(low[q], r.mm[2 * i]);
+        high[q] = Math.max(high[q], r.mm[2 * i + 1]);
+        for (let k = 0; k < 4; k++) off[4 * q + k] = Math.max(off[4 * q + k], r.off[4 * i + k]);
+        if (r.holes[i]) holes[q] |= 2;
+      }
+      if (holes[q] === 2) { // (reader.js counts the plain map's cells among them as well)
+        const x0 = EDGE + (q & 1) * QUARTER, y0 = EDGE + (q >> 1) * QUARTER;
+        holes[q] = 0;
+        for (let y = y0; y <= y0 + QUARTER && !holes[q]; y++) {
+          for (let i = y * S + x0, e = i + QUARTER; i <= e; i++) if (v[i] === NONE) { holes[q] = 1; break; }
+        }
+      } else if (holes[q]) holes[q] = 1;
+      if (low[q] <= high[q]) {
+        lo = Math.min(lo, low[q]);
+        hi = Math.max(hi, high[q]);
+      }
+    }
+    const base = lo <= hi ? Math.round((lo + hi) / 2 * step - zero) : 0, tall = new Float32Array(n);
+    for (let i = 0; i < n; i++) tall[i] = v[i] === NONE ? HOLE : v[i] * step - zero - base;
+    return { h: r.h, k: r.k, even: v, lean: r.lean, tall, base, mesh: meshes(v, low, level, step), low, high, off, holes };
+  }
+  return { light, STEPS, OFF, PER, HOLE };
+})();
+
+if (typeof document === "undefined" && typeof postMessage === "function") {
+  onmessage = async e => {
+    const { id, buf, again, h, k, level, step, zero } = e.data;
+    try {
+      let r;
+      if (again) { // (the colours it is painted in have changed: what the painting needs, from what the page has kept)
+        const even = SquareReader.even(h, k, level, step, zero);
+        r = { even, lean: SquareReader.leans(h, k, level, step) };
+      } else r = SquareLight.light(SquareReader.heights(await SquareReader.bytes(buf), level, step, zero), level, step, zero);
+      postMessage({ id, r }, Object.values(r).filter(a => a.buffer).map(a => a.buffer));
+    } catch (x) {
+      postMessage({ id, bad: String(x) });
+    }
+  };
+}
+if (typeof module !== "undefined") module.exports = SquareLight; // the tests

@@ -382,6 +382,27 @@ final class Web extends WebView {
             });
         }
 
+        /** Whether the tablet has a web browser */
+        @JavascriptInterface
+        public boolean browser() {
+            return Tablet.browser(activity) != null;
+        }
+
+        /** The tablet's web browser over this window, with what was open in it. The tablet's Home button brings Tropo back where it
+         * has the tablet to itself; elsewhere as from any other app */
+        @JavascriptInterface
+        public void browse() {
+            activity.runOnUiThread(() -> {
+                try {
+                    Intent i = Tablet.browser(activity);
+                    if (i == null) throw new ActivityNotFoundException();
+                    activity.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+                } catch (ActivityNotFoundException | SecurityException e) {
+                    toast("This tablet has no web browser");
+                }
+            });
+        }
+
         /** The screen kept on while this window is in front */
         @JavascriptInterface
         public void keepOn(boolean yes) {

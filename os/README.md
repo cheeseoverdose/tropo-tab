@@ -23,7 +23,7 @@ It is [LineageOS](https://lineageos.org) 24 (Android 17) in place of Samsung's A
 - **Samsung's Knox flag is set for good.** Samsung's own secure apps won't run on it again, not even with Samsung's Android back.
 - It won't check at start-up whether its software was changed by somebody else, as a tablet does when it is new. There is no
   lock screen either: who holds the tablet has it.
-- **It hasn't been on a real tablet yet.** What has been tried, and how, is [at the end](#what-has-been-tried).
+- **It has been on one real tablet**, on 28 December 2026. What has been tried, and how, is [at the end](#what-has-been-tried).
 - **The LineageOS under it is one person's**, tried on one tablet, bought in the United States. By its own
   [notes](https://github.com/CitizenEldon/lineageos-sm-t380/blob/main/docs/RELEASE-NOTES.md) screen, touch, Wi-Fi, Bluetooth, GPS,
   cameras, speaker, headphones, memory card and sleep work. Two things that Tropo needs were never tried there: **a USB device other
@@ -160,7 +160,8 @@ Samsung's Android too.
   straight back; ended over and over, it lets LineageOS's home screen come back; and it gives the tablet back, takes it again, and
   switches it off. (`tests/on_own.py --os`)
 
-**Not yet: a real tablet**, but for the installer's look at one from New Zealand (`--check`), which found it right in every point. So none of
-these either: Samsung's Download Mode and the new recovery on it, the radio's cable on this LineageOS, the headset jack, a Kestrel, and
-how quick Android 17 is on a tablet of 2017.
+- **On a real tablet**: an SM-T380 from New Zealand (Android 9, build T380DXS4CUD3, 28 December 2026), by the installer from a Raspberry Pi.
+  All eleven steps went through, the tablet started into Tropo by itself, got onto the Wi-Fi and showed its maps.
+
+**Not yet**: the radio's cable on this LineageOS, the headset jack, a Kestrel, and the way back to Samsung's Android.
 

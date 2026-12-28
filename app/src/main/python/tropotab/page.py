@@ -7,7 +7,7 @@ import re
 
 from . import paths
 
-# (what it says on the Pi, what it says here), by file: each must be there (tests/test_page.py), so that an update of Tropo
+# (what it says on the Pi, what it says here), by file: each must be there (tests/test_words.py), so that an update of Tropo
 # Pi that says it another way is noticed. They go before the general rule (words()).
 SAYS = {
     "panel.html": [
@@ -62,10 +62,24 @@ SAYS = {
     ],
     "map.js": [
         ("The land from the air", "An overview from the air"),
+        # The contour lines from further out than on the Pi, closer together there, and stronger than its brown on near black
+        ("const contourEvery = r => r <= 8 ? 20 : r <= 16 ? 50 : r <= 32 ? 100 : r <= 64 ? 200 : 0;",
+         "const contourEvery = r => r <= 8 ? 20 : r <= 16 ? 40 : r <= 64 ? 100 : r <= 128 ? 200 : r <= 256 ? 500 : 0;"),
+        ("    ctx.strokeStyle = this.c.contour; ctx.lineWidth = (r <= 4 ? 1.1 : 0.9) * r; ctx.stroke(lines);\n"
+         "    ctx.strokeStyle = this.c.index; ctx.lineWidth = (r <= 4 ? 1.6 : 1.3) * r; ctx.stroke(index);",
+         "    const far = r > 8;\n"
+         "    ctx.strokeStyle = far ? \"#8a5d2a\" : this.c.contour; ctx.lineWidth = (r <= 4 ? 1.1 : r <= 16 ? 1 : 0.9) * r; ctx.stroke(lines);\n"
+         "    ctx.strokeStyle = far ? \"#cf8f45\" : this.c.index; ctx.lineWidth = (r <= 4 ? 1.6 : 1.4) * r; ctx.stroke(index);"),
     ],
     "sea3d/index.html": [
         ("3D sea floor - Tropo Pi", "3D sea floor - Tropo Tab"),
         ('content="Tropo Pi"', 'content="Tropo Tab"'),
+        # Drawn in this tablet's own way (web/sea3d-light.js)
+        ('<script src="/3d/app.js"></script>', '<script src="/sea3d-reader.js"></script>\n<script src="/sea3d-light.js"></script>\n'
+         '<script src="/3d/app.js"></script>'),
+    ],
+    "sea3d/reader.js": [
+        ("  return { bytes, heights };", "  return { bytes, heights, even, leans };"),
     ],
     "sea3d/app.js": [
         ("The Pi isn't answering. Are you still on its Wi-Fi?", "Tropo Tab isn't answering"),
@@ -77,11 +91,9 @@ SAYS = {
         ("The phone took the picture away to save memory.", "The tablet took the picture away to save memory."),
         ("Try it in Safari or Chrome, up to date.", "Update Chrome and Android System WebView in the Play Store."),
         ("Are you still on the Pi's Wi-Fi? Reload", "Reload"),
-    ],
-    "sea3d/terrain.js": [
-        # A tablet with 2 GB of memory gets the map as a phone does: fewer squares kept, the finest left out
-        ("const phone = Math.min(screen.width, screen.height) < 600;",
-         "const phone = Math.min(screen.width, screen.height) < 600 || (navigator.deviceMemory || 4) <= 2;"),
+        # It opens at Whitianga (until another place has been gone to: that is kept, as on the Pi)
+        ("    sites = about.places || [];", '    sites = [["Whitianga", "Mercury Bay", 387600, 5926200, 15000, 0.35, 0.86],\n      '
+         '...(about.places || []).filter(p => p[0] !== "Whitianga")];'),
     ],
     "pi_link.js": [
         ('name: "Tropo Pi"', 'name: "Tropo Tab"'),

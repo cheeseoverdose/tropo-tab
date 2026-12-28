@@ -102,6 +102,30 @@ def held_there(d):
     step("Android's own settings open over it, and Home comes back")
 
 
+def web(d):
+    """The bar's Web: the tablet's own browser over Tropo, and Home the way back"""
+    page = o.Page()
+    has = page.run("!!document.getElementById('tab-web')")
+    may = re.findall(r"^\s+(\S+)/\S+$", sh("cmd package query-activities --brief -a android.intent.action.VIEW -c android.intent.category.BROWSABLE "
+                                          "-d https://github.com/", check=False), re.M)
+    if not may:
+        assert not has, "there is no browser here, but it is on the bar"
+        step("This Android has no web browser, and the bar doesn't say so")
+        return
+    assert has, "not on the bar, with %s here" % ", ".join(may)
+    for time_ in ("the first time", "again"):
+        page.run("document.getElementById('tab-web').click()")
+        d.until(in_front, lambda w: any(" %s/" % n in w for n in may), 40, "the web browser, " + time_)
+        time.sleep(5)
+        d.shot("web-%s" % time_.split()[-1])
+        assert held()
+        press("home")
+        tropo_in_front(d, "back from the web browser")
+    for n in may:
+        sh("am force-stop " + n)
+    step("Web on the bar opens %s over it, and Home comes back" % may[0])
+
+
 def controls(d):
     """Screen, sound, clock"""
     c = its(d)["controls"]
@@ -428,6 +452,7 @@ def main():
         locked_wifi(d)
         if a.look:
             page(d)
+            web(d)
         itself_updated(d, a.apk)
         held_again(d)
         rescued(d)

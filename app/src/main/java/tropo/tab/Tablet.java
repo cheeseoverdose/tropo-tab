@@ -7,10 +7,12 @@ import android.content.Intent;
 import android.content.IntentFilter;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
+import android.content.pm.ResolveInfo;
 import android.location.LocationManager;
 import android.net.ConnectivityManager;
 import android.net.Network;
 import android.net.NetworkCapabilities;
+import android.net.Uri;
 import android.net.wifi.WifiInfo;
 import android.net.wifi.WifiManager;
 import android.os.BatteryManager;
@@ -31,7 +33,9 @@ import java.net.Inet4Address;
 import java.net.InetAddress;
 import java.net.NetworkInterface;
 import java.net.SocketException;
+import java.util.ArrayList;
 import java.util.Collections;
+import java.util.List;
 
 /** What the panel's page tells of the tablet itself, each as JSON for Python (tropotab/tablet.py) */
 public final class Tablet {
@@ -156,6 +160,21 @@ public final class Tablet {
     static boolean gps(Context c) {
         LocationManager l = (LocationManager) c.getSystemService(Context.LOCATION_SERVICE);
         return l != null && l.getAllProviders().contains(LocationManager.GPS_PROVIDER);
+    }
+
+    /** What opens the tablet's web browser, as it was left: the one Android has set for web pages, or where it would ask which,
+     * the first of them. null when there is none */
+    static Intent browser(Context c) {
+        PackageManager p = c.getPackageManager();
+        Intent page = new Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/")).addCategory(Intent.CATEGORY_BROWSABLE);
+        List<ResolveInfo> all = new ArrayList<>(p.queryIntentActivities(page, PackageManager.MATCH_DEFAULT_ONLY));
+        ResolveInfo set = p.resolveActivity(page, PackageManager.MATCH_DEFAULT_ONLY);
+        if (set != null) all.add(0, set);
+        for (ResolveInfo r : all) {
+            Intent i = p.getLaunchIntentForPackage(r.activityInfo.packageName);     // (Android's own question has none)
+            if (i != null) return i;
+        }
+        return null;
     }
 
     /** The browser part of Android that draws the page: its version ("138.0.7204.63"), or "" */

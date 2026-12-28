@@ -9,7 +9,8 @@ Android from 7.0 with a USB port that takes devices.
 > how it's used. Use it only where, and in the way, it is legal in your country or jurisdiction and under your licence. See
 > [DISCLAIMER.md](DISCLAIMER.md).
 
-**It hasn't been on a real tablet with a real radio yet.** What has been tried, and on what, is [below](#what-has-been-tried).
+**It runs on a real tablet, with [Tropo OS](os/README.md), since 28 December 2026. A real radio hasn't been on its cable yet.** What has
+been tried, and on what, is [below](#what-has-been-tried).
 
 **[Tropo OS](os/README.md)** makes a whole operating system of it, for the SM-T380 alone: Samsung's Android wiped, LineageOS in its
 place, and the tablet starts straight into Tropo.
@@ -62,7 +63,8 @@ is different here:
 | Bluetooth for the Kestrel DROP | The tablet's own |
 | A USB or Pi camera | The tablet's own, back or front |
 | Maps loaded from the T-Deck's card in a reader | The T-Deck's card in the tablet's slot: the sea-floor map whole, and the aerial photos up to zoom 13, for an overview (about 15 m to a pixel): what is closer in is left on the card |
-| The 3D sea floor | The same, fetched once over Wi-Fi (278 MB) and kept |
+| The 3D sea floor | The same map, fetched once over Wi-Fi (278 MB) and kept, opening at Whitianga. It is drawn in a way the tablet's chip can keep up with: each square of the ground painted once, and only shown while the map moves (`web/sea3d-light.js`). The foot of **Layers** says how fast that goes |
+| | **Web**, on the bar: the tablet's own web browser. It opens over Tropo, with what was open in it; the tablet's Home button brings Tropo back where it has the tablet to itself |
 | Updates itself from GitHub | The same, through Android's installer |
 | A home station for mail | Works while the app runs. A Pi that is always on is the better home station |
 
@@ -107,6 +109,13 @@ The page is the Pi's too: `page.py` puts "the tablet" where it says "the Pi", an
 tablet's own cards and fit it to the screen. A change of words over there that `page.py` no longer finds fails
 `tests/test_words.py`.
 
+The 3D sea floor's page stays the Pi's as well, but for its drawing. The Pi leaves that to the chip of the phone that looks at it,
+which works every dot of every picture out from the heights, the light and the lines; the tablet's (an Adreno 308) is a fraction of
+one of those. So here `web/sea3d-light.js` takes the place of that part: it has the Pi's own program paint a square of the ground
+once, light and colours and all, in small steps between pictures, and a picture is then only those paintings laid over a coarser
+mesh, with the depth lines drawn from the heights. Colours changed in Layers paint them afresh. `tests/test_page.py` holds the two
+pictures against each other.
+
 To take a newer Tropo Pi: `git -C tropo-pi pull origin main`, run the tests, commit.
 
 ### Building
@@ -137,6 +146,7 @@ python3 tests/run_here.py --firmware ../tropo      # the page, at the address it
 | `tests/test_tab.py` | all of the app's Python running as on the tablet, with a pretend tablet and the simulated radio |
 | `tests/pi_suite.py` | Tropo Pi's own tests, on the stand-ins |
 | `tests/test_words.py` | that nothing on the page still says "the Pi" |
+| `tests/test_page.py` | the page in Chrome, as a finger uses it: the bar, a T-Deck's card loaded and both its maps then on the map, the 3D sea floor against the Pi's picture of it |
 | `tests/on_device.py` | the app itself, on an emulator |
 | `tests/on_own.py` | Tropo with the tablet to itself, on an emulator; with `--os`, Tropo OS from its first start |
 | `tests/test_install.py` | Tropo OS's installer, against a pretend tablet |
@@ -155,9 +165,13 @@ python3 tests/run_here.py --firmware ../tropo      # the page, at the address it
 - **Tropo with the tablet to itself**, on emulators with Android 9 and 17: taken, held against every button and other apps, its own
   pages, its own updates, restarted, ended over and over, and given back. [Tropo OS](os/README.md#what-has-been-tried) has its own list.
 
-**Not yet**: a real tablet, a real cable (Android's USB side of it), a real radio, the headset jack, a Kestrel, the tablet's own
-camera, and how smooth the 3D sea floor is on a Tab A. Until the cable has proved itself, look at the GPS and back the codeplug
-up first, and leave installing firmware to the Pi or RadioFoundry's web page.
+- **On a real SM-T380 from New Zealand** (28 December 2026), with Tropo OS: installed, started, on the Wi-Fi, its maps opened, a
+  T-Deck's card read. Two faults that came to light there are mended since: the card's maps were on the tablet but not shown, and the
+  3D sea floor was too slow to use.
+
+**Not yet**: a real cable (Android's USB side of it), a real radio, the headset jack, a Kestrel, the tablet's own camera, and how
+fast the lighter 3D sea floor is on the tablet's chip. Until the cable has proved itself, look at the GPS and back the codeplug up
+first, and leave installing firmware to the Pi or RadioFoundry's web page.
 
 ## Licence
 

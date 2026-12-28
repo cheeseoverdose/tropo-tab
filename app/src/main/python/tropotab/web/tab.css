@@ -4,6 +4,8 @@
   .grid { grid-template-columns:repeat(4, 1fr); }
   .tmap { height:min(62vh, 760px); }
 }
+/* A sixth on the bar: the web */
+@media (max-width: 999px) { .tab-has-web nav { grid-template-columns:repeat(6, minmax(0, 1fr)); } }
 /* Sideways the map has the most of the screen */
 @media (min-width: 1000px) and (max-width: 1199px) {
   .tab-app #s-gps.on { grid-template-columns:minmax(0, 300px) minmax(0, 1fr); }

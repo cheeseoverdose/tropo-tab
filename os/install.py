@@ -360,7 +360,7 @@ This puts Tropo OS on a Samsung Galaxy Tab A 8.0 (2017), model SM-T380 with 16 G
   - It sets Samsung's Knox flag for good. Samsung's own secure apps won't run on this tablet again, not even if
     Samsung's Android is put back.
   - Tropo OS stands on a LineageOS that one person makes (%s), who tried it on one tablet.
-    Tropo OS itself has been tried on simulated tablets only: the first real ones are its first real test.
+    Tropo OS itself has been put on one real tablet by this program, in December 2026; otherwise on simulated ones.
   - Up to step 6 nothing on the tablet has changed, and you can stop. From step 8 on, finish it in one go.
   - Samsung's Android can be put back afterwards, and should this fail after step 8, it may be all that brings the tablet
     back to life. It takes a while to fetch: have it on the computer before you begin. See "The way back" in

@@ -1,0 +1,656 @@
+// sea3d-light.js - the 3D sea floor as this tablet draws it. The Pi's own page (view.js, shaders.js) works out the light,
+// the colours and the depth lines of every dot afresh for every picture: a phone's or a computer's graphics chip does that
+// without effort, and the small one of this tablet made a few pictures a second of it. So here it goes as on the
+// T-Display P4:
+//   - each square of the map is painted once, by the Pi's own program, a strip at a time; from then on it is only shown;
+//   - the depth lines are found from the heights, as thin and as sharp from near as from far, a few sums to a dot;
+//   - the ground's shape is worked out beforehand (sea3d-reader.js), and drawn in quarters of a square: some fifty pieces to
+//     a picture instead of two hundred;
+//   - while it moves there are names on it and no depth numbers, and what of them shows is looked at three times a second.
+// Everything else is the Pi's page: the same map, names, places, tracks and fingers. (Its classes are taken over here,
+// before app.js makes any of them.)
+"use strict";
+window.SEA3D_READER = "/sea3d-reader.js";
+{
+  const { STEPS, OFF, PER } = SquareLight, QUARTER = CELLS / 2, SIZES = STEPS.map(s => QUARTER / s), BAND = 132;
+  const again = () => { if (window.sea3d) window.sea3d.dirty(); };
+
+  // What was kept from before this way of drawing: how coarse a picture the tablet had to do with
+  try {
+    if (!localStorage.getItem("sea3d-light")) {
+      const v = JSON.parse(localStorage.getItem("sea3d") || "{}") || {};
+      delete v.pace;
+      if (v.at === "Mayor Island") delete v.at; // (where it opened until then, and nobody had picked)
+      localStorage.setItem("sea3d", JSON.stringify(v));
+      localStorage.setItem("sea3d-light", "1");
+    }
+  } catch (e) { /* nothing is kept here, then */ }
+
+  // --- How it is drawn on the graphics chip ----------------------------------------------------------------------
+  // A square's picture is painted by the Pi's own program for the ground (shaders.js), without what depends on where it is
+  // seen from. A dot of it for each cell; and how strongly depth lines go on it: none on land, fainter ones on an estimate
+  const PAINT_V = `#version 300 es
+precision highp float;
+uniform vec4 uAt; out vec2 vT; out vec3 vP; out float vS;
+void main() {
+  vec2 q = vec2(gl_VertexID & 1, gl_VertexID >> 1);
+  vT = q * ${SIDE}.0 - 0.484;           // in the middle of a dot: its cell (and a trifle over, not to fall short of it)
+  vP = vec3(uAt.x + (vT.x - ${EDGE}.0) * uAt.z, uAt.y - (vT.y - ${EDGE}.0) * uAt.z, 0.0);
+  vS = 0.0;
+  gl_Position = vec4(q * 2.0 - 1.0, 0.0, 1.0);
+}`;
+  const paint = () => {
+    const was = "  o = vec4(mix(c * rim, uSky, fog), 1.0);\n", red = "  if (uShow.y > 0.5 && sea && kind != 8u) {\n    vec2 q = closed(clean);\n    c = ";
+    const text = ground(true);
+    if (!text.includes(was) || !text.includes(red)) throw new Error("the ground's program has changed");
+    return text.replace(was, `  o = vec4(c, sea && !blank && kind != 8u ? guess > 0.5 ? 0.6 : coarse > 0.75 ? 0.58 : coarse > 0.0 ? 0.7 : 1.0 : 0.0);
+`).replace(red, "  if (uBare > 0.5 && sea && kind != 8u) c = uSky;\n" + red).replace("uniform vec3 uBlank;", "uniform float uBare; uniform vec3 uBlank;");
+  };
+  // A piece of the ground: its corners as they were worked out, faded by how far off each is. For its depth lines, how
+  // strongly each of four sorts shows there: by how far off it is, how deep, and whether there is room between them
+  // (shaders.js, lines(): the same figures, by the corner and not by the dot)
+  const PIECE_V = lines => `#version 300 es
+precision highp float;
+layout(location=0) in vec4 a;           // column, row, 1 for the skirt round its edge
+layout(location=1) in float g;          // its height, as the square counts them
+layout(location=2) in vec2 e;           // how it rises to the east and to the north there
+uniform mat4 uM; uniform vec3 uEye; uniform vec2 uFog; uniform vec4 uRim;
+uniform vec4 uP[3];                     // west, north, metres from one corner to the next, the skirt's depth; the piece's place
+                                        // on the square's picture, and a step there; a height's step, its nought, the stretch
+out vec2 vT; out float vF;
+${lines ? "uniform vec4 uL[7]; uniform vec2 uDot; out vec4 vA;" : ""}
+void main() {
+  float h = g * uP[2].x - uP[2].y;
+  vec3 p = vec3(uP[0].x + a.x * uP[0].z, uP[0].y - a.y * uP[0].z, h * uP[2].z), d = uEye - p;
+  float far = length(d), fog = far / uFog.x, dim = far / uFog.y;
+  fog = max(1.0 - exp(-fog * fog), min(0.35, 1.0 - exp(-dim * dim)));
+  float rim = 1.0 - smoothstep(uRim.z, uRim.w, max(abs(p.x - uRim.x), abs(p.y - uRim.y)));
+  vF = 1.0 - (1.0 - fog) * rim;
+  vT = uP[1].xy + a.xy * uP[1].z;
+${lines ? `  vec2 s = e * abs(e) * ${(4 / 127 / 127).toExponential(8)};
+  float off = far * uDot.y, facing = dot(d / far, vec3(-s * uP[2].z, 1.0));
+  float to = length(s) * far * uDot.x / max(facing, 0.06);      // metres of height to a point of the screen
+  float deep = smoothstep(60.0, 120.0, -h), deeper = smoothstep(220.0, 420.0, -h);
+  vec4 q = mix(vec4(deep), vec4(deeper), uL[6]);
+  vec4 there = 1.0 - smoothstep(mix(uL[2], uL[3], q), mix(uL[4], uL[5], q), vec4(off));
+  vec4 room = 1.0 - smoothstep(uL[0] / mix(13.0, 18.0, deep), uL[0] / mix(7.0, 10.0, deep), vec4(to));
+  vA = uL[1] * there * room * smoothstep(0.0625, 0.125, facing);` : ""}
+  gl_Position = uM * vec4(p.xy, p.z - a.z * uP[0].w, 1.0);
+}`;
+  const PIECE_F = (lines, holes, fine) => `#version 300 es
+precision mediump float;
+in highp vec2 vT; in float vF; uniform sampler2D uC; uniform vec3 uSky; out vec4 o;
+${lines || holes ? "uniform highp sampler2D uH;" : ""}
+${lines ? `in vec4 vA; uniform highp vec4 uEvery; uniform highp float uBase; uniform vec4 uHalf; uniform vec3 uInk;
+highp float tall() {
+${fine ? `  // where a cell is several dots wide: along a smooth curve through the sixteen round it, in four looks
+  highp vec2 p = vT * ${SIDE}.0 - 0.5, i = floor(p), f = p - i, q = 1.0 - f;
+  highp vec2 w0 = q * q * q / 6.0, w3 = f * f * f / 6.0, w1 = (4.0 - 6.0 * f * f + 3.0 * f * f * f) / 6.0, w2 = 1.0 - w0 - w1 - w3;
+  highp vec2 g0 = w0 + w1, g1 = w2 + w3, a = (i - 0.5 + w1 / g0) / ${SIDE}.0, b = (i + 1.5 + w3 / g1) / ${SIDE}.0;
+  return g0.y * (g0.x * texture(uH, a).r + g1.x * texture(uH, vec2(b.x, a.y)).r) +
+    g1.y * (g0.x * texture(uH, vec2(a.x, b.y)).r + g1.x * texture(uH, b).r);` : "  return texture(uH, vT).r;"}
+}` : ""}
+void main() {
+${lines ? "  highp float h = tall();" : holes ? "  highp float h = texture(uH, vT).r;" : ""}
+${holes ? "  if (h < -6000.0) discard;" : ""}
+  vec4 c = texture(uC, vT);
+${lines ? `  h += uBase;
+  highp float w = max(fwidth(h), 1e-4);
+  highp vec4 e = abs(fract(h / uEvery + 0.5) - 0.5) * uEvery / w;
+  vec4 t = vA * (1.0 - smoothstep(uHalf - 0.55, uHalf + 0.55, e)) * (1.0 - smoothstep(0.15, 0.28, w / uEvery));
+  if (uEvery.x < 2.0 && c.a < 0.9) t.x = 0.0;           // (an estimate has no lines every metre)
+  c.rgb = mix(c.rgb, uInk, 0.96 * c.a * max(max(t.x, t.y), max(t.z, t.w)));` : ""}
+  o = vec4(mix(c.rgb, uSky, vF), 1.0);
+}`;
+
+  // The shore, the tracks and the rest that lies on the ground as a line (shaders.js: LINE_V), with soft edges of their own
+  const soft = (text, ...pairs) => pairs.reduce((s, [was, now]) => {
+    if (!s.includes(was)) throw new Error("the lines' program has changed");
+    return s.replace(was, now);
+  }, text);
+  const SOFT_V = soft(LINE_V, ["out float vA;", "out float vA; out vec2 vW;"],
+    ["* uHow.x / uScreen * o.w;", "* (uHow.x + 0.6) / uScreen * o.w;\n  vW = vec2(k.y * (uHow.x + 0.6), uHow.x) * o.w;"]);
+  const SOFT_F = soft(LINE_F, ["in float vA;", "in float vA; in vec2 vW;"],
+    ["uC.a * vA", "uC.a * vA * clamp(vW.y * gl_FragCoord.w + 0.5 - abs(vW.x * gl_FragCoord.w), 0.0, 1.0)"]);
+
+  // The sorts of depth lines (shaders.js, lines()): every so many metres; half their width, in points; how strong; up to
+  // how far off they are all there, and from where on they aren't; the same for deep water; and what counts for deep there,
+  // past 60 m or past 220. A piece has four of them, by how far off it begins
+  const LINES = [[1, 0.45, 0.50, 2400, 4600, 1200, 2400, 0], [5, 0.52, 0.78, 3600, 7000, 2400, 4600, 0],
+    [10, 0.62, 1, 15000, 30000, 6500, 13000, 0], [50, 0.95, 1, 26000, 46000, 14000, 28000, 1],
+    [250, 1, 1, 34000, 64000, 34000, 64000, 0], [1000, 0.9, 0.9, 38000, 68000, 38000, 68000, 0]];
+  const FROM = [0, 4600, 7000], LAST = 68000;
+
+  // --- The squares --------------------------------------------------------------------------------------------------
+  Reader = class extends Reader {
+    async read(buf, t) {
+      const r = await super.read(buf, t);
+      return r.mesh ? r : SquareLight.light(r, t.l, t.step, t.zero); // (a browser too old for the workers)
+    }
+    // What a square is painted from, once more: it was let go when it had been
+    again(t) {
+      if (this.old) {
+        const even = SquareReader.even(t.h, t.k, t.l, t.step, t.zero);
+        return Promise.resolve({ even, lean: SquareReader.leans(t.h, t.k, t.l, t.step) });
+      }
+      return new Promise((ok, no) => {
+        const id = ++this.n, m = { id, again: true, h: t.h, k: t.k, level: t.l, step: t.step, zero: t.zero };
+        this.jobs.set(id, [ok, no]);
+        this.workers[id % this.workers.length].postMessage(m);
+      });
+    }
+  };
+
+  // A square on the graphics chip (t.on): {picture, tall: its heights, corners: of its meshes, ways: how each is read, as:
+  // what it is painted as}
+  Terrain = class extends Terrain {
+    constructor(gl, url, onChange) {
+      super(gl, url, onChange);
+      this.keep = 56;
+      this.finest = 1;
+      this.todo = []; // the squares this picture would show if they were painted, or painted afresh
+      this.job = null; // the one that is being painted: {t, at: how far it has got}
+      this.asking = 0;
+      this.room = 0; // how many more squares it could have here before it lets the oldest go (tidy())
+      this.as = "";
+    }
+    ready(t) {
+      if (!t || !t.h) return false;
+      t.used = this.frame;
+      if (!t.on || t.on.as !== this.as) this.todo.push(t);
+      return !!t.on;
+    }
+    upload() { /* (View.paint) */ }
+    tidy() {
+      super.tidy();
+      this.room = this.keep - this.tiles.reduce((n, t) => n + (t.h && t.l < LEVELS - 2 ? 1 : 0), 0);
+    }
+    forget(on) {
+      const gl = this.gl;
+      for (const x of [on.picture, on.tall]) if (x) gl.deleteTexture(x);
+      if (on.corners) gl.deleteBuffer(on.corners);
+      for (const v of on.ways) if (v) gl.deleteVertexArray(v);
+    }
+    drop(t, gone) {
+      const j = this.job;
+      if (j && j.t === t) {
+        this.job = null;
+        if (!gone && j.picture) this.gl.deleteTexture(j.picture);
+      }
+      if (t.on && !gone) this.forget(t.on);
+      t.on = t.h = t.k = t.even = t.lean = t.tall = t.mesh = null;
+    }
+  };
+
+  // --- The picture ----------------------------------------------------------------------------------------------------
+  View = class extends View {
+    constructor(canvas, url, onChange) {
+      const get = canvas.getContext;
+      // (no smoothing of edges by the chip: with it every picture is four times as much to carry to and fro)
+      canvas.getContext = (what, how) => get.call(canvas, what, { ...how, antialias: false });
+      super(canvas, url, onChange);
+      this.count = 0;
+      this.took = 0;
+    }
+    setup() {
+      const gl = this.gl;
+      this.plain = this.program(PLAIN_V, PLAIN_F);
+      this.thin = this.program(SOFT_V, SOFT_F);
+      for (const l of this.lines) l.vao = null;
+      this.rings = [1, 2].map(() => ({ data: null, colour: [1, 1, 1, 1], width: 1.8, near: 0.0006, upto: Infinity, shown: () => true }));
+      this.corner = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, this.corner);
+      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([0, -1, 1, -1, 0, 1, 1, 1]), gl.STATIC_DRAW);
+      this.free = gl.createVertexArray();
+      this.freeBuf = gl.createBuffer();
+      gl.bindVertexArray(this.free);
+      gl.bindBuffer(gl.ARRAY_BUFFER, this.freeBuf);
+      gl.enableVertexAttribArray(0);
+      gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 28, 0);
+      gl.enableVertexAttribArray(1);
+      gl.vertexAttribPointer(1, 4, gl.FLOAT, false, 28, 12);
+      gl.bindVertexArray(null);
+      this.grids = SIZES.map(n => this.grid(n));
+      this.ways = []; // the programs for a piece, made when they are first needed: 1 with lines, 2 with holes, 4 close up
+      this.easel = null;
+      this.list = [];
+    }
+    // A mesh n pieces to a side, and its skirt: which corner is where, and the triangles between them (view.js, mesh())
+    grid(n) {
+      const gl = this.gl, m = this.mesh(n), get = (what, which) => gl.getVertexAttrib(what, which);
+      gl.bindVertexArray(m.vao);
+      const at = get(0, gl.VERTEX_ATTRIB_ARRAY_BUFFER_BINDING), order = gl.getParameter(gl.ELEMENT_ARRAY_BUFFER_BINDING);
+      gl.bindVertexArray(null);
+      return { at, order, count: m.count };
+    }
+    // How a mesh of a quarter is read off a square's corners: kept with the square, made when it is first drawn
+    way(on, q, k) {
+      const gl = this.gl, i = 4 * q + k, m = this.grids[k];
+      if (on.ways[i]) { gl.bindVertexArray(on.ways[i]); return m; }
+      gl.bindVertexArray(on.ways[i] = gl.createVertexArray());
+      gl.bindBuffer(gl.ARRAY_BUFFER, m.at);
+      gl.enableVertexAttribArray(0);
+      gl.vertexAttribPointer(0, 4, gl.UNSIGNED_BYTE, false, 0, 0);
+      gl.bindBuffer(gl.ARRAY_BUFFER, on.corners);
+      const from = 4 * (q * PER + OFF[k]);
+      gl.enableVertexAttribArray(1);
+      gl.vertexAttribPointer(1, 1, gl.UNSIGNED_SHORT, false, 4, from);
+      gl.enableVertexAttribArray(2);
+      gl.vertexAttribPointer(2, 2, gl.BYTE, false, 4, from + 2);
+      gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, m.order);
+      return m;
+    }
+
+    // Which pieces to draw, nearest first: quarters of the squares whose cells come to about a dot, each with the coarsest
+    // mesh that strays from the ground by no more than shows (view.js, choose()). They are left in this.list, this.count of
+    // them: {t: the square, q: which quarter, k: which mesh, skirt, holes, off: how far off it begins, line: it has sea with
+    // lines, fine: its cells are several dots wide}
+    choose() {
+      const T = this.land, e = this.eye, m = this.m, Z = this.stretch, list = this.list, stray = this.stray;
+      const whole = this.h * this.full / 2 / this.ty, focal = this.h * this.dpr / 2 / this.ty;
+      T.frame++;
+      T.todo.length = 0;
+      this.count = 0;
+      const planes = [[0, 1], [0, -1], [1, 1], [1, -1], [2, 1]].map(([b, s]) =>
+        [0, 1, 2, 3].map(i => m[i * 4 + 3] + s * m[i * 4 + b]));
+      const out = this.outside = (x0, y0, z0, x1, y1, z1) => {
+        for (let i = 0; i < 5; i++) {
+          const p = planes[i], a = p[0], b = p[1], c = p[2];
+          if (a * (a > 0 ? x1 : x0) + b * (b > 0 ? y1 : y0) + c * (c > 0 ? z1 : z0) + p[3] < 0) return true;
+        }
+        return false;
+      };
+      const off = (x0, y0, z0, x1, y1, z1) => {
+        const x = Math.max(x0 - e[0], 0, e[0] - x1), y = Math.max(y0 - e[1], 0, e[1] - y1), z = Math.max(z0 - e[2], 0, e[2] - z1);
+        return Math.max(1, Math.sqrt(x * x + y * y + z * z));
+      };
+      const piece = (t, q) => {
+        const lo = t.low[q], hi = t.high[q];
+        if (lo > hi) return;
+        const s = t.side / 2, x = t.x - SCENE.cx + (q & 1) * s, y = t.y + t.side - SCENE.cy - ((q >> 1) + 1) * s;
+        const low = lo * t.step - t.zero, high = hi * t.step - t.zero;
+        if (out(x, y, low * Z, x + s, y + s, high * Z)) return;
+        const d = off(x, y, low * Z, x + s, y + s, high * Z), dots = focal / d, sea = low < HIGH_WATER;
+        const most = (sea ? stray : 2 * stray) / (t.step * Z * dots);
+        let k = 3;
+        while (k > 0 && t.off[4 * q + k] > most) k--;
+        const p = list[this.count] || (list[this.count] = {});
+        this.count++;
+        p.t = t;
+        p.q = q;
+        p.k = k;
+        p.skirt = Math.max(3 * t.cell, (high - low) * Z * 0.12);
+        p.holes = !!t.holes[q];
+        p.off = d;
+        p.line = sea;
+        p.fine = t.cell * dots > 2.2;
+      };
+      const visit = t => {
+        t.used = T.frame;
+        const x0 = t.x - SCENE.cx, y0 = t.y - SCENE.cy, zl = t.lo * Z, zh = t.hi * Z, half = t.side / 2;
+        if (out(x0, y0, zl, x0 + t.side, y0 + t.side, zh)) return;
+        const d = off(x0, y0, zl, x0 + t.side, y0 + t.side, zh), finer = t.l > T.finest && t.cell * whole / d > 1.5;
+        const near = (e[0] > x0 + half ? 1 : 0) + (e[1] < y0 + half ? 2 : 0); // the quarter nearest the eye: 1 for its east, 2 for its south
+        for (let i = 0; i < 4; i++) {
+          const q = near ^ i, c = finer ? T.tile(t.l - 1, t.i * 2 + (q & 1), t.j * 2 + 1 - (q >> 1)) : null;
+          if (c) {
+            // (one that isn't in the picture isn't fetched, but for those just beside it while there is nothing else to do, and
+            // room for them without letting others go)
+            const x = c.x - SCENE.cx, y = c.y - SCENE.cy, s = c.side, more = s * 0.3;
+            if (out(x, y, c.lo * Z, x + s, y + s, c.hi * Z)) {
+              if (!this.moving && !c.h && T.room > T.going && !out(x - more, y - more, c.lo * Z, x + s + more, y + s + more, c.hi * Z)) T.want(c, 1e8 + d);
+              continue;
+            }
+            if (T.ready(c)) { visit(c); continue; }
+            T.want(c, d - s * 4);
+          }
+          piece(t, q);
+        }
+      };
+      const root = T.tile(LEVELS - 1, 0, 0);
+      if (!root) return list;
+      // The squares over the middle of the view, of every size there: all asked for at once, so that a new place doesn't come
+      // up one size after another
+      const c = this.cam, least = Math.max(T.finest, Math.floor(Math.log2(1.5 * c.dist / whole)));
+      for (let l = LEVELS - 1; l >= least; l--) {
+        const t = T.under(l, c.x + SCENE.cx, c.y + SCENE.cy);
+        if (t && t.h) t.used = T.frame;
+        else if (t) T.want(t, -1e9 + (LEVELS - l) * 1e6);
+      }
+      if (T.ready(root)) visit(root);
+      else T.want(root, -1e9);
+      T.pump();
+      this.missing = T.going;
+      return list;
+    }
+
+    // A program for the pieces, with what all of them have in common
+    use(kind) {
+      const gl = this.gl;
+      let g = this.ways[kind];
+      if (!g) {
+        g = this.ways[kind] = this.program(PIECE_V(kind & 1), PIECE_F(kind & 1, kind & 2, kind & 4));
+        gl.useProgram(g.p);
+        gl.uniform1i(g.u.uC, 0);
+        if (g.u.uH) gl.uniform1i(g.u.uH, 1);
+      } else gl.useProgram(g.p);
+      if (g.of === this.land.frame) return g;
+      g.of = this.land.frame;
+      g.sort = -1;
+      const u = g.u, c = v => v.map(x => x / 255), dist = this.cam.dist;
+      gl.uniformMatrix4fv(u.uM, false, this.m);
+      gl.uniform3fv(u.uEye, this.eye);
+      gl.uniform2f(u.uFog, this.far, Math.max(dist * 2.6, Math.min(26000, dist * PAL.dim)));
+      const mid = SCENE.side / 2, edge = this.edged ? SCENE.side : 1e9;
+      gl.uniform4f(u.uRim, SCENE.x + mid - SCENE.cx, SCENE.y + mid - SCENE.cy, 0.4211 * edge, 0.4913 * edge);
+      gl.uniform3fv(u.uSky, c(PAL.sky));
+      if (kind & 1) {
+        const px = this.ty * 2 / (this.h * this.dpr) * this.dpr; // metres to a point of the screen, a metre off
+        gl.uniform2f(u.uDot, px, 1 / Math.max(0.9, Math.min(1.6, Math.sqrt(0.00175 / px))));
+        gl.uniform3fv(u.uInk, c(PAL.ink));
+      }
+      return g;
+    }
+    // Which four sorts of lines a piece has
+    sort(g, i) {
+      if (g.sort === i) return;
+      g.sort = i;
+      const gl = this.gl, four = LINES.slice(i, i + 4), v = new Float32Array(28), bare = this.show.bed === false;
+      four.forEach((q, k) => {
+        // (without the seabed's surface the lines are all there is of it: those that show from far off stay for longer)
+        const more = bare ? q[0] >= 250 ? 1 / 0.35 : q[0] === 50 ? 1 / 0.65 : 1 : 1;
+        [q[0], q[2], q[3] * more, q[5] * more, q[4] * more, q[6] * more, q[7]].forEach((x, n) => { v[4 * n + k] = x; });
+      });
+      gl.uniform4fv(g.u.uL, v);
+      gl.uniform4fv(g.u.uEvery, four.map(q => q[0]));
+      gl.uniform4fv(g.u.uHalf, four.map(q => q[1] * this.dpr * PAL.bold));
+    }
+    pieces() {
+      const gl = this.gl, Z = this.stretch, P = this.P || (this.P = new Float32Array(12)), lines = this.show.lines;
+      const scale = 1 / Math.max(0.9, Math.min(1.6, Math.sqrt(0.00175 / (this.ty * 2 / this.h)))), last = this.show.bed === false ? LAST * 3 : LAST;
+      let was = -1, g = null, on = null;
+      for (let i = 0; i < this.count; i++) {
+        const p = this.list[i], t = p.t, d = p.off * scale, line = lines && p.line && d < last;
+        const kind = (line ? 1 : 0) | (p.holes ? 2 : 0) | (line && p.fine ? 4 : 0);
+        if (kind !== was) {
+          g = this.use(was = kind);
+          on = null;
+        }
+        if (t !== on) {
+          on = t;
+          gl.activeTexture(gl.TEXTURE0);
+          gl.bindTexture(gl.TEXTURE_2D, t.on.picture);
+          if (kind & 3) {
+            gl.activeTexture(gl.TEXTURE1);
+            gl.bindTexture(gl.TEXTURE_2D, t.on.tall);
+          }
+          if (line) gl.uniform1f(g.u.uBase, t.base);
+        }
+        if (line) this.sort(g, d < FROM[1] ? 0 : d < FROM[2] ? 1 : 2);
+        const m = this.way(t.on, p.q, p.k), s = STEPS[p.k];
+        P[0] = t.x - SCENE.cx + (p.q & 1) * QUARTER * t.cell;
+        P[1] = t.y + t.side - SCENE.cy - (p.q >> 1) * QUARTER * t.cell;
+        P[2] = s * t.cell;
+        P[3] = p.skirt;
+        P[4] = (EDGE + (p.q & 1) * QUARTER + 0.5) / SIDE;
+        P[5] = (EDGE + (p.q >> 1) * QUARTER + 0.5) / SIDE;
+        P[6] = s / SIDE;
+        P[8] = t.step;
+        P[9] = t.zero;
+        P[10] = Z;
+        gl.uniform4fv(g.u.uP, P);
+        gl.drawElements(gl.TRIANGLES, m.count, gl.UNSIGNED_SHORT, 0);
+        this.drawn += m.count / 3;
+      }
+    }
+
+    // --- Painting: so many steps of it. -> true when there is more to do -----------------------------------------
+    paint(steps) {
+      const T = this.land, gl = this.gl;
+      let done = false;
+      while (steps-- > 0) {
+        if (!T.job) {
+          let next = null;
+          for (const t of T.todo) {
+            if (!t.h || t.on && t.on.as === T.as) continue;
+            if (t.even) { next = t; break; }
+            if (!t.asked && T.asking < 2) {
+              t.asked = true;
+              T.asking++;
+              T.reader.again(t).then(r => { if (t.h) Object.assign(t, r); }, e => console.warn(e)).then(() => {
+                t.asked = false;
+                T.asking--;
+                again();
+              });
+            }
+          }
+          if (!next) return done;
+          T.job = { t: next, at: 0, as: T.as, picture: null };
+        }
+        const j = T.job;
+        if (this.step(j)) {
+          T.job = null;
+          done = true;
+        }
+      }
+      gl.bindVertexArray(null);
+      return done || !!T.job;
+    }
+    // One step: about as much as fits between two pictures of a moving map
+    step(j) {
+      const gl = this.gl, t = j.t, E = this.easel || (this.easel = this.stand()), at = j.at++;
+      const put = (x, f, type, data) => {
+        gl.activeTexture(gl.TEXTURE0);
+        gl.bindTexture(gl.TEXTURE_2D, x);
+        gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+        gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, SIDE, SIDE, f, type, data);
+      };
+      if (at === 0) {
+        put(E.h, gl.RED_INTEGER, gl.UNSIGNED_SHORT, t.even);
+        put(E.k, gl.RED_INTEGER, gl.UNSIGNED_BYTE, t.k);
+        return false;
+      }
+      if (at === 1) {
+        put(E.l, gl.RGBA, gl.UNSIGNED_BYTE, t.lean);
+        j.picture = this.store(gl.RGBA8, 5, gl.LINEAR_MIPMAP_LINEAR);
+        return false;
+      }
+      const bands = Math.ceil(SIDE / BAND);
+      if (at < 2 + bands) {
+        const g = E.g, u = g.u;
+        this.common(g);
+        gl.uniform1i(u.uPart, 0);
+        gl.uniform1f(u.uFaint, 1);
+        gl.uniform1f(u.uFine, 0);
+        gl.uniform1f(u.uDpr, 1.7); // (how wide the reserve's red lines are, in its dots)
+        gl.uniform1f(u.uPx, 1e6); // (it is seen from straight above, as far as that goes)
+        gl.uniform1f(u.uBare, this.show.bed === false ? 1 : 0);
+        gl.uniform4f(u.uMe, 0, 0, 0, 0);
+        gl.uniform4f(u.uPick, 0, 0, 0, 0);
+        const x = t.x - SCENE.cx, y = t.y - SCENE.cy, r = this.span;
+        const red = this.show.reserve && r && x < r[2] && x + t.side > r[0] && y < r[3] && y + t.side > r[1];
+        gl.uniform4f(u.uShow, 0, red ? 1 : 0, 0, 0);
+        gl.uniform4f(u.uAt, x, y + t.side, t.cell, 0);
+        gl.uniform4f(u.uZ, t.step, t.zero, this.stretch, 0);
+        [E.h, E.k, E.l].forEach((q, i) => {
+          gl.activeTexture(gl.TEXTURE0 + i);
+          gl.bindTexture(gl.TEXTURE_2D, q);
+        });
+        gl.bindFramebuffer(gl.FRAMEBUFFER, E.frame);
+        gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, j.picture, 0);
+        gl.viewport(0, 0, SIDE, SIDE);
+        gl.disable(gl.DEPTH_TEST);
+        gl.disable(gl.BLEND);
+        gl.enable(gl.SCISSOR_TEST);
+        gl.scissor(0, (at - 2) * BAND, SIDE, BAND);
+        gl.clearColor(PAL.sky[0] / 255, PAL.sky[1] / 255, PAL.sky[2] / 255, 0);
+        gl.clear(gl.COLOR_BUFFER_BIT);
+        gl.bindVertexArray(E.nothing);
+        gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+        gl.disable(gl.SCISSOR_TEST);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+        return false;
+      }
+      if (at === 2 + bands) {
+        gl.activeTexture(gl.TEXTURE0);
+        gl.bindTexture(gl.TEXTURE_2D, j.picture);
+        gl.generateMipmap(gl.TEXTURE_2D);
+        t.even = t.lean = null;
+        if (!t.on) return false;
+        gl.deleteTexture(t.on.picture); // painted afresh
+        t.on.picture = j.picture;
+        t.on.as = j.as;
+        return true;
+      }
+      const on = { picture: j.picture, tall: null, corners: null, ways: new Array(16).fill(null), as: j.as };
+      if (t.lo < HIGH_WATER || t.holes.some(h => h)) { // (land has no lines to be found by its heights)
+        on.tall = this.store(gl.R16F, 1, gl.LINEAR);
+        gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, SIDE, SIDE, gl.RED, gl.FLOAT, t.tall);
+      }
+      on.corners = gl.createBuffer();
+      gl.bindVertexArray(null);
+      gl.bindBuffer(gl.ARRAY_BUFFER, on.corners);
+      gl.bufferData(gl.ARRAY_BUFFER, t.mesh, gl.STATIC_DRAW);
+      t.on = on;
+      t.tall = t.mesh = null;
+      return true;
+    }
+    store(fmt, levels, how) {
+      const gl = this.gl, x = gl.createTexture();
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D, x);
+      gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+      gl.texStorage2D(gl.TEXTURE_2D, levels, fmt, SIDE, SIDE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, how);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, how === gl.NEAREST ? gl.NEAREST : gl.LINEAR);
+      for (const p of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, p, gl.CLAMP_TO_EDGE);
+      return x;
+    }
+    stand() {
+      const gl = this.gl;
+      return { h: this.store(gl.R16UI, 1, gl.NEAREST), k: this.store(gl.R8UI, 1, gl.NEAREST), l: this.store(gl.RGBA8, 1, gl.LINEAR),
+        frame: gl.createFramebuffer(), nothing: gl.createVertexArray(), g: this.program(PAINT_V, paint()) };
+    }
+
+    // A ring on the ground round a place, so many dots of the screen out
+    circle(l, q, dots) {
+      if (!q) { l.data = null; return; }
+      const r = dots * this.metres(this.project(q.x, q.y, q.z * this.stretch)[2]), n = 30, v = new Float32Array(6 * n);
+      for (let i = 0; i <= n; i++) {
+        const a = 2 * Math.PI * i / n, x = q.x + r * Math.cos(a), y = q.y + r * Math.sin(a), g = this.land.at(x + SCENE.cx, y + SCENE.cy);
+        const z = (g ? g.h : q.z) + 0.3;
+        if (i < n) v.set([x, y, z], 6 * i);
+        if (i) v.set([x, y, z], 6 * i - 3);
+      }
+      l.data = v;
+      l.fresh = true;
+      l.colour = [...PAL.ring.map(c => c / 255), 1];
+    }
+    thinLines() {
+      const me = this.me, own = this.lines;
+      this.circle(this.rings[0], me && me.floor !== null && { x: me.x, y: me.y, z: me.floor }, 13);
+      this.circle(this.rings[1], this.pick, 9);
+      for (const l of own) { // (a little further forward: the ground's mesh is coarser here than on the Pi's page)
+        if (l.up) continue;
+        l.up = true;
+        l.near *= 2.5;
+      }
+      this.lines = [...own, ...this.rings];
+      super.thinLines();
+      this.lines = own;
+    }
+    draw() {
+      const t0 = performance.now(), gl = this.gl, s = this.show;
+      this.land.as = [PAL.name, s.bed !== false, s.tint !== false, s.lit !== false, !!s.real, !!s.reserve && !!this.span].join();
+      this.aim();
+      this.choose();
+      gl.viewport(0, 0, this.cv.width, this.cv.height);
+      gl.clearColor(PAL.sky[0] / 255, PAL.sky[1] / 255, PAL.sky[2] / 255, 1);
+      gl.depthMask(true);
+      gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+      gl.enable(gl.DEPTH_TEST);
+      gl.depthFunc(gl.LEQUAL);
+      gl.disable(gl.BLEND);
+      this.drawn = 0;
+      this.pieces();
+      this.thinLines();
+      this.over();
+      gl.bindVertexArray(null);
+      this.land.tidy();
+      if (this.paint(this.moving ? 1 : 8)) again();
+      this.took = performance.now() - t0;
+    }
+  };
+
+  // --- Names -----------------------------------------------------------------------------------------------------------
+  Labels = class extends Labels {
+    draw(q) {
+      const now = performance.now();
+      if (q.moving && this.when && now - this.looked < 330) this.when = now;
+      this.fast = !!q.moving;
+      super.draw(q);
+    }
+    lay(names, spots, boxes, now) {
+      this.looked = performance.now();
+      super.lay(names, spots && !this.fast, boxes, now);
+    }
+  };
+
+  // --- How fine a moving picture is, and how fast it goes ---------------------------------------------------------
+  // (as pace.js, for a tablet: thirty pictures a second is as many as it is asked for, and it takes longer before it
+  // changes how fine they are, since each change holds it up)
+  const speed = { of: 0, own: 0, pieces: 0, fine: 1 };
+  Pace = class extends Pace {
+    constructor(kept) {
+      super(kept);
+      this.steps = [1, 0.8, 0.64, 0.5];
+      this.i = Math.min(this.i, this.steps.length - 1);
+    }
+    tick(t) {
+      const gap = this.last ? t - this.last : 0, v = window.sea3d && window.sea3d.view;
+      this.last = t;
+      if (!gap || gap > 600) return false;
+      this.n++;
+      this.sum += gap;
+      if (v) this.slow += v.took; // (here: the page's own share of it)
+      if (this.n < 20) return false;
+      const mean = this.sum / this.n;
+      speed.of = mean;
+      speed.own = this.slow / this.n;
+      speed.pieces = v ? v.count : 0;
+      speed.fine = this.scale;
+      tell();
+      this.n = this.sum = this.slow = 0;
+      const to = i => {
+        this.i = i;
+        this.last = this.good = 0;
+        return true;
+      };
+      if (mean > 45 && this.i < this.steps.length - 1) {
+        this.fell = t;
+        return to(this.i + 1);
+      }
+      if (mean > 30) { this.good = 0; return false; }
+      this.good++;
+      if (this.i && this.good >= 4 && t - this.fell > this.wait) {
+        this.wait = Math.min(120000, this.wait * 2);
+        return to(this.i - 1);
+      }
+      return false;
+    }
+  };
+  // At the foot of Layers: what it manages here
+  const tell = () => {
+    const panel = document.getElementById("panel");
+    if (!panel) return;
+    let p = document.getElementById("speed");
+    if (!p) {
+      p = document.createElement("p");
+      p.id = "speed";
+      p.className = "small";
+      panel.append(p);
+    }
+    p.textContent = `While you move it: ${Math.round(1000 / speed.of)} pictures a second (${speed.pieces} pieces, ${Math.round(speed.own)} ms ` +
+      `of the processor's, ${Math.round(100 * speed.fine)}% fine).`;
+  };
+}

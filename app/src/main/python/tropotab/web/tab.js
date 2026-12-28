@@ -35,6 +35,15 @@
   };
   const allow = (what, then) => { if (!APP) return; askedFor[what] = then || null; APP.allow(what); };
 
+  // --- On the bar with the pages: the tablet's web browser. It opens over Tropo, with what was open in it ---
+  if (APP && APP.browser()) {
+    const web = make(`<button id="tab-web"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/>
+      <path d="M3.5 12h17M12 3.5c5 5 5 12 0 17M12 3.5c-5 5-5 12 0 17"/></svg>Web</button>`);
+    web.onclick = () => APP.browse();
+    document.querySelector('nav button[data-s="s-more"]').before(web);
+    document.documentElement.classList.add("tab-has-web");
+  }
+
   // --- The tablet's own page: what isn't a tablet's goes, and its cards come ---
   const pi = $("s-pi"), its = pi.querySelectorAll(".card");
   for (const c of its) if (c.querySelector("#p-upd, #p-wifi, #reboot") || c.contains($("p-clock"))) c.classList.add("tab-gone");
@@ -220,7 +229,7 @@
   }
   // The photos end at some 15 m to a dot. Enlarged more than three times they hide the topo map under them for nothing: closer
   // in, that shows instead
-  const drawPack = TropoMap.prototype.drawPack;
+  const drawPack = TropoMap.prototype.drawPack, AERIAL = TropoMap.lib.AERIAL;
   TropoMap.prototype.drawPack = function () {
     if (this.pack === AERIAL && AERIAL.info && this.view.r < 40075016.686 / 256 * 0.79 / Math.pow(2, AERIAL.info.zmax) / 3) { AERIAL.want(this, []); return; }
     drawPack.call(this);

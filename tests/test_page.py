@@ -1,0 +1,283 @@
+#!/usr/bin/env python3
+# test_page.py - the tablet's page in a browser, as a finger uses it, at the tablet's size. The T-Deck's card loaded with the
+# Load buttons, and both of its maps then drawn on the map. The 3D sea floor in the tablet's own way of drawing it
+# (web/sea3d-light.js) on a small made-up island: the same picture as the Pi's page draws of it, in each of its colours;
+# every square painted once; painted afresh when the colours change; and nothing the page complains of.
+#
+# Needs playwright (pip install playwright), and Chrome or playwright's own browser. Skipped without them, but in CI. KEEP=folder
+# keeps the pictures.
+
+import hashlib
+import io
+import json
+import math
+import os
+import re
+import struct
+import sys
+import tempfile
+import time
+import unittest
+import zlib
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+TOP = os.path.dirname(HERE)
+sys.path[:0] = [HERE, os.path.join(TOP, "tropo-pi", "tests"), os.path.join(TOP, "tropo-pi", "pi")]
+import numpy as np  # noqa: E402
+from PIL import Image, ImageDraw  # noqa: E402
+
+import run_here  # noqa: E402
+import test_sea3d_js as js  # noqa: E402
+
+try:
+    from playwright.sync_api import sync_playwright
+except ImportError:
+    sync_playwright = None
+# (the app around the page, as far as the page asks anything of it: what it asked for, in asked)
+APP = "window.asked = []; window.TropoTab = Object.fromEntries('allow askCable settings keepOn save install quit close browser browse'" \
+      ".split(' ').map(n => [n, () => { asked.push(n); return true; }]));"
+OWN = ['<script src="/sea3d-reader.js"></script>', '<script src="/sea3d-light.js"></script>']
+
+
+def block(z, cx, cy, tiles, fmt):
+    """A file of the T-Deck's card, with these tiles in it: {(x, y): data}"""
+    index, body = bytearray(4096 * 8), b""
+    for (x, y), d in tiles.items():
+        struct.pack_into("<II", index, ((y % 64) * 64 + x % 64) * 8, 32 + len(index) + len(body), len(d))
+        body += d
+    rest = bytes(index) + body
+    return b"TDPK" + struct.pack("<HBBII", 1, z, fmt, cx, cy) + b"builder." + struct.pack("<II", zlib.crc32(rest), len(tiles)) + rest
+
+
+def card(folder, colour):
+    """A card with a sea floor and aerial photos round Whitianga, zooms 8 to 14: each photo all of one colour"""
+    tx = lambda lon, z: int((lon + 180) / 360 * 2 ** z)                                                             # noqa: E731
+    ty = lambda lat, z: int((1 - math.asinh(math.tan(math.radians(lat))) / math.pi) / 2 * 2 ** z)                   # noqa: E731
+    sea = struct.pack("<B2H", 2, 0xD73E, 0x3BF2) + zlib.compress(bytes(1 if (x + y) % 32 < 3 else 0 for y in range(256) for x in range(256)))
+    b = io.BytesIO()
+    im = Image.new("RGB", (256, 256), colour)
+    ImageDraw.Draw(im).line((0, 0, 255, 255), fill=(255, 255, 255))
+    im.save(b, "JPEG", quality=95)
+    for kind, data, fmt in (("sea", sea, 0), ("aerial", b.getvalue(), 1)):
+        for z in range(8, 15):
+            blocks = {}
+            for x in range(tx(175.5, z), tx(176.2, z) + 1):
+                for y in range(ty(-36.5, z), ty(-37.2, z) + 1):
+                    blocks.setdefault((x // 64, y // 64), {})[(x, y)] = data
+            for (cx, cy), t in blocks.items():
+                path = os.path.join(folder, "maps", kind, str(z), "%d_%d.tdp" % (cx, cy))
+                os.makedirs(os.path.dirname(path), exist_ok=True)
+                with open(path, "wb") as f:
+                    f.write(block(z, cx, cy, t, fmt))
+        with open(os.path.join(folder, "maps", kind, "info.txt"), "w") as f:
+            f.write("A made-up one\n")
+    return folder
+
+
+def island(folder):
+    """A 3D map of a made-up island, 4 km of it: squares of cells of 8, 4, 2 and 1 m, a reef, a hole nobody has sounded, an estimate
+    in one corner, and an area closed to fishing"""
+    x0, y0, side, levels = 430000, 5870000, 4096, 4
+    tiles = []
+    os.makedirs(os.path.join(folder, "t"))
+    for level in range(levels):
+        cell, n = 1 << level, side // (512 << level)
+        if not level:
+            continue                                    # (the finest isn't fetched: a tablet does with 2 m)
+        for i in range(n):
+            for j in range(n):
+                xs = x0 + i * 512 * cell + (np.arange(js.SIDE) - js.EDGE) * cell - (x0 + 2048)
+                ys = y0 + (j + 1) * 512 * cell - (np.arange(js.SIDE) - js.EDGE) * cell - (y0 + 2048)
+                X, Y = np.meshgrid(xs, ys)
+                r = np.hypot(X, Y)
+                h = 120 * np.exp(-(r / 420) ** 2) - 38 * (1 - np.exp(-(r / 900) ** 2)) + 3 * np.sin(X / 90) * np.cos(Y / 70)
+                h += 30 * np.exp(-(np.hypot(X - 1100, Y - 500) / 130) ** 2)
+                h[np.hypot(X + 1300, Y + 1300) < 160] = np.nan
+                kind = np.where(np.nan_to_num(h) > 2.1, 3, np.where((X > 900) & (Y < -900), 6, 1)).astype(np.uint8)
+                kind[np.nan_to_num(h) > 20] = 16 + 30
+                with open(os.path.join(folder, "t", "%d_%d_%d.png" % (level, i, j)), "wb") as f:
+                    f.write(js.pack(h, kind, level))
+                n_ = np.round((h[np.isfinite(h)] + 299) / 0.01)
+                tiles.append([level, i, j, float(n_.min() * 0.01 - 299), float(n_.max() * 0.01 - 299)])
+    ring = 2 * math.pi * np.arange(60) / 60
+    files = {
+        "tiles": tiles, "spots": [[x0 + 2900, y0 + 2048, 31.5, 0]], "tides": [], "tracks": [], "pinnacles": [],
+        "names": [["Made-up Island", "", x0 + 2048, y0 + 2048, "i", 0]],
+        "shore": [[[x0 + 2048 + 800 * math.sin(a), y0 + 2048 + 800 * math.cos(a)] for a in ring]],
+        "reserve": [["", x0 + 2048 + dx, y0 + 2048 + dy] for dx, dy in ((-1500, 600), (-600, 1500), (-300, 1500), (0, 1500), (0, 1200), (0, 900), (-900, 600))],
+        "sources": [["Nobody", "It is made up"]],
+        "about": {"title": "A made-up island", "place": "Nowhere", "surveys": [], "places": [["Made-up Island", "", x0 + 2048, y0 + 2048, 4200, 0.4, 0.85]],
+                  "world": {"x": x0, "y": y0, "side": side, "levels": levels, "cx": x0 + 2048, "cy": y0 + 2048, "step": [0.01] * 4, "offset": [299] * 4,
+                            "top": 140, "ring": [x0 + 2048, y0 + 2048, 2000, 1, 2000], "far": 16500, "from": 0}},
+    }
+    for name, j in files.items():
+        with open(os.path.join(folder, name + ".json"), "w") as f:
+            json.dump(j, f)
+
+
+def its_list(folder):
+    """The list of a map's files that the page goes by (sea3d_store.py), and the version they make"""
+    import sea3d_store
+    files = {}
+    for at, _, names in os.walk(folder):
+        for n in names:
+            with open(os.path.join(at, n), "rb") as f:
+                d = f.read()
+            files[os.path.relpath(os.path.join(at, n), folder).replace(os.sep, "/")] = [len(d), hashlib.sha256(d).hexdigest()]
+    return dict(title="A made-up island", place="Nowhere", repo="nobody/nothing", commit="0" * 40, folder="island", files=files), sea3d_store.version(files)
+
+
+@unittest.skipUnless(sync_playwright or os.environ.get("CI"), "needs playwright")
+class TestPage(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.pw = sync_playwright().start()
+        cls.addClassCleanup(cls.pw.stop)
+        args = ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"]
+        try:
+            cls.browser = cls.pw.chromium.launch(args=args)
+        except Exception:               # (none of playwright's own here)
+            cls.browser = cls.pw.chromium.launch(args=args, channel="chrome")
+        cls.addClassCleanup(cls.browser.close)
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory(prefix="tropo-page-")
+        self.addCleanup(self.tmp.cleanup)
+
+    def tablet(self, **more):
+        h = run_here.Here(self.tmp.name, None, more=dict({"online": False}, **more))
+        self.addCleanup(h.close)
+        return h
+
+    def page(self, h, at, before=None, size=(601, 893), app=True):
+        """The page in a browser of the tablet's size, as the app's window has it. (it, what it complained of)"""
+        c = self.browser.new_context(viewport={"width": size[0], "height": size[1]}, screen={"width": size[0], "height": size[1]},
+                                     device_scale_factor=1.33, is_mobile=True, has_touch=True)
+        self.addCleanup(c.close)
+        if app:
+            c.add_init_script(APP)
+        c.add_cookies([{"name": "tab", "value": h.key, "url": h.address, "httpOnly": True, "sameSite": "Strict"}])
+        pg, bad = c.new_page(), []
+        pg.on("pageerror", lambda e: bad.append(str(e)))
+        pg.on("console", lambda m: bad.append(m.text) if m.type == "error" and "favicon" not in m.text else None)
+        if before:
+            before(pg)
+        pg.goto(h.address + at)
+        return pg, bad
+
+    def until(self, pg, what, s=60):
+        end = time.monotonic() + s
+        while time.monotonic() < end:
+            v = pg.evaluate(what)
+            if v:
+                return v
+            time.sleep(0.2)
+        self.fail("never came: %s; it is %r" % (what, pg.evaluate(what)))
+
+    def test_the_bar(self):
+        """The web browser is on the bar with the pages, upright and sideways; in another device's browser it isn't"""
+        h = self.tablet()
+        for name, size, app in (("upright", (601, 893), True), ("sideways", (962, 532), True), ("elsewhere", (601, 893), False)):
+            pg, bad = self.page(h, "/", size=size, app=app)
+            self.until(pg, "typeof tropoTab !== 'undefined'")
+            b = pg.evaluate("[...document.querySelectorAll('nav > button')].map(b => { const r = b.getBoundingClientRect(); "
+                            "return [b.lastChild.nodeType === 3 ? b.lastChild.data : b.childNodes[1].data, Math.round(r.x), Math.round(r.y), Math.round(r.width), b.scrollWidth <= b.clientWidth]; })")
+            self.assertEqual([x[0] for x in b], ["Summary", "Messages", "Pictures", "GPS"] + ["Web"] * app + ["More"], name)
+            self.assertTrue(all(x[4] for x in b), (name, b))
+            self.assertEqual(len({x[1 if name == "sideways" else 2] for x in b}), 1, (name, b))     # one column of them, or one row
+            self.assertLessEqual(max(x[3] for x in b) - min(x[3] for x in b), 1, (name, b))
+            if app:
+                pg.locator("#tab-web").tap()
+                self.assertEqual(pg.evaluate("asked.filter(n => n === 'browse').length"), 1)
+                self.assertEqual(pg.evaluate("document.querySelector('nav button.on').textContent.trim()"), "Summary")   # (it is another app's)
+            if os.environ.get("KEEP"):
+                pg.screenshot(path=os.path.join(os.environ["KEEP"], "bar-%s.png" % name))
+            self.assertEqual(bad, [])
+
+    def test_the_card_as_a_finger_loads_it(self):
+        h = self.tablet(cards=[card(os.path.join(self.tmp.name, "card"), (200, 40, 160))])
+        pg, bad = self.page(h, "/")
+        self.until(pg, "typeof gmap !== 'undefined' && document.getElementById('tab-load-sea') !== null")
+        pg.evaluate("go('s-gps')")
+        self.until(pg, "!!(gmap && gmap.base)")
+        for kind, colour in (("sea", (0x3A, 0x7D, 0x94)), ("aerial", (200, 40, 160))):
+            pg.evaluate("k => { document.getElementById('g-' + k).open = true; document.getElementById('tab-load-' + k).click(); }", kind)
+            self.until(pg, "gmap.layerId === '%s'" % kind)
+            self.until(pg, "[...TropoMap.lib.%s.tiles.values()].some(t => t.img)" % kind.upper())
+            for _ in range(40):                         # what is on the glass: the map's own pictures
+                time.sleep(0.25)
+                im = np.asarray(Image.open(io.BytesIO(pg.locator("#g-mapbox canvas").screenshot())).convert("RGB")).astype(int)
+                share = (np.abs(im - np.array(colour)).max(axis=2) < 40).mean()
+                if share > (0.02 if kind == "sea" else 0.3):
+                    break
+            self.assertGreater(share, 0.02 if kind == "sea" else 0.3, "%s isn't on the map: %.3f of it" % (kind, share))
+        # Closer in than the photos go, the topo map shows and not a smear of them
+        pg.evaluate("gmap.view.r = 2; gmap.dirty = true; gmap.kick()")
+        time.sleep(1)
+        self.assertEqual(bad, [])
+
+    def test_the_3d_map_is_the_same_picture(self):
+        made = os.path.join(self.tmp.name, "made")
+        os.makedirs(made)
+        island(made)
+        m, v = its_list(made)
+        folder = os.path.join(self.tmp.name, "data", "maps", "3d", v)
+        os.makedirs(os.path.dirname(folder))
+        os.rename(made, folder)
+        for path in (os.path.join(folder, "map.json"), os.path.join(self.tmp.name, "island.json")):
+            with open(path, "w") as f:
+                json.dump(m, f)
+        os.environ["TROPO_SEA3D"] = path                # (the map this version wants is this one)
+        self.addCleanup(os.environ.pop, "TROPO_SEA3D")
+        h = self.tablet()
+
+        def as_the_pi(pg):
+            def plain(route):
+                r = route.fetch()
+                text = r.text()
+                for s in OWN:
+                    self.assertIn(s, text)
+                    text = text.replace(s, "")
+                route.fulfill(response=r, body=text)
+            pg.route(re.compile(r":\d+/3d$"), plain)
+        seen = {}
+        for how, before in (("tablet", None), ("pi", as_the_pi)):
+            pg, bad = self.page(h, "/3d", before)
+            self.until(pg, "!!(window.sea3d && sea3d.view && sea3d.view.land.got)")
+            # (it opens at Whitianga, which isn't on this map)
+            pg.evaluate("Object.assign(sea3d.view.cam, { x: 0, y: 0, dist: 4200, yaw: 0.4, tilt: 0.85 }); sea3d.dirty()")
+            self.until(pg, "sea3d.view.land.got >= 5")
+            for colours in ("dark", "bright"):
+                pg.evaluate("k => document.querySelector(`#hues button[data-k=${k}]`).click()", colours)
+                time.sleep(0.3)
+                self.until(pg, "(() => { const v = sea3d.view, T = v.land; return !v.missing && !v.moving && !(T.todo && T.todo.length) && !T.asking && !T.job; })()")
+                time.sleep(0.5)
+                im = Image.open(io.BytesIO(pg.screenshot())).convert("RGB").crop((20, 340, 700, 1000))
+                seen[how, colours] = np.asarray(im.resize((im.width // 4, im.height // 4), Image.BOX)).astype(int)
+                if os.environ.get("KEEP"):
+                    im.save(os.path.join(os.environ["KEEP"], "%s-%s.png" % (how, colours)))
+            if how == "tablet":
+                # With less room than the picture needs it still comes to rest: squares aren't let go and fetched again for ever
+                pg.evaluate("sea3d.view.land.keep = 6; sea3d.view.cam.dist = 2500; sea3d.dirty()")
+                time.sleep(3)
+                got = pg.evaluate("sea3d.view.land.got")
+                for _ in range(8):
+                    pg.evaluate("sea3d.dirty()")
+                    time.sleep(0.15)
+                self.assertLessEqual(pg.evaluate("sea3d.view.land.got") - got, 1)
+                self.assertEqual(pg.evaluate("[sea3d.view.missing, sea3d.view.land.todo.length]"), [0, 0])
+                v = pg.evaluate("({drawn: sea3d.view.count, on: sea3d.view.land.tiles.filter(t => t.on).length, as: [...new Set(sea3d.view.land.tiles.filter(t => t.on && t.used >= "
+                                "sea3d.view.land.frame - 1).map(t => t.on.as))]})")
+                self.assertGreater(v["drawn"], 4, v)
+                self.assertEqual(len(v["as"]), 1, v)
+                self.assertTrue(v["as"][0].startswith("Bright,"), v)
+            self.assertEqual(bad, [])
+        for colours in ("dark", "bright"):
+            a, b = seen["tablet", colours], seen["pi", colours]
+            self.assertGreater(a.std(), 12, "there is nothing on it")
+            off = np.abs(a - b).mean()
+            self.assertLess(off, 6, "%s: %.1f of 255 from the Pi's picture on the whole" % (colours, off))
+
+
+if __name__ == "__main__":
+    unittest.main()
