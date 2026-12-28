@@ -16,4 +16,6 @@
     <usb-device vendor-id="4292" />
     <!-- FTDI -->
     <usb-device vendor-id="1027" />
+    <!-- Espressif: the ESP32-S3's own USB serial port, in a LilyGO radio (the T-Beam Supreme) -->
+    <usb-device vendor-id="12346" product-id="4097" />
 </resources>

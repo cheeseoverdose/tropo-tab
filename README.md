@@ -1,9 +1,10 @@
 # Tropo Tab
 
 [Tropo Pi](https://github.com/cheeseoverdose/tropo-pi) on an Android tablet, with no Raspberry Pi: all of its page, and the
-programs behind it, in one app. The Baofeng DM-32UV plugs into the tablet with its programming cable, and the tablet gets its
-GPS from the radio. Made for a Samsung Galaxy Tab A 8.0 (2017, SM-T380: 2 GB of memory, Android 7.1 to 9); it installs on any
-Android from 7.0 with a USB port that takes devices.
+programs behind it, in one app. The Baofeng DM-32UV plugs into the tablet with its programming cable, or a LilyGO T-Beam Supreme
+with an ordinary USB cable ([which radio](#which-radio)), and the tablet gets its GPS from the radio. Made for a Samsung Galaxy
+Tab A 8.0 (2017, SM-T380: 2 GB of memory, Android 7.1 to 9); it installs on any Android from 7.0 with a USB port that takes
+devices.
 
 > **Disclaimer:** provided as is, without warranty, and used entirely at your own risk: the authors take no responsibility for
 > how it's used. Use it only where, and in the way, it is legal in your country or jurisdiction and under your licence. See
@@ -19,7 +20,8 @@ place, and the tablet starts straight into Tropo.
 
 - **The tablet**, with Chrome up to date in the Play Store: on Android 7 to 9 Chrome is also the part of Android that draws the
   app's pages.
-- **The radio's programming cable**, the ordinary one (USB-A plug, two-pin Kenwood plug on the radio's end).
+- **The radio's programming cable**, the ordinary one (USB-A plug, two-pin Kenwood plug on the radio's end). For a T-Beam Supreme
+  any USB cable that carries data.
 - **A USB-C to USB-A adapter** (sold as "OTG"): the cable's plug doesn't fit the tablet, and the adapter is also what tells the
   tablet to power the cable. No driver and no root: the app has the drivers for the usual cable chips (CH340, PL2303, CP210x,
   FTDI) in it.
@@ -48,6 +50,26 @@ sum that GitHub gives for it, and Android takes it only if it is signed with the
 During 2027 Google means to have Android ask, all over the world, that the developer of every app is registered with it
 ([what it says](https://developer.android.com/developer-verification)); this app's isn't. Once that has reached you, an app
 like this, and its updates, goes on after a setting made once on the tablet, Google's "advanced flow", with a day's wait.
+
+## Which radio
+
+At the top of the **Summary** is a button for each radio the tablet can go with, with what is inside it:
+
+| Button | The radio inside | What it shows |
+|---|---|---|
+| **Auto** | by what is plugged in | that radio's pages and settings. With nothing plugged in: what does without a radio, or is the same with any of them |
+| **DM-32UV** | 2 m and 70 cm, FM and DMR | all of the Pi's pages |
+| **T-Beam Supreme** | SX1262, 865 MHz | APRS, packet radio, the 865 MHz link (messages, photos, files), mail, the GPS and maps, the weather, and a page with all of its settings. Not DMR data, SSTV, voice memos, satellites, firmware or codeplug, which are the DM-32UV's |
+| **T-Deck** | SX1262, 865 MHz | the same pages. Its firmware doesn't answer on USB yet, so they are only to look at until it does |
+| **T-Display P4** | SX1262, 433 MHz | the same, on 70 cm; and the same goes for its firmware |
+| **All** | | everything |
+
+A green dot is on the one that is plugged in. Auto follows a change of plug within a second or two, and an empty port after twenty (a plug
+that is only moved isn't unplugged). One that is picked stays picked.
+
+**The T-Beam Supreme** needs [Tropo Beam](https://github.com/cheeseoverdose/tropo-deck/blob/main/docs/tbeam-supreme.md) on it. It goes
+in with an ordinary USB cable through the same adapter, comes off either end first, and takes its power from the tablet but doesn't
+charge its battery from it unless its page says so. It is on another band than the others here: it talks to its own kind.
 
 ## What is where
 
@@ -106,7 +128,8 @@ What Linux gives the Pi, and Android doesn't, has a stand-in in `app/src/main/py
 | nothing | the door: only the app's own window, or a device with the code, gets an answer (`door.py`) |
 
 The page is the Pi's too: `page.py` puts "the tablet" where it says "the Pi", and `web/tab.js` and `web/tab.css` add the
-tablet's own cards and fit it to the screen. A change of words over there that `page.py` no longer finds fails
+tablet's own cards and fit it to the screen. `web/tab-unit.js` is the switch between the radios: whose each page is stands in a table
+at its top, and another radio is a line there. A change of words over there that `page.py` no longer finds fails
 `tests/test_words.py`.
 
 The 3D sea floor's page stays the Pi's as well, but for its drawing. The Pi leaves that to the chip of the phone that looks at it,
@@ -149,6 +172,7 @@ python3 tests/run_here.py --firmware ../tropo      # the page, at the address it
 | `tests/pi_suite.py` | Tropo Pi's own tests, on the stand-ins |
 | `tests/test_words.py` | that nothing on the page still says "the Pi" |
 | `tests/test_page.py` | the page in Chrome, as a finger uses it: the bar, a T-Deck's card loaded and both its maps then on the map, the 3D sea floor against the Pi's picture of it, its reading in C against the Pi's |
+| `tests/test_unit.py` | the switch between the radios, in Chrome: each one's pages and no other's, plugged in, swapped and unplugged, and a T-Beam Supreme's settings and messages through the page |
 | `tests/on_device.py` | the app itself, on an emulator |
 | `tests/on_own.py` | Tropo with the tablet to itself, on an emulator; with `--os`, Tropo OS from its first start |
 | `tests/test_install.py` | Tropo OS's installer, against a pretend tablet |
@@ -158,7 +182,8 @@ python3 tests/run_here.py --firmware ../tropo      # the page, at the address it
 
 - **On a computer**: Tropo Pi's own tests on the stand-ins, and the app's own, with a pretend tablet and RadioFoundry's simulated
   radio on the cable: the radio's GPS copied, a codeplug backed up, edited and written, firmware installed, a picture sent out
-  of the headset jack and received back, maps loaded from a T-Deck's card, an update of the app.
+  of the headset jack and received back, maps loaded from a T-Deck's card, an update of the app. And with a T-Beam Supreme on the
+  cable: Tropo Pi's stand-in for one, and the radio's own firmware run on a computer.
 - **The app itself on Android emulators** with the tablet's screen (7.1, 8.1, 9, 11, 14 and 17; on 11 and 17 the same ARM code that the
   tablet runs), with the simulated radio over the network in the cable's place: all of that again but the headset jack and the
   update, with Tropo's newest build fetched from GitHub and installed on the simulated radio, and every page photographed in
@@ -171,8 +196,9 @@ python3 tests/run_here.py --firmware ../tropo      # the page, at the address it
   T-Deck's card read, and a DM-32UV on its programming cable, by an adapter: the tablet finds the radio and has its GPS. Two faults that
   came to light there are mended since: the card's maps were on the tablet but not shown, and the 3D sea floor was too slow to use.
 
-**Not yet**: writing to a real radio (a codeplug, firmware), the headset jack, a Kestrel and the tablet's own camera. Back the codeplug
-up before the first one is written, and leave installing firmware to the Pi or RadioFoundry's web page until that has been tried.
+**Not yet**: writing to a real radio (a codeplug, firmware), a real T-Beam Supreme, the headset jack, a Kestrel and the tablet's own
+camera. Back the codeplug up before the first one is written, and leave installing firmware to the Pi or RadioFoundry's web page
+until that has been tried.
 
 ## Licence
 

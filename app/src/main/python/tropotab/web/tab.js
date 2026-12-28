@@ -33,6 +33,7 @@
     },
     cable() { look(true); poll(); },
   };
+  const LILYGO = 0x303A;        // whose USB port it is: Espressif's, the maker of the chip in such a radio. It can't be held on the air by a dead cable
   const allow = (what, then) => { if (!APP) return; askedFor[what] = then || null; APP.allow(what); };
 
   // --- On the bar with the pages: the tablet's web browser. It opens over Tropo, with what was open in it ---
@@ -56,9 +57,12 @@
       <div>Headset jack</div><div id="tab-jack">–</div>
       <div>Tablet</div><div id="tab-model">–</div></div></div>`),
     make(`<div class="card"><h2>The radio's cable</h2><div id="tab-cables"></div>
-      <p class="note">The programming cable plugs into the tablet's USB-C port with a USB-C to USB-A adapter (an "OTG" adapter).
+      <p class="note">The DM-32UV's programming cable plugs into the tablet's USB-C port with a USB-C to USB-A adapter (an "OTG" adapter).
         Taking it off, always pull the radio's end first: the cable's data line is the radio's PTT too, and a cable left on the
-        radio without power can hold it on the air.</p></div>`),
+        radio without power can hold it on the air.</p>
+      <p class="note">A LilyGO radio (the T-Beam Supreme) plugs in with an ordinary USB cable, one that carries data, in the same
+        adapter. It comes off either end first. It runs from the tablet but doesn't charge its own battery from it, unless you
+        turn that on in its settings.</p></div>`),
     make(`<div class="card" id="tab-may-card"><h2>What Android lets it use</h2><div id="tab-may"></div></div>`),
     make(`<div class="card"><h2>Other devices</h2>
       <div class="check first"><span>Open to other devices<small>A phone or a computer on the same Wi-Fi can use this page</small></span>
@@ -140,7 +144,7 @@
     txt($("tab-free"), n.free_mb > 2048 ? (n.free_mb / 1024).toFixed(1) + " GB" : n.free_mb + " MB"); cls($("tab-free"), n.free_mb < 700 ? "warn" : "");
     txt($("tab-jack"), n.jack ? (n.jack === "Headset jack" ? "A plug is in" : n.jack) + (n.listen ? "" : ", for sound out only") : "nothing in it");
     txt($("tab-model"), (a.model || "") + ", Android " + (a.android || ""));
-    rows($("tab-cables"), JSON.stringify(j.cables), () => j.cables.length ? j.cables.map(c => row(c.product || "Programming cable", c.chip + " chip",
+    rows($("tab-cables"), JSON.stringify(j.cables), () => j.cables.length ? j.cables.map(c => row(c.vid === LILYGO ? "A LilyGO radio" : c.product || "Programming cable", c.vid === LILYGO ? "on its own USB port" : c.chip + " chip",
       c.allowed ? "In use" : "", "good", c.allowed || !APP ? "" : "Allow", () => APP.askCable())) :
       [row("No cable", a.has_usb_host === false ? "This tablet's port takes no USB devices" : "", "", "")]);
     // What Android lets the app use: only what is missing has a button
@@ -158,6 +162,7 @@
     for (const k of ["screen", "stay"]) $("tab-" + k).checked = j.set[k];
     $("tab-boot").checked = j.boot;
     if (window.tropoOwn) tropoOwn.tab(j);
+    if (window.tropoUnit) tropoUnit.tab(j.set);
     drawUp(); drawMaps(); drawBle(); drawSide();
   }
   // Asked for often on the pages that show it, seldom otherwise
@@ -180,7 +185,7 @@
     const not = t.cables.length && !t.cables.some(c => c.allowed);
     hid(cableNote, !not); txt(cableNote.firstChild, APP ? "A cable is in the tablet. Android wants you to say that Tropo Tab may use it." :
       "A cable is in the tablet: on the tablet itself, tap Allow the cable."); hid(cableNote.lastChild, !APP);
-    const low = t.battery >= 0 && t.battery <= 15 && !t.charging && t.cables.length;
+    const low = t.battery >= 0 && t.battery <= 15 && !t.charging && t.cables.some(c => c.vid !== LILYGO);
     hid(lowNote, !low); txt(lowNote, "The tablet is at " + t.battery + " %. Take the cable out of the radio before it goes flat: without power the cable can hold the radio on the air.");
     txt($("mo-pi"), t.battery >= 0 ? t.battery + " %" : "");
     const st = (S.bridge.gps || {}).state, on = !!(T && T.set.screen) && ["connected", "copying", "up to date"].includes(st);

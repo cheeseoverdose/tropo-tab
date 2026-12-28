@@ -68,6 +68,10 @@ jobs:
         run: |
           pip install playwright
           python tests/test_page.py
+      - name: The switch between the radios, in Chrome
+        run: python tests/test_unit.py
+        env:
+          RFOUNDRY_CHECKOUT: ${{ github.workspace }}/firmware
       - name: Tropo Pi's own tests
         run: python tests/pi_suite.py
         env:

@@ -62,6 +62,8 @@ def names():
         "TROPO_MAIL_DIR": os.path.join(DATA, "mail"), "TROPO_DMR_DIR": os.path.join(DATA, "dmr"),
         "TROPO_LINK_DIR": os.path.join(DATA, "link"), "TROPO_CAMERA_DIR": os.path.join(DATA, "camera"),
         "TROPO_USB_CONF": os.path.join(DATA, "no-usb-choice"),      # (tropo-usb is the shack Pi's: every cable here is ours)
+        # To a LilyGO radio on the cable: this end runs on a battery, so it isn't to charge its own from it; and has the time
+        "TROPO_ON_BATTERY": "1", "TROPO_CLOCK_RIGHT": "1",
     }
 
 

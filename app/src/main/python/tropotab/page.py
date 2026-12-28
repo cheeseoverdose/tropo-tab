@@ -57,8 +57,12 @@ SAYS = {
         ('"No sound card"', '"Nothing in the headset jack"'),
         ("The sound card plays it into the radio", "The headset jack plays it into the radio"),
         ("turn on VOX in More > Sound card", "turn on VOX in More > Headset jack"),
-        ("Email by radio takes two Pis, each with its DM-32UV:",
-         "Email by radio takes two stations, each a Pi or a tablet with its DM-32UV:"),
+        ("Email by radio takes two Pis, each with its ", "Email by radio takes two stations, each a Pi or a tablet with its "),
+        # The radio on the cable can be one of several here (web/tab-unit.js): with none on it, any that can do it is meant
+        ("Checking in needs the DM-32UV on the programming cable.", "Checking in needs the radio on the cable."),
+        ("Yours wait here until the DM-32UV is on the programming cable, then go.", "Yours wait here until the radio is on the cable, then go."),
+        ("Packet needs the DM-32UV on the programming cable: the radio is the modem.", "Packet needs the radio on the cable: it is the modem."),
+        ("The link needs the DM-32UV on the programming cable: the radio is the modem.", "The link needs the radio on the cable: it is the modem."),
     ],
     "map.js": [
         ("The land from the air", "An overview from the air"),
@@ -101,7 +105,7 @@ SAYS = {
 }
 SEVERAL = re.compile(r"\b(the|The|this|This) Pi\b(?!-)")
 HEAD = '<link rel="stylesheet" href="/tab.css">\n<script src="/tab-head.js"></script>\n'
-TAIL = '<script src="/tab.js"></script>\n<script src="/tab-own.js"></script>\n'
+TAIL = '<script src="/tab.js"></script>\n<script src="/tab-unit.js"></script>\n<script src="/tab-own.js"></script>\n'
 
 
 def words(text):

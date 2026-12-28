@@ -20,7 +20,8 @@ import org.json.JSONObject;
 import java.util.ArrayList;
 import java.util.List;
 
-/** The USB serial cables plugged into the tablet: a programming cable's chip (CH340, CP210x, FTDI, PL2303, CDC) */
+/** The USB serial cables plugged into the tablet: a programming cable's chip (CH340, CP210x, FTDI, PL2303, CDC), or a LilyGO
+ *  radio on an ordinary one (the ESP32-S3's own port, CDC too) */
 public final class Usb {
     static final String ALLOWED = "tropo.tab.USB_ALLOWED";
 
@@ -87,6 +88,15 @@ public final class Usb {
     static boolean any(Context c) {
         UsbManager m = manager(c);
         return m != null && !drivers(m).isEmpty();
+    }
+
+    /** Whether one of them can hold a radio on the air once it has no power: a programming cable can, on the radio's PTT. A
+     *  LilyGO radio's own USB port (Espressif's) isn't one */
+    static boolean keys(Context c) {
+        UsbManager m = manager(c);
+        if (m == null) return false;
+        for (UsbSerialDriver d : drivers(m)) if (d.getDevice().getVendorId() != 0x303a) return true;
+        return false;
     }
 
     /** Android's own question, for each cable it hasn't let the app use yet. How many it asks about */

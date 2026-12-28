@@ -13,6 +13,7 @@ FIRST = {
     "stay": False,          # running on with nothing plugged in and nobody looking
     "screen": True,         # the screen stays on while the page is in front and the radio is on the cable
     "camera": "back",       # or "front"
+    "unit": "auto",         # which radio the page is for (web/tab-unit.js): auto, all, or a unit: dm32, tbeam, tdeck, p4
 }
 _lock = threading.Lock()
 

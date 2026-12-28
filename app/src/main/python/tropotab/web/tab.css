@@ -47,3 +47,11 @@
 #s-clk input[type=date], #s-clk input[type=time], #s-clk select, #s-disp select { width:100%; font:inherit; font-size:18px; padding:12px; min-height:48px;
   border-radius:10px; border:1px solid var(--line); background:#0d1115; color:var(--fg); color-scheme:dark; }
 #s-disp input[type=range] { height:36px; margin:0; }
+/* Which radio the page is for (tab-unit.js): a button for each, with the radio inside it; a dot on the one on the cable */
+.tab-off { display:none !important; }
+.tab-units { display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:8px; }
+.tab-units button { position:relative; flex-direction:column; justify-content:center; gap:2px; padding:9px 6px; min-height:66px; background:#222a31; text-align:center; }
+.tab-units b { font-weight:600; font-size:16px; line-height:1.2; } .tab-units small { color:var(--dim); font-weight:400; font-size:13px; line-height:1.25; }
+.tab-units button.on { background:#2f4a31; outline:2px solid var(--accent); } .tab-units button.on small { color:var(--dim2); }
+.tab-units button.there::after { content:""; position:absolute; right:8px; top:8px; width:9px; height:9px; border-radius:50%; background:var(--accent); }
+@media (max-width:480px) { .tab-units { grid-template-columns:repeat(2, minmax(0, 1fr)); } }

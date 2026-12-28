@@ -214,7 +214,7 @@ public final class PanelService extends Service {
      */
     private void battery() {
         int p = Tablet.percent(this);
-        boolean low = p >= 0 && p <= LOW_PERCENT && !Tablet.charging(this) && Usb.any(this);
+        boolean low = p >= 0 && p <= LOW_PERCENT && !Tablet.charging(this) && Usb.keys(this);
         NotificationManager m = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
         if (low && !warned) {
             m.notify(LOW, builder(WARNINGS).setSmallIcon(R.drawable.ic_note).setColor(Color.rgb(255, 167, 38))
