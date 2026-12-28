@@ -4,6 +4,8 @@
   .grid { grid-template-columns:repeat(4, 1fr); }
   .tmap { height:min(62vh, 760px); }
 }
+/* What the camera sees, upright: as much of the screen as leaves the buttons under it on it */
+@media (min-width: 580px) and (max-width: 999px) and (orientation: portrait) { .live canvas { max-height:56vh; } }
 /* A sixth on the bar: the web */
 @media (max-width: 999px) { .tab-has-web nav { grid-template-columns:repeat(6, minmax(0, 1fr)); } }
 /* Sideways the map has the most of the screen */

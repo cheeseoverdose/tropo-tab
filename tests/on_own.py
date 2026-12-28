@@ -327,7 +327,7 @@ def kestrel(d):
 
     def reads(temp, s):
         t = time.monotonic()
-        d.until(bridge, lambda b: b["state"] == "connected" and (b.get("reading") or {}).get("temp_c") == temp, s, "the Kestrel read")
+        d.until(bridge, lambda b: b.get("state") == "connected" and (b.get("reading") or {}).get("temp_c") == temp, s, "the Kestrel read")
         return time.monotonic() - t
 
     print("Bluetooth: %s" % sh("settings get global bluetooth_on; cmd bluetooth_manager enable; cmd bluetooth_manager wait-for-state:STATE_ON; "
@@ -340,11 +340,11 @@ def kestrel(d):
         assert b["drop"] == "D3 - 1234567" and (r["rh"], r["dew_c"], round(r["press_hpa"], 1)) == (56.78, 12.40, 1013.2), b
         step("a pretend Kestrel DROP found and read %.0f s after it was there: %s" % (s, r))
         gone()
-        d.until(bridge, lambda b: b["state"] == "looking", 60, "that it has gone")
+        d.until(bridge, lambda b: b.get("state") == "looking", 60, "that it has gone")
         drop("--temp", "-3.45")
         step("gone, and found and read again in %.0f s" % reads(-3.45, 150))
         gone()
-        d.until(bridge, lambda b: b["state"] == "looking", 60, "that it has gone again")
+        d.until(bridge, lambda b: b.get("state") == "looking", 60, "that it has gone again")
         press("power")
         drop("--public", "--temp", "9.87")
         step("found and read with the screen off, in %.0f s" % reads(9.87, 240))

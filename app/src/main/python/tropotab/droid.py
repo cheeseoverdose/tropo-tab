@@ -129,12 +129,17 @@ class _Scan:
         r = self._w.next(ms)
         return None if r is None else json.loads(str(r))
 
+    def count(self):
+        return int(self._w.count())
+
     def stop(self):
         self._w.stop()
 
 
-def ble_scan(service):
-    return _Scan(_call(_j("Ble$Scan"), _ctx(), service))
+def ble_scan(service, closely):
+    """A look for devices: .next(ms) gives {"address", "name", "local", "services", "rssi"} or None, .count() how many there
+    were, .stop(). closely: it listens all the time"""
+    return _Scan(_call(_j("Ble$Scan"), _ctx(), service, bool(closely)))
 
 
 def ble_link(address, ms):

@@ -229,6 +229,12 @@ class Panel:
 
         @app.route("/api/tab")
         def api_tab():
+            if request.args.get("on") == "wx":              # its Weather page is looked at
+                try:
+                    with open(paths.KESTREL_WATCH, "w"):
+                        pass
+                except OSError:
+                    pass
             return ok(**self.view(by=self.door.known()))
 
         @app.route("/api/tab/set", methods=["POST"])
@@ -318,11 +324,19 @@ class Panel:
             "battery", "charging", "battery_c", "free_mb", "may", "bluetooth", "jack", "listen", "uptime")},
             "cables": [{k: c[k] for k in ("name", "chip", "product", "allowed")} for c in n["cables"]],
             "maps": self.loader.view(), "set": settings.all(), "boot": droid.at_boot(), "update": self.updates.view(),
-            "net": {k: self.tablet.network()[k] for k in ("online", "free")}, "own": self.tablet.own(),
+            "net": {k: self.tablet.network()[k] for k in ("online", "free")}, "own": self.tablet.own(), "kestrel": self.kestrel(),
             "others": {"on": others, "addresses": ["http://%s:%d" % (a, OTHERS) for a in n["addresses"]] if others else []}}
         if by == "app":
             v["others"]["code"] = self.door.code
         return v
+
+    def kestrel(self):
+        """How the look for the DROP goes (bleak/ writes it down): {"doing", "heard", "why"}, or None"""
+        try:
+            with open(paths.KESTREL) as f:
+                return json.load(f)
+        except (OSError, ValueError):
+            return None
 
     # --- Its servers ---
 

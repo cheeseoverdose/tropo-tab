@@ -215,6 +215,69 @@ class TestPage(unittest.TestCase):
                 pg.screenshot(path=os.path.join(os.environ["KEEP"], "bar-%s.png" % name))
             self.assertEqual(bad, [])
 
+    def test_the_camera(self):
+        """What the camera sees is on its page by itself, without a button for it: the back camera's, or the front one's as soon
+        as that is picked; a photo is taken with the camera as it is open; and it is closed once the page is left"""
+        h = self.tablet()
+        pg, bad = self.page(h, "/")
+
+        def did():
+            with open(os.path.join(self.tmp.name, "camera_did")) as f:
+                return f.read().split("\n")[:-1]
+        sees = "(() => { const c = document.getElementById('cam-live-c'), r = c.getBoundingClientRect(); if (!c.width || r.width < 200 || " \
+               "document.getElementById('cam-live-t').textContent) return ''; const d = c.getContext('2d').getImageData(c.width - 9, c.height - 9, 1, 1).data; " \
+               "return d[2] > 125 ? 'back' : d[0] > 105 ? 'front' : ''; })()"
+        self.until(pg, "typeof tropoTab !== 'undefined' && !!S")
+        pg.evaluate("go('s-cam')")
+        self.until(pg, sees + " === 'back'", 15)
+        self.assertEqual(pg.evaluate("document.getElementById('cam-name').textContent"), "the back camera")
+        self.assertFalse(pg.locator("#cam-live-b").is_visible())
+        self.assertTrue(pg.locator("#cam-take").is_visible())
+        if os.environ.get("KEEP"):
+            pg.screenshot(path=os.path.join(os.environ["KEEP"], "camera.png"))
+        pg.get_by_role("button", name="Front camera").tap()
+        self.until(pg, sees + " === 'front'", 15)
+        self.until(pg, "document.getElementById('cam-name').textContent === 'the front camera'", 5)
+        pg.locator("#cam-take").tap()
+        self.until(pg, "CM.photos.length === 1 && !document.getElementById('cam-take').disabled", 15)
+        pg.evaluate("scrollTo(0, 0)")
+        n = pg.evaluate("lv ? 1 : 0")
+        self.until(pg, sees + " === 'front'", 15)
+        self.assertEqual((n, did()), (1, ["open 0", "close 0", "open 1", "photo 1"]))
+        pg.evaluate("go('s-sum')")
+        end = time.monotonic() + 12
+        while did()[-1] != "close 1" and time.monotonic() < end:
+            time.sleep(0.2)
+        self.assertEqual(did()[-1], "close 1")
+        # One that doesn't start is tried again: what was wrong stands there till then
+        h.given(camera_allowed=False)
+        pg.evaluate("go('s-cam')")
+        self.until(pg, "!document.getElementById('cam-live-err').hidden && /isn't allowed/.test(document.getElementById('cam-live-err').textContent)", 15)
+        h.given(camera_allowed=True)
+        self.until(pg, sees + " === 'front' && document.getElementById('cam-live-err').hidden", 15)
+        self.assertEqual([b for b in bad if "400" not in b], [])
+
+    def test_the_kestrel_that_isnt_there(self):
+        """While it is looked for, the Weather page says what the tablet hears, and why one that was found didn't connect"""
+        h = self.tablet(drop=False, ble_heard=4)
+        pg, bad = self.page(h, "/")
+        self.until(pg, "typeof tropoTab !== 'undefined' && !!S")
+        pg.evaluate("go('s-wx')")
+        says = "document.getElementById('tab-drop').hidden ? '' : document.getElementById('tab-drop').textContent"
+        self.until(pg, "/hears 4 other Bluetooth devices, but no DROP/.test(%s)" % says, 30)
+        if os.environ.get("KEEP"):
+            pg.screenshot(path=os.path.join(os.environ["KEEP"], "kestrel.png"))
+        time.sleep(32)                      # (two looks more: it is listened for closely while the page is there)
+        with open(os.path.join(self.tmp.name, "ble_looks")) as f:
+            looks = f.read()
+        self.assertTrue(len(looks) >= 3 and "-" not in looks, looks)
+        h.given(drop=True, ble_refuses="The connection failed (133)")
+        self.until(pg, "/didn't connect: The connection failed .133./.test(%s)" % says, 40)
+        h.given(ble_refuses=None)
+        self.until(pg, "document.getElementById('w-drop').textContent === 'D3 - 1234567' && document.getElementById('tab-drop').hidden", 40)
+        self.assertEqual(pg.evaluate("document.getElementById('w-t').textContent"), "21.3°")
+        self.assertEqual(bad, [])
+
     def test_the_card_as_a_finger_loads_it(self):
         h = self.tablet(cards=[card(os.path.join(self.tmp.name, "card"), (200, 40, 160))])
         pg, bad = self.page(h, "/")
