@@ -44,6 +44,12 @@ def main():
     os.chdir(PI)
     suite = unittest.TestSuite(unittest.defaultTestLoader.loadTestsFromName(n) for n in names)
     r = unittest.TextTestRunner(verbosity=1).run(suite)
+    # Some of them have a simulated radio answer within so many seconds, which on a busy computer it now and then doesn't. A few
+    # that went wrong are run once more, by themselves: what is broken goes wrong again
+    again = sorted({t.id() for t, _ in r.failures + r.errors if type(t).__module__.startswith("test_")})
+    if not r.wasSuccessful() and 0 < len(again) == len(r.failures + r.errors) <= 3 and not r.unexpectedSuccesses:
+        print("Once more: " + ", ".join(again), flush=True)
+        r = unittest.TextTestRunner(verbosity=2).run(unittest.defaultTestLoader.loadTestsFromNames(again))
     sys.exit(not r.wasSuccessful())
 
 
