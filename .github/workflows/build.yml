@@ -229,11 +229,12 @@ jobs:
         # too (7.1), one whose browser part is new enough to draw the page, and Tropo having the tablet without Tropo OS
         android: >-
           ${{ fromJSON(inputs.only || inputs.more && '["28 x86 on_device emulator.apk",
-          "30 x86 on_device emulator-arm.apk --release apk/tropo-tab.apk", "37 x86_64 on_own emulator-os.apk --look --os apk/tropo-os-emulator.zip",
+          "30 x86 on_device emulator-arm.apk --release apk/tropo-tab.apk",
+          "37 x86_64 on_own emulator-os.apk --look --os apk/tropo-os-emulator.zip --browser Jelly.apk",
           "25 x86 on_device emulator.apk", "34 x86_64 on_device emulator.apk --look --sea3d 45", "28 x86 on_own emulator.apk",
           "37 x86_64 on_own emulator.apk --look", "37 x86_64 on_device emulator-arm64.apk --release apk/tropo-tab.apk"]' ||
           '["28 x86 on_device emulator.apk", "30 x86 on_device emulator-arm.apk --release apk/tropo-tab.apk",
-          "37 x86_64 on_own emulator-os.apk --look --os apk/tropo-os-emulator.zip"]') }}
+          "37 x86_64 on_own emulator-os.apk --look --os apk/tropo-os-emulator.zip --browser Jelly.apk"]') }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -252,6 +253,22 @@ jobs:
           path: apk
           run-id: ${{ inputs.from || github.run_id }}
           github-token: ${{ github.token }}
+      - name: LineageOS's own web browser, out of its system
+        if: contains(matrix.android, '--browser')
+        run: |
+          sudo apt-get install -y -qq brotli > /dev/null
+          python3 - > want <<'END'
+          import json
+          b = json.load(open("os/base.json"))
+          for n, f in b["files"].items():
+              if n.endswith(".zip"): print(b["from"] + n, f["sha256"], n)
+          END
+          read -r at sum name < want
+          curl -fsSL --retry 3 -o "$name" "$at" && echo "$sum  $name" | sha256sum -c
+          python3 os/unpack.py "$name" system.img
+          debugfs -R "dump /system/product/app/Jelly/Jelly.apk Jelly.apk" system.img
+          rm system.img "$name"
+          ls -l Jelly.apk
       - name: Try it
         run: |
           pip install --no-deps -r requirements.txt websocket-client
