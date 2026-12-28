@@ -1,7 +1,7 @@
 // tab-weather.js - the Weather tab, on the bar beside GPS, and its parts under a row of buttons: the Kestrel as it was under
-// More, the tides, the rain radar, the satellite, William Hepburn's ducting maps, and the sun's storms. It comes after the
-// page's script, tab.js and tides.js, and uses their functions. The tides are worked out here; the rest is asked of the
-// panel (weather.py) while it is looked at, and the radar's and the satellite's pictures straight of who makes them.
+// More, the tides, the rain radar (web/tab-rain.js), the satellite, William Hepburn's ducting maps, and the sun's storms. It
+// comes after the page's script, tab.js and tides.js, and uses their functions. The tides are worked out here; the rest is
+// asked of the panel (weather.py) while it is looked at, and the radar's and the satellite's pictures straight of who makes them.
 "use strict";
 (() => {
   const APP = window.TropoTab || null, NZ = "Pacific/Auckland", sec = $("s-wx");
@@ -177,34 +177,32 @@
   }
   const rainPicture = from(95), spacePicture = from(Infinity);
 
-  // kind: "rad" or "sat". frames(view) gives [{ t, draw(ctx, w, h): a promise }], the newest last
-  function sky(kind, o) {
+  // The map in its card, with the views to choose from above it and a bar with the time below. kind: "rad" or "sat"; o: its colours, merc for a
+  // Mercator map, cover(ctx, frame, wanted) to draw where no radar sees once can() says so; show(other): it has to be drawn anew, for another view
+  function chart(kind, o, show) {
     const box = $("wx-" + kind), card = make(`<div class="card sky"><div class="seg3 sky-v"></div><div class="sky-map"><canvas></canvas><canvas></canvas><canvas></canvas><div class="sky-say" hidden></div></div>
-      <div class="sky-bar"><button class="sky-play" aria-label="Play or stop"><svg viewBox="0 0 24 24"><path></path></svg></button><input type="range" min="0" max="0" value="0" aria-label="Which picture"><b></b></div></div>`);
+      <div class="sky-bar"><button class="sky-play" aria-label="Play or stop"><svg viewBox="0 0 24 24"><path></path></svg></button><input type="range" min="0" max="0" value="0" aria-label="${o.slide}"><b></b></div></div>`);
     box.append(card);
-    const [views, map, bar] = card.children, [under, mid, over] = map.children, say = map.lastChild, play = bar.children[0], slide = bar.children[1], label = bar.children[2], ways = o.ways || null;
-    let view = VIEWS[kept("wx." + kind)] ? kept("wx." + kind) : "n", way = null, W = 0, H = 0, sets = {}, at = -1, playing = !matchMedia("(prefers-reduced-motion: reduce)").matches, t = null, t2 = null, tFree = null, turnNo = 0, job = null, why = "", fixed = "", covered = false;
-    for (const [k, v] of Object.entries(VIEWS)) { const b = make("<button></button>"); b.dataset.v = k; b.textContent = v.name; b.onclick = () => { view = k; keep("wx." + kind, k); show(true); }; views.append(b); }
-    if (ways) { way = ways.some(w => w[0] === kept("wx." + kind + ".way")) ? kept("wx." + kind + ".way") : ways[0][0]; const s = make("<div class='seg3 sky-w'></div>");
-      for (const [k, name] of ways) { const b = make("<button></button>"); b.dataset.w = k; b.textContent = name; b.onclick = () => { way = k; keep("wx." + kind + ".way", k); show(true); }; s.append(b); } map.after(s); }
-    // The pictures of this view, drawn for the size it has now: those of the last two looked at are kept
-    const setOf = () => { const k = view + (way || ""); let s = sets[k]; if (!s || s.W !== W || s.H !== H) s = sets[k] = { W, H, frames: [], listed: 0 }; s.used = Date.now();
-      const rest = Object.keys(sets).filter(x => x !== k).sort((x, y) => sets[y].used - sets[x].used); for (const x of rest.slice(1)) delete sets[x]; return s; };
-    const ready = () => setOf().frames.filter(f => f.pic);
-    const box_ = () => VIEWS[view].box, Y = la => o.merc ? mercY(la) : la;
-    const X_ = lo => (lo - box_()[0]) / (box_()[2] - box_()[0]) * W, Y_ = la => (Y(box_()[3]) - Y(la)) / (Y(box_()[3]) - Y(box_()[1])) * H;
-
-    function size() {
+    const [views, map, bar] = card.children, [under, mid, over] = map.children, say = map.lastChild, play = bar.children[0], slide = bar.children[1], label = bar.children[2];
+    let fixed = "", covered = false;
+    const C = { box, card, map, under, mid, over, say, bar, play, slide, label, view: VIEWS[kept("wx." + kind)] ? kept("wx." + kind) : "n", W: 0, H: 0 };
+    for (const [k, v] of Object.entries(VIEWS)) { const b = make("<button></button>"); b.dataset.v = k; b.textContent = v.name; b.onclick = () => { C.view = k; keep("wx." + kind, k); show(true); }; views.append(b); }
+    const box_ = () => VIEWS[C.view].box, Y = la => o.merc ? mercY(la) : la;
+    C.X = lo => (lo - box_()[0]) / (box_()[2] - box_()[0]) * C.W; C.Y = la => (Y(box_()[3]) - Y(la)) / (Y(box_()[3]) - Y(box_()[1])) * C.H;
+    C.frame = () => ({ view: C.view, W: C.W, H: C.H, X: C.X, Y: C.Y });
+    C.marks = () => { for (const b of views.children) b.classList.toggle("on", b.dataset.v === C.view); };
+    C.playing = on => play.querySelector("path").setAttribute("d", on ? "M8 5v14M16 5v14" : "M8 5l11 7-11 7z");
+    C.size = () => {
       const [x0, y0, x1, y1] = box_(), tall = (Y(y1) - Y(y0)) / (x1 - x0) / (o.merc ? 1 : Math.cos((y0 + y1) / 2 * Math.PI / 180)), most = innerWidth >= 1000 ? innerHeight - 170 : innerWidth > innerHeight ? innerHeight - 230 : innerHeight * 0.62;
       let w = card.clientWidth - (innerWidth >= 1000 ? 288 : 28); if (w * tall > most) w = Math.max(200, most / tall);
       const k = Math.min(devicePixelRatio || 1, 1.5), a = Math.round(w * k), b = Math.round(w * tall * k);
-      if (a === W && b === H) return false;
-      W = a; H = b; map.style.width = Math.round(w) + "px"; map.style.height = Math.round(w * tall) + "px";
-      for (const c of [under, mid, over]) { c.width = W; c.height = H; }
+      if (a === C.W && b === C.H) return false;
+      C.W = a; C.H = b; map.style.width = Math.round(w) + "px"; map.style.height = Math.round(w * tall) + "px";
+      for (const c of map.querySelectorAll("canvas")) { c.width = a; c.height = b; }
       return true;
-    }
-    function base() {
-      const u = under.getContext("2d"), v = over.getContext("2d"), px = W / 570, path = (c, r) => { c.moveTo(X_(r[0]), Y_(r[1])); for (let i = 2; i < r.length; i += 2) c.lineTo(X_(r[i]), Y_(r[i + 1])); c.closePath(); };
+    };
+    C.base = () => {
+      const { W, H, X: X_, Y: Y_, view } = C, u = under.getContext("2d"), v = over.getContext("2d"), px = W / 570, path = (c, r) => { c.moveTo(X_(r[0]), Y_(r[1])); for (let i = 2; i < r.length; i += 2) c.lineTo(X_(r[i]), Y_(r[i + 1])); c.closePath(); };
       u.fillStyle = o.sea; u.fillRect(0, 0, W, H); v.clearRect(0, 0, W, H);
       u.beginPath(); for (const r of coast.land) path(u, r); u.fillStyle = o.land; u.fill();
       u.beginPath(); for (const r of coast.lakes) path(u, r); u.fillStyle = o.sea; u.fill();
@@ -218,14 +216,35 @@
         dot(x, y, 2.2, "#fff"); v.strokeStyle = "#000b"; v.lineWidth = 3 * px; v.strokeText(name, a, b); v.fillStyle = "#e6eee9"; v.fillText(name, a, b); }
       if (gfix && X_(gfix.lon) > 0 && X_(gfix.lon) < W && Y_(gfix.lat) > 0 && Y_(gfix.lat) < H) dot(X_(gfix.lon), Y_(gfix.lat), 4.5, "#66bb6a");
       fixed = gfix ? gfix.lat.toFixed(3) + "," + gfix.lon.toFixed(3) : "";
-      covered = false; cover();
-    }
-    function cover() { if (o.cover && !covered && o.can()) { covered = true; o.cover(under.getContext("2d"), { view, W, H, X: X_, Y: Y_ }, () => live === kind); } }
+      covered = false; C.cover();
+    };
+    C.cover = () => { if (o.cover && !covered && o.can()) { covered = true; o.cover(under.getContext("2d"), C.frame(), () => live === kind); } };
+    C.moved = () => { if (coast && (gfix ? gfix.lat.toFixed(3) + "," + gfix.lon.toFixed(3) : "") !== fixed) C.base(); };    // the position has
+    // Everything of it for the size and the view it has now; false when the coast didn't come
+    C.lay = async () => {
+      C.marks();
+      try { await coasts(); } catch (e) { txt(say, "The map didn't load: " + e.message); hid(say, false); return false; }
+      if (live !== kind) return false;
+      C.size(); C.base(); return true;
+    };
+    addEventListener("resize", () => { if (live === kind && coast && C.size()) show(true); });
+    return C;
+  }
+
+  // Pictures as they come over that map, one after another: kind "rad" or "sat". frames(way) gives { list: [{ t }] }, the newest last
+  function sky(kind, o) {
+    const C = chart(kind, Object.assign({ slide: "Which picture" }, o), other => show(other)), { box, card, map, mid, say, play, slide, label } = C, ways = o.ways || null;
+    let way = null, sets = {}, at = -1, playing = !matchMedia("(prefers-reduced-motion: reduce)").matches, t = null, t2 = null, tFree = null, job = null, why = "";
+    if (ways) { way = ways.some(w => w[0] === kept("wx." + kind + ".way")) ? kept("wx." + kind + ".way") : ways[0][0]; const s = make("<div class='seg3 sky-w'></div>");
+      for (const [k, name] of ways) { const b = make("<button></button>"); b.dataset.w = k; b.textContent = name; b.onclick = () => { way = k; keep("wx." + kind + ".way", k); show(true); }; s.append(b); } map.after(s); }
+    // The pictures of this view, drawn for the size it has now: those of the last two looked at are kept
+    const setOf = () => { const k = C.view + (way || ""), { W, H } = C; let s = sets[k]; if (!s || s.W !== W || s.H !== H) s = sets[k] = { W, H, frames: [], listed: 0 }; s.used = Date.now();
+      const rest = Object.keys(sets).filter(x => x !== k).sort((x, y) => sets[y].used - sets[x].used); for (const x of rest.slice(1)) delete sets[x]; return s; };
+    const ready = () => setOf().frames.filter(f => f.pic);
     function paint() {
       const r = ready(), n = r.length, c = mid.getContext("2d"); at = Math.min(at < 0 ? n - 1 : at, n - 1);
-      slide.max = Math.max(0, n - 1); slide.value = at; slide.disabled = n < 2; play.disabled = n < 2;
-      play.querySelector("path").setAttribute("d", playing ? "M8 5v14M16 5v14" : "M8 5l11 7-11 7z");
-      c.clearRect(0, 0, W, H);
+      slide.max = Math.max(0, n - 1); slide.value = at; slide.disabled = n < 2; play.disabled = n < 2; C.playing(playing);
+      c.clearRect(0, 0, C.W, C.H);
       if (n) { c.globalAlpha = o.alpha; c.drawImage(r[at].pic, 0, 0); c.globalAlpha = 1; txt(label, said(r[at].t) + (at === n - 1 ? ", newest" : "")); } else txt(label, "–");
       const wait = job ? setOf().frames.filter(f => !f.pic && !f.none && !f.bad).length : 0, old = n ? now() - r[n - 1].t : 0;
       const s = !online && !n ? offline(o.needs) : why && !n ? why : !n ? "Loading…" : !online ? "Not on the internet: these are from " + ago(old) : why ? why : wait ? "Loading " + wait + " more…" : "";
@@ -238,17 +257,17 @@
       t = setTimeout(beat, playing && at === n - 1 ? 1800 : 450);
     }
     async function list() {                                     // which pictures there are, and the ones that aren't here yet
-      const me = job = {}, wanted = () => job === me && live === kind, v = VIEWS[view], s = setOf();
+      const me = job = {}, wanted = () => job === me && live === kind, v = VIEWS[C.view], s = setOf();
       s.listed = Date.now();
       try {
         const got = await o.frames(way);
         if (!wanted()) return;
-        why = ""; cover();
+        why = ""; C.cover();
         const was = new Map(s.frames.map(f => [f.t, f]));
         s.frames = o.pick(got.list, v).map(f => Object.assign(was.get(f.t) || { t: f.t, pic: null }, { src: f, bad: false }));
         const get = async f => {
-          const c = document.createElement("canvas"); c.width = W; c.height = H;
-          const ok = await o.draw(c, got, f.src, { view, W, H, X: X_, Y: Y_ }, wanted);
+          const c = document.createElement("canvas"); c.width = C.W; c.height = C.H;
+          const ok = await o.draw(c, got, f.src, C.frame(), wanted);
           if (!wanted()) return;
           const last = at < 0 || at >= ready().length - 1;
           if (ok) { f.pic = c; if (last && !playing) at = -1; } else { f.none = ok === null; f.bad = !f.none; }
@@ -262,24 +281,18 @@
       finally { if (job === me) { job = null; if (live === kind) paint(); } }
     }
     const look = () => { clearTimeout(t2); if (live !== kind) return;
-      if (coast && (gfix ? gfix.lat.toFixed(3) + "," + gfix.lon.toFixed(3) : "") !== fixed) base();
-      if (online && !job && Date.now() - setOf().listed > (why ? 60000 : o.again)) list(); else paint();
+      C.moved(); if (online && !job && Date.now() - setOf().listed > (why ? 60000 : o.again)) list(); else paint();
       t2 = setTimeout(look, 5000); };
     async function show(other) {
       if (other) { job = null; at = -1; why = ""; }
-      for (const b of views.children) b.classList.toggle("on", b.dataset.v === view);
       if (ways) for (const b of card.querySelectorAll(".sky-w button")) b.classList.toggle("on", b.dataset.w === way);
-      try { await coasts(); } catch (e) { txt(say, "The map didn't load: " + e.message); hid(say, false); return; }
-      if (live !== kind) return;
-      size(); base(); paint(); look(); beat();
+      if (await C.lay()) { paint(); look(); beat(); }
     }
     play.onclick = () => { playing = !playing; if (!playing) at = -1; paint(); beat(); };
     slide.oninput = () => { playing = false; at = Number(slide.value); paint(); };
     map.onclick = () => { if (ready().length > 1) { playing = !playing; paint(); beat(); } };
-    addEventListener("resize", () => { if (live === kind && coast && size()) show(true); });
     P[kind] = { start() { clearTimeout(tFree); show(); }, stop() { job = null; clearTimeout(t); clearTimeout(t2); tFree = setTimeout(() => { sets = {}; at = -1; }, 300000); } };
     box.append(...o.notes());
-    return { paint };
   }
   const note = (...a) => { const p = make("<p class='note'></p>"); p.append(...a); return p; };
   const tile = (lo, la, z) => [(lo + 180) / 360 * 2 ** z, (1 - Math.asinh(Math.tan(la * Math.PI / 180)) / Math.PI) / 2 * 2 ** z];
@@ -291,17 +304,25 @@
       const a = v.X(lon(x)), t = v.Y(lat(y)); c.drawImage(im, a, t, v.X(lon(x + 1)) - a, v.Y(lat(y + 1)) - t); return true; }, () => false));
     return (await Promise.all(jobs)).some(Boolean);
   }
+  // The rain radar is web/tab-rain.js's. What it has in common with the plain one here, for where the browser part isn't up to that: RainViewer's
+  // own pictures over the map, as they come
   let radarHost = null;
-  sky("rad", { merc: true, sea: "#0d151c", land: "#222c34", line: "#9fb0bd", alpha: 0.9, again: 240000, needs: "The radar needs it.", none: "RainViewer's pictures didn't come. Trying again in a minute.",
-    async frames() { const j = await api("/api/tab/weather/radar"); if (j.error) throw new Error(j.error); radarHost = j.host; return { host: j.host, list: j.frames.map(([t, path]) => ({ t, path })) }; },
-    pick: (list, v) => list.filter((_, i) => (list.length - 1 - i) % v.every === 0),
-    draw: (c, got, f, v, wanted) => tiles(c.getContext("2d"), v, VIEWS[v.view].z, (x, y) => `${got.host}${f.path}/512/${VIEWS[v.view].z}/${x}/${y}/2/1_1.png`, wanted),
-    // Where no radar sees, darker (its own map of that): nothing there doesn't mean no rain
+  const RADAR = { merc: true, sea: "#0d151c", land: "#222c34", line: "#9fb0bd", slide: "What time",
+    async list() { const j = await api("/api/tab/weather/radar"); if (j.error) throw new Error(j.error); radarHost = j.host; return j; },
+    // Where no radar sees, darker (RainViewer's map of that): nothing there doesn't mean no rain
     can: () => !!radarHost,
     cover(u, v, wanted) { const c = document.createElement("canvas"); c.width = v.W; c.height = v.H; const z = Math.min(5, VIEWS[v.view].z);
-      tiles(c.getContext("2d"), v, z, (x, y) => `${radarHost}/v2/coverage/0/512/${z}/${x}/${y}/0/0_0.png`, wanted).then(ok => { if (ok && u.canvas.width === v.W && wanted()) { u.globalAlpha = 0.45; u.drawImage(c, 0, 0); u.globalAlpha = 1; } }); },
-    notes: () => [note("Rain as weather radars see it: light rain is blue, heavy rain yellow to red. The last two hours, a picture every ten minutes. Darker sea is where no radar reaches. Tap the map to stop it or play it."),
-      note("Radar pictures from ", link("RainViewer", "https://www.rainviewer.com/"), ". Coast: LINZ (CC BY 4.0) and Natural Earth.")] });
+      tiles(c.getContext("2d"), v, z, (x, y) => `${radarHost}/v2/coverage/0/512/${z}/${x}/${y}/0/0_0.png`, wanted).then(ok => { if (ok && u.canvas.width === v.W && wanted()) { u.globalAlpha = 0.45; u.drawImage(c, 0, 0); u.globalAlpha = 1; } }); } };
+  const RADAR_BY = () => note("Radar pictures from ", link("RainViewer", "https://www.rainviewer.com/"), ", New Zealand's from MetService. Coast: LINZ (CC BY 4.0) and Natural Earth.");
+  P.rad = {};
+  window.tabWeather = { VIEWS, RADAR, RADAR_BY, api, make, kept, keep, note, link, chart, offline, said, clockAt, now, online: () => online, live: () => live,
+    put(kind, does) { P[kind] = does; if (live === kind) does.start(); },
+    plain() { sky("rad", Object.assign({}, RADAR, { alpha: 0.9, again: 240000, needs: "The radar needs it.", none: "RainViewer's pictures didn't come. Trying again in a minute.", slide: "Which picture",
+      async frames() { const j = await RADAR.list(); return { host: j.host, list: j.frames.map(([t, path]) => ({ t, path })) }; },
+      pick: (list, v) => list.filter((_, i) => (list.length - 1 - i) % v.every === 0),
+      draw: (c, got, f, v, wanted) => tiles(c.getContext("2d"), v, VIEWS[v.view].z, (x, y) => `${got.host}${f.path}/512/${VIEWS[v.view].z}/${x}/${y}/2/1_1.png`, wanted),
+      notes: () => [note("Rain as weather radars see it: light rain is blue, heavy rain yellow to red. The last two hours. Darker sea is where no radar reaches. Tap the map to stop it or play it."), RADAR_BY()] }));
+      if (live === "rad") P.rad.start(); } };
 
   sky("sat", { merc: false, sea: "#05080b", land: "#10161b", line: "#ffd54f", halo: "#0009", alpha: 1, again: 300000, needs: "The satellite pictures need it.", none: "NASA's pictures didn't come. Trying again in a minute.",
     ways: [["ir", "Clouds, day and night"], ["day", "By day, sharper"]],

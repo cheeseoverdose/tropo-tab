@@ -36,6 +36,16 @@ body.pc #s-wx.on { columns:auto; max-width:1000px; }
 .sky-bar { display:flex; align-items:center; gap:12px; margin-top:10px; } .sky-bar button { flex:none; width:48px; min-height:44px; padding:0; }
 .sky-bar svg { width:22px; height:22px; fill:none; stroke:currentColor; stroke-width:2.2; stroke-linecap:round; stroke-linejoin:round; } .sky-bar input { flex:1; min-width:60px; height:36px; }
 .sky-bar b { flex:none; min-width:112px; text-align:right; font-size:15px; font-variant-numeric:tabular-nums; } .sky-v button { font-size:14px; line-height:1.2; }
+/* The rain radar: the real pictures as dots under the slider, what is still to come in another colour */
+.rn-line { flex:1; min-width:80px; --now:100%; } .rn-line input { display:block; width:100%; height:30px; margin:0; background:none; -webkit-appearance:none; appearance:none; }
+.rn-line input::-webkit-slider-runnable-track { height:8px; border-radius:4px; background:linear-gradient(90deg, #43505a 0 var(--now), #7a5a1c var(--now) 100%); }
+.rn-line input::-webkit-slider-thumb { -webkit-appearance:none; width:22px; height:22px; margin-top:-7px; border:0; border-radius:50%; background:var(--accent); }
+.rn-line input:disabled::-webkit-slider-thumb { background:#5a6a75; } .rn-marks { position:relative; height:17px; } .rn-marks i { position:absolute; top:0; width:8px; height:8px; margin-left:-4px; border-radius:50%; background:#dfe8e3; }
+.rn-marks i.no { opacity:.35; } .sky .sky-bar .rn-marks b { position:absolute; top:-3px; min-width:0; text-align:center; transform:translateX(-50%); font-size:13px; font-weight:500; color:#ffc65c; }
+.rn-when { flex:none; min-width:96px; text-align:right; } .rn-when b { display:block; } .rn-when small { display:block; min-height:1.3em; color:var(--dim); font-size:13px; } .rn-when small.later { color:#ffc65c; }
+.rn-tag { position:absolute; right:8px; bottom:8px; padding:4px 10px; border-radius:8px; background:#3a2c0ee0; color:#ffc65c; font-size:14px; font-weight:600; }
+.rn-key { display:flex; align-items:center; gap:8px; margin-top:10px; color:var(--dim); font-size:13px; } .rn-key i { flex:1; display:flex; height:9px; border-radius:5px; overflow:hidden; } .rn-key b { flex:1; }
+#rn-form { display:flex; gap:10px; margin:0 0 10px; } #rn-form input { flex:1; min-width:0; } #rn-form button { flex:none; }
 #dk-im { display:block; width:100%; height:auto; min-height:120px; border-radius:8px; background:#fff; touch-action:manipulation; user-select:none; -webkit-user-select:none; }
 .dk-days small { display:block; color:var(--dim); font-size:13px; margin:10px 0 6px; } #dk-past { display:flex; flex-wrap:wrap; gap:6px; }
 #dk-past button { flex:1 1 52px; min-height:42px; padding:6px 4px; font-size:14px; font-weight:500; background:#222a31; } #dk-past button.on { background:#2f4a31; outline:2px solid var(--accent); }
@@ -48,7 +58,7 @@ body.pc #s-wx.on { columns:auto; max-width:1000px; }
 @media (min-width: 1000px) {
   .sky { display:grid; grid-template-columns:auto minmax(0, 1fr); gap:0 20px; align-items:start; grid-template-rows:auto auto 1fr; }
   .sky .sky-map { grid-row:1 / 4; grid-column:1; } .sky .sky-v, .sky .sky-w { grid-column:2; grid-auto-flow:row; margin:0 0 12px; background:#141a1f; } .sky .sky-bar { grid-column:2; flex-wrap:wrap; margin-top:0; }
-  .sky .sky-bar b { order:-1; flex:1 1 100%; text-align:left; font-size:20px; }
+  .sky .sky-bar b { order:-1; flex:1 1 100%; text-align:left; font-size:20px; } .sky .rn-when { order:-1; flex:1 1 100%; text-align:left; } .sky .rn-key { grid-column:2; margin:8px 0 14px; }
   #wx-kes, #wx-sun { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:0 20px; align-items:start; } #wx-sun > .note, #wx-kes > .portal { grid-column:1 / 3; } #wx-sun > .card:first-child { grid-row:1 / 3; }
   .td-top { display:grid; grid-template-columns:minmax(0, 5fr) minmax(0, 7fr); gap:0 24px; } .td-top #td-curve { margin-top:0; } .td-day > b { flex-basis:140px; }
   #dk-card { display:grid; grid-template-columns:auto minmax(200px, 1fr); gap:10px 20px; align-items:start; } #dk-card .hd { grid-column:2; grid-row:1; display:block; } #dk-card #dk-im { grid-column:1; grid-row:1 / 4; width:auto; max-width:100%; height:calc(100vh - 190px); min-height:300px; }

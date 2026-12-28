@@ -353,6 +353,160 @@ class TestPage(Pages):
         self.assertNotIn("Nathan", [p["who"] for p in p4.state()["posts"]])
         self.assertEqual(bad, [])
 
+    @staticmethod
+    def hot(c):
+        """Yellow or red: heavy rain, and nothing else on that map"""
+        return c[0] > 200 and c[2] < 120
+
+    @staticmethod
+    def shower(minutes, aside=0.05, up=0.0):
+        """Where the pretend rain's own shower is then, a little to the west of its middle (up: and north, where that is under a name)"""
+        (la, lo), (n, e) = pretend_weather.WHERE, pretend_weather.GOES
+        return la + n * minutes / 60 + up, lo + e * minutes / 60 - aside
+
+    def rain(self, sky, size=(601, 893), before=None):
+        """The radar's page over that sky, as it is once everything is there: (the tablet, the page, what it complained of, where it rains hard)"""
+        with mock.patch.dict(os.environ, sky.env):
+            h = self.tablet(online=True, free=False)
+        pg, bad = self.page(h, "/", before, size)
+        self.until(pg, "typeof tropoRain !== 'undefined' && !!S")
+        pg.locator("#tab-wx").tap()
+        pg.locator("#wx-seg [data-p=rad]").tap()
+        self.until(pg, "!!tropoRain.state().done || tropoRain.state().plain", 40)
+
+        def heavy(lat, lon, box=(174.4, -38.65, 178.8, -35.95), least=self.hot):
+            """Whether it rains hard (or as much as least wants) there on the map, or within a few dots (the coast and the names lie over it)"""
+            im = Image.open(io.BytesIO(pg.locator("#wx-rad .sky-map").screenshot())).convert("RGB")
+            y = lambda d: math.asinh(math.tan(math.radians(d)))                                                         # noqa: E731
+            x0, y0 = int((lon - box[0]) / (box[2] - box[0]) * im.width), int((y(box[3]) - y(lat)) / (y(box[3]) - y(box[1])) * im.height)
+            return any(least(im.getpixel((x, y))) for x in range(max(0, x0 - 5), min(im.width, x0 + 6)) for y in range(max(0, y0 - 5), min(im.height, y0 + 6)))
+        return h, pg, bad, heavy
+
+    def test_the_rain_radar(self):
+        """A picture an hour from the radars: they are the ones that are called real; between them and on from them the shower is where it was
+        and will be; it is played, and stopped by a tap; and a prediction of four hours with a key, that nobody is told"""
+        sky = pretend_weather.Sky()
+        self.addCleanup(sky.__exit__)
+        h, pg, bad, heavy = self.rain(sky)
+
+        def to(minutes):
+            pg.evaluate("m => tropoRain.to(Date.now() / 1000 + m * 60)", minutes)
+            return pg.locator("#wx-rad .rn-when").inner_text().split("\n")
+
+        def keep(name):
+            if os.environ.get("KEEP"):
+                pg.screenshot(path=os.path.join(os.environ["KEEP"], "rain-%s.png" % name), full_page=True)
+        s = pg.evaluate("tropoRain.state()")
+        now = time.time() // 600 * 600
+        self.assertEqual([round((p["t"] - now) / 60) for p in s["list"]], [-140, -80, -20], s)
+        self.assertEqual((s["every"], s["pics"], s["moves"], s["playing"]), (3600, 3, 2, True))
+        self.assertEqual(len([a for a in sky.asked if a.startswith("/v2/radar/")]), 13 + 3 * 6)         # (small ones, and a view's for each new one)
+        self.assertTrue(all(a.endswith("/2/0_0.png") for a in sky.asked if a.startswith("/v2/radar/")))
+        # It plays by itself, and a tap stops it
+        a = pg.evaluate("tropoRain.state().at")
+        time.sleep(0.5)
+        self.assertNotEqual(pg.evaluate("tropoRain.state().at"), a)
+        pg.locator("#wx-rad .sky-map").tap()
+        a = pg.evaluate("tropoRain.state().at")
+        time.sleep(0.5)
+        self.assertEqual(pg.evaluate("tropoRain.state().at"), a)
+        # Where it was, is and will be, and what that is called. (now is up to ten minutes later than the newest of RainViewer's times)
+        late = (time.time() - now) / 60
+        wet = lambda c: self.hot(c) or c[2] > 150 and c[2] - c[0] > 60                                                     # noqa: E731
+        for m, called in ((-20 - late, "real picture"), (-50, "worked out"), (-65, "worked out"), (0, "worked out"), (30, "prediction"), (55, "prediction")):
+            clock, kind = to(m)
+            self.assertEqual(kind, called, (m, clock))
+            self.assertTrue(heavy(*self.shower(m + late, up=0.07 if m > 0 else 0), least=self.hot if m <= 0 else wet), m)       # (the further ahead the softer)
+            self.assertFalse(heavy(*self.shower(m + late + 45), least=wet), m)
+            self.assertEqual(pg.locator("#wx-rad .rn-tag").is_visible(), m > 0)
+        self.assertEqual(to(0)[0], "Now")
+        keep("own")
+        # The slider: any moment, but close to a real one it goes to that when it is let go
+        t = s["list"][1]["t"]
+        pg.locator("#wx-rad input[type=range]").evaluate("(e, t) => { e.value = t + 130; e.dispatchEvent(new Event('input')); }", t)
+        self.assertEqual((pg.evaluate("tropoRain.state().at") - t, pg.locator("#wx-rad .rn-when small").inner_text()), (130, "worked out"))
+        pg.locator("#wx-rad input[type=range]").evaluate("e => e.dispatchEvent(new Event('change'))")
+        self.assertEqual((pg.evaluate("tropoRain.state().at") - t, pg.locator("#wx-rad .rn-when small").inner_text()), (0, "real picture"))
+        self.assertEqual(pg.evaluate("document.querySelectorAll('#wx-rad .rn-marks i').length"), 3)
+        self.assertIn("about an hour apart", pg.locator("#wx-rad > .note").first.inner_text())
+        # As sharp as the screen: from dry to the shower's middle there are edges, and between them one colour each
+        pg.evaluate("t => tropoRain.to(t)", s["list"][2]["t"])
+        im = Image.open(io.BytesIO(pg.locator("#wx-rad .sky-map").screenshot())).convert("RGB")
+        y = lambda d: math.asinh(math.tan(math.radians(d)))                                                             # noqa: E731
+        la, lo = self.shower(-20, 0)
+        row = [im.getpixel((x, int((y(-35.95) - y(la)) / (y(-35.95) - y(-38.65)) * im.height))) for x in range(int((lo - 0.24 - 174.4) / 4.4 * im.width), int((lo - 174.4) / 4.4 * im.width))]
+        self.assertGreater(sum(1 for a, b in zip(row, row[1:]) if max(abs(a[i] - b[i]) for i in range(3)) < 4) / len(row), 0.3, row)
+        self.assertGreater(len(set(row)), 5)
+        # The other views, their tiles and no more of the small ones
+        n = len(sky.asked)
+        pg.locator("#wx-rad [data-v=i]").tap()
+        self.until(pg, "tropoRain.state().done && tropoRain.state().pics === 3", 40)
+        self.assertEqual(len([a for a in sky.asked[n:] if a.startswith("/v2/radar/")]), 18)
+        to(-50)
+        self.assertTrue(heavy(*self.shower(-50 + late), (171.9, -41.85, 179.1, -34.25)))
+        pg.locator("#wx-rad [data-v=n]").tap()
+        # The key: a wrong one is said to be; the right one gets four hours; the page isn't told it, and no other device can set it
+        pg.locator("#rn-in").fill("another-key-12345")
+        pg.locator("#rn-form button").tap()
+        self.until(pg, "/doesn't take that key/.test(document.getElementById('rn-say').textContent)", 10)
+        pg.locator("#rn-in").fill(sky.key)
+        pg.locator("#rn-form button").tap()
+        self.until(pg, "tropoRain.state().done && tropoRain.state().list.some(p => !p.real) && tropoRain.state().pics === tropoRain.state().list.length", 40)
+        self.assertEqual(sky.used, 6 * 6 * 2)
+        self.until(pg, "/used 72 of the 10,000/.test(document.getElementById('rn-note').textContent)", 10)
+        self.assertNotIn(sky.key, pg.content() + json.dumps(h.ask("/api/tab/weather/radar")[1]) + json.dumps(h.ask("/api/tab/weather/rainbow")[1]) + json.dumps(h.ask("/api/tab")[1]))
+        for m in (30, 100, 200):
+            self.assertEqual(to(m)[1], "prediction")
+            self.assertTrue(heavy(*self.shower(m + late, up=0.03)), m)
+        self.assertIn("Rainbow Weather's prediction, four hours", pg.locator("#wx-rad > .note").first.inner_text())
+        keep("rainbow")
+        self.assertEqual(h.ask("/api/tab/set", {"others": True})[0], 200)
+        import http.client
+        c = http.client.HTTPConnection("127.0.0.1", 8080)
+        c.request("POST", "/tab/door", "code=" + h.ask("/api/tab")[1]["others"]["code"], {"Content-Type": "application/x-www-form-urlencoded"})
+        guest = c.getresponse().getheader("Set-Cookie").split("tab=")[1].split(";")[0]
+        self.assertEqual(h.ask("/api/tab/weather/rainbow", {"key": ""}, cookie=guest)[0], 403)
+        self.assertEqual(h.ask("/api/tab/weather/rainbow", cookie=guest)[1]["rainbow"]["can"], False)
+        pg.locator("#rn-out").tap()
+        self.until(pg, "!document.getElementById('rn-form').hidden && tropoRain.state().done && tropoRain.state().list.every(p => p.real)", 40)
+        self.assertEqual([b for b in bad if "400" not in b], [])                        # (the wrong key's answer)
+
+    def test_the_rain_radar_when_it_is_hard(self):
+        """Tiles that a page from elsewhere may not look into come through the tablet; times without New Zealand aren't dry ones; no rain at all
+        is said; and a browser part without what it takes shows RainViewer's own pictures"""
+        sky = pretend_weather.Sky()
+        self.addCleanup(sky.__exit__)
+        sky.foreign, sky.gone, sky.every, sky.new, sky.free = False, (0, 3, 4), 1200, 600, 30
+        h, pg, bad, heavy = self.rain(sky)
+        now, late = time.time() // 600 * 600, (time.time() % 600) / 60
+        self.assertEqual([round((p["t"] - now) / 60) for p in pg.evaluate("tropoRain.state().list")][-3:], [-50, -20, -10], pg.evaluate("tropoRain.state()"))
+        pg.evaluate("tropoRain.to(Date.now() / 1000 - 1200)")
+        self.assertTrue(heavy(*self.shower(-20 + late)))
+        # Rainbow Weather's calls run out in the middle of it: that is said, and what lies ahead is worked out here, as without
+        pg.locator("#rn-in").fill(sky.key)
+        pg.locator("#rn-form button").tap()
+        self.until(pg, "/free calls of Rainbow Weather are used up/.test(document.getElementById('rn-say').textContent) && tropoRain.state().done", 40)
+        s = pg.evaluate("tropoRain.state()")
+        self.assertTrue(all(p["real"] for p in s["list"]) and s["span"]["b"] >= now + 3600, s)
+        n = len([a for a in sky.asked if a.startswith("/bow/")])
+        pg.locator("#wx-rad [data-v=z]").tap()
+        self.until(pg, "tropoRain.state().done && tropoRain.state().pics > 3", 90)
+        self.assertEqual(len([a for a in sky.asked if a.startswith("/bow/")]), n)                # (and it isn't asked again for a while)
+        h.close()
+        sky.foreign, sky.gone = True, ()
+        with mock.patch.object(pretend_weather, "showers", lambda *a: []):
+            h, pg, bad, heavy = self.rain(sky)
+            self.until(pg, "/^No rain on the radar at /.test(document.querySelector('#wx-rad .sky-say').textContent)", 10)
+            self.assertEqual(bad, [])
+        h.close()
+        h, pg, bad, heavy = self.rain(sky, before=lambda p: p.add_init_script("const g = HTMLCanvasElement.prototype.getContext; HTMLCanvasElement.prototype.getContext = function (k, ...a) { return k === 'webgl2' ? null : g.call(this, k, ...a); };"))
+        self.assertTrue(pg.evaluate("tropoRain.state().plain"))
+        self.until(pg, "document.querySelector('#wx-rad input').max === '12' && document.querySelector('#wx-rad .sky-say').hidden", 40)
+        pg.locator("#wx-rad .sky-play").tap()
+        self.assertIn("newest", pg.locator("#wx-rad .sky-bar b").inner_text())
+        self.assertTrue(any(a.endswith("/2/1_1.png") for a in sky.asked))
+        self.assertEqual(bad, [])
+
     def test_the_weather_tab(self):
         """The Weather tab as a finger goes through it: the Kestrel, the tides, the radar and the satellite with what they show where it
         is on the map, the ducting maps once they are switched on, and a storm of the sun's that is said on the Summary too"""
@@ -404,24 +558,11 @@ class TestPage(Pages):
         first = pg.evaluate("document.getElementById('td-date').value")
         pg.locator("#td-on").tap()
         self.assertEqual(pg.evaluate("(Date.parse(document.getElementById('td-date').value) - Date.parse('%s')) / 864e5" % first), 7)
-        # The radar: a shower that comes from the west and is over Whitianga now, on the map where Whitianga is
+        # The radar, in short (test_the_rain_radar has the rest): the shower that will be over Whitianga by now, where it was
         part("rad")
-        self.until(pg, "document.querySelector('#wx-rad input').max === '12' && document.querySelector('#wx-rad .sky-say').hidden", 30)
-        pg.locator("#wx-rad .sky-play").tap()
-        keep("radar-newest")
-        self.assertIn("newest", pg.locator("#wx-rad .sky-bar b").inner_text())
-        yellow = lambda c: c[0] > 190 and c[1] > 170 and c[2] < 90                                                     # noqa: E731
-        now, before = (-36.87, 175.63, True), (-36.88, 175.39, True)        # beside the town, clear of the coast and the names; and where it was
-        self.assertTrue(yellow(at("#wx-rad", near, *now)), at("#wx-rad", near, *now))
-        self.assertFalse(yellow(at("#wx-rad", near, *before)))
-        pg.locator("#wx-rad input").evaluate("e => { e.value = 9; e.oninput(); }")                                      # (half an hour ago)
-        self.assertTrue(yellow(at("#wx-rad", near, *before)), at("#wx-rad", near, *before))
-        self.assertFalse(yellow(at("#wx-rad", near, *now)))
-        self.assertEqual(len([a for a in sky.asked if a.startswith("/v2/radar/")]), 13 * 4)
-        keep("radar")
-        pg.locator("#wx-rad [data-v=i]").tap()
-        self.until(pg, "document.querySelector('#wx-rad .sky-v .on').dataset.v === 'i' && document.querySelector('#wx-rad input').max === '12' && document.querySelector('#wx-rad .sky-say').hidden", 30)
-        self.assertTrue(yellow(at("#wx-rad", (171.9, -41.85, 179.1, -34.25), *now)))
+        self.until(pg, "!!tropoRain.state().done", 40)
+        pg.evaluate("tropoRain.to(tropoRain.state().list.slice(-1)[0].t)")
+        self.assertTrue(self.hot(at("#wx-rad", near, *self.shower(-20), True)))
         # The satellite: its newest is black, so the one before is the newest; the cloud over East Cape is there on the map
         sky.blank = 1
         part("sat")

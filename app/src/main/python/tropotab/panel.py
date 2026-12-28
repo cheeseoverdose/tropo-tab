@@ -242,7 +242,8 @@ class Panel:
 
         for name, kind in (("tab.css", "text/css"), ("tab.js", "text/javascript"), ("tab-head.js", "text/javascript"),
                            ("tab-unit.js", "text/javascript"), ("tab-own.js", "text/javascript"), ("tab-save.js", "text/javascript"),
-                           ("tab-gps.js", "text/javascript"), ("tab-weather.js", "text/javascript"), ("tides.js", "text/javascript"), ("tides.json", "application/json"),
+                           ("tab-gps.js", "text/javascript"), ("tab-weather.js", "text/javascript"), ("tab-rain.js", "text/javascript"), ("rain-worker.js", "text/javascript"),
+                           ("tides.js", "text/javascript"), ("tides.json", "application/json"),
                            ("wx-coast.json", "application/json"), ("sea3d-light.js", "text/javascript"), ("sea3d-reader.js", "text/javascript"),
                            ("sea3d-wasm.js", "text/javascript"), ("map-fast.js", "text/javascript"), ("map-worker.js", "text/javascript"),
                            ("map-wasm.js", "text/javascript")):
@@ -330,21 +331,47 @@ class Panel:
 
         @app.route("/api/tab/weather/<part>", methods=["GET", "POST"])
         def api_tab_weather(part):
-            """What the Weather tab shows from the internet: sun, radar, satellite (?kind=ir or day), ducting (POST {"on"})"""
+            """What the Weather tab shows from the internet: sun, radar, rainbow (POST {"key"}), satellite (?kind=ir or day), ducting
+            (POST {"on"})"""
             w = self.weather
             if part == "sun":
                 return ok(**w.sun_view())
+            own = self.door.known() == "app"
             if part == "radar":
-                return ok(**w.radar())
+                return ok(ahead=w.rain_ahead(), rainbow=w.bow_view(own), **w.radar())
+            if part == "rainbow":                   # the key of Rainbow Weather's: POST {"key"}, "" to take it out
+                if request.method == "POST":
+                    if not own:
+                        return jsonify(ok=False, error="The key is set on the tablet itself"), 403
+                    try:
+                        w.bow_set((request.get_json(force=True) or {}).get("key") or "")
+                    except weather.WeatherError as e:
+                        return jsonify(ok=False, error=str(e)), 400
+                return ok(rainbow=w.bow_view(own))
             if part == "satellite" and request.args.get("kind", "ir") in weather.LAYERS:
                 return ok(**w.satellite(request.args.get("kind", "ir")))
             if part == "ducting":
-                if self.door.known() != "app":          # (his licence: shown to whoever has the tablet, passed on to nobody)
+                if not own:                             # (his licence: shown to whoever has the tablet, passed on to nobody)
                     return ok(on=False, elsewhere=True)
                 if request.method == "POST":
                     w.duct_set((request.get_json(force=True) or {}).get("on") is True)
                 return ok(**w.duct_view())
             abort(404)
+
+        def rain(get):
+            try:
+                data = get()
+            except weather.WeatherError as e:           # (told as it is: web/rain-worker.js shows it)
+                return Response(str(e), status=502 if e.code not in (401, 403, 429) else e.code, mimetype="text/plain", headers={"X-Tropo": "1"})
+            return Response(data, mimetype="image/png", headers={"Cache-Control": "private, max-age=3600"}) if data else abort(404)
+
+        @app.route("/tab/rain/<int:t>/<int:z>/<int:x>/<int:y>.png")
+        def tab_rain(t, z, x, y):
+            return rain(lambda: self.weather.rain_tile(t, z, x, y))
+
+        @app.route("/tab/rainbow/<int:at>/<int:step>/<int:z>/<int:x>/<int:y>.png")
+        def tab_rainbow(at, step, z, x, y):
+            return rain(lambda: self.weather.bow_tile(at, step, z, x, y))
 
         @app.route("/tab/ducting/<name>.png")
         def tab_ducting(name):

@@ -8,7 +8,9 @@
 #                switches it on, they are fetched straight from his site, twice a day, and shown in the app's own window alone,
 #                with his name and a way to his page. What is kept is what his page shows now: the forecast and the past week
 #   the radar,   which pictures there are to be had (RainViewer; NASA's GIBS, of Japan's Himawari). The page fetches those by
-#   the satellite   itself
+#   the satellite   itself; the radar's come through here where RainViewer's own aren't for a page to look into
+#   the rain      ahead: Rainbow Weather's prediction (rainbow.ai), with a key that whoever has the tablet got from them. It stays
+#                here: the page gets the prediction's tiles through the tablet, and is never told the key
 #
 # The tides need no internet: web/tides.js.
 
@@ -17,6 +19,7 @@ import json
 import os
 import random
 import re
+import shutil
 import threading
 import time
 import traceback
@@ -29,6 +32,7 @@ SWPC = os.environ.get("TROPOTAB_SWPC", "https://services.swpc.noaa.gov/products"
 RADAR = os.environ.get("TROPOTAB_RADAR", "https://api.rainviewer.com/public/weather-maps.json")
 GIBS = os.environ.get("TROPOTAB_GIBS", "https://gibs.earthdata.nasa.gov")
 DUCTING = os.environ.get("TROPOTAB_DUCTING", "https://www.dxinfocentre.com")
+RAINBOW = os.environ.get("TROPOTAB_RAINBOW", "https://api.rainbow.ai/tiles/v1")
 AGENT = "tropo-tab (+https://github.com/cheeseoverdose/tropo-tab)"
 FOLDER = os.path.join(paths.DATA, "weather")
 
@@ -45,14 +49,20 @@ LOOKS = (6 * 3600 + 3000, 18 * 3600 + 3000)                 # his maps are new a
 AGAIN_S = 1800
 MAP_MOST = 4 << 20
 
+AHEAD = (0, 1800, 3600, 7200, 10800, 14400)                 # which times of Rainbow Weather's prediction, seconds on from its newest
+AHEAD_S = 1500                                              # one serves for so long: a tile is two calls, and 10,000 a month are free
+RAINBOW_FREE, TILE_CALLS = 10000, 2
+
 
 class WeatherError(Exception):
-    pass
+    def __init__(self, text, code=0):
+        super().__init__(text)
+        self.code = code                                    # what HTTP said, when it said anything
 
 
-def fetch(url, who, most, marks=None, timeout=25):
+def fetch(url, who, most, marks=None, timeout=25, headers=None):
     """What is there: (its bytes, or None when it is what marks are of; its marks: {"etag", "modified"})"""
-    q = urllib.request.Request(url, headers={"User-Agent": AGENT})
+    q = urllib.request.Request(url, headers=dict({"User-Agent": AGENT}, **(headers or {})))
     for name, k in (("If-None-Match", "etag"), ("If-Modified-Since", "modified")):
         if marks and marks.get(k):
             q.add_header(name, marks[k])
@@ -65,9 +75,16 @@ def fetch(url, who, most, marks=None, timeout=25):
     except urllib.error.HTTPError as e:
         if e.code == 304:
             return None, marks
-        raise WeatherError("%s doesn't give it now (HTTP %d)" % (who, e.code))
+        raise WeatherError("%s doesn't give it now (HTTP %d)" % (who, e.code), e.code)
     except (urllib.error.URLError, OSError) as e:
         raise WeatherError("Can't reach %s: is the tablet on the internet? (%s)" % (who, getattr(e, "reason", None) or e))
+
+
+PNG = b"\x89PNG\r\n\x1a\n"
+
+
+def _month(days=0):
+    return time.strftime("%Y-%m", time.gmtime(time.time() + 86400 * days))
 
 
 def _keep(path, data):
@@ -157,6 +174,8 @@ class Weather:
         self.sun_error, self.sun_tried, self.sun_seen = None, 0.0, -1e9
         self.duct = _kept(os.path.join(FOLDER, "ducting.json"), {})
         self.duct_busy, self.duct_tried = None, -1e9
+        self.bow = _kept(os.path.join(FOLDER, "rainbow.json"), {})     # {"key", "used": {month: calls}, "at", "say", "rest"}
+        self.bow_asked, self.bow_lock = -1e9, threading.Lock()
         self.going = set()                      # what is being fetched now
         self.have = {}                          # {what: (when, answer)}: the radar's and the satellite's, for a minute or so
 
@@ -247,7 +266,8 @@ class Weather:
             return lock[2]
 
     def radar(self):
-        """{"host", "frames": [[time, path], ...]}: the last two hours, a picture every ten minutes, oldest first"""
+        """{"host", "frames": [[time, path], ...]}: the last two hours, a time every ten minutes, oldest first. New Zealand's rain is often the
+        same in six of them, one after another: MetService lets others have a picture an hour (web/rain-worker.js tells which are new)"""
         def get():
             data = fetch(RADAR, "RainViewer", 1 << 20)[0]
             try:
@@ -261,6 +281,102 @@ class Weather:
                 raise WeatherError("RainViewer's answer isn't one of its own")
             return {"host": host, "frames": frames[-13:]}
         return self._for("radar", RADAR_S, get)
+
+    def rain_tile(self, t, z, x, y):
+        """RainViewer's tile of the time t, one of radar()'s, plain: the PNG, or None when there is no such time"""
+        j = self.radar()
+        path = dict(j.get("frames") or []).get(t)
+        return path and fetch("%s%s/512/%d/%d/%d/2/0_0.png" % (j["host"], path, z, x, y), "RainViewer", 1 << 20)[0]
+
+    # --- Rainbow Weather's prediction ---
+
+    def bow_view(self, own):
+        """own: asked by the app's own window, which alone may set the key"""
+        b = self.bow
+        return {"can": own, "on": bool(b.get("key")), "used": b.get("used", {}).get(_month(), 0), "most": RAINBOW_FREE, "say": b.get("say") or ""}
+
+    def _bow_keep(self):
+        _keep(os.path.join(FOLDER, "rainbow.json"), json.dumps(self.bow).encode())
+
+    def bow_set(self, key):
+        """Another key, or none (""). One that Rainbow Weather doesn't take isn't kept"""
+        key = "".join(str(key).split())
+        if key:
+            if not re.fullmatch(r"[\w.+/=-]{8,200}", key):
+                raise WeatherError("That doesn't look like a key: it is one long word of letters and figures")
+            try:
+                self._bow("/snapshot?layer=precip-global", 1 << 16, key)
+            except WeatherError as e:
+                if e.code in (401, 403):
+                    raise WeatherError("Rainbow Weather doesn't take that key. Is all of it there?")
+                raise
+        with self.bow_lock:
+            self.bow = {"key": key, "used": self.bow.get("used", {})}
+            self.bow_asked = -1e9
+            self._bow_keep()
+        shutil.rmtree(os.path.join(FOLDER, "rainbow"), ignore_errors=True)
+
+    def _bow(self, path, most, key):
+        return fetch(RAINBOW + path, "Rainbow Weather", most, headers={"Ocp-Apim-Subscription-Key": key})[0]
+
+    def _bow_fault(self, e):
+        """What it means that Rainbow Weather said no; and it isn't asked again for a while"""
+        say, rest = str(e), 60
+        if e.code in (401, 403):
+            say, rest = "Rainbow Weather doesn't take the key any more", 6 * 3600
+        elif e.code == 429:
+            say, rest = "This month's free calls of Rainbow Weather are used up, or it has had enough for now", 3600
+        self.bow.update(say=say, rest=time.time() + rest)
+        self._bow_keep()
+
+    def rain_ahead(self):
+        """{"at", "steps"}: the prediction there is, or None"""
+        b, now = self.bow, time.time()
+        if not b.get("key") or now < b.get("rest", 0):
+            return None
+        with self.bow_lock:
+            if not 0 <= now - b.get("at", 0) < AHEAD_S and time.monotonic() - self.bow_asked > 60:
+                self.bow_asked = time.monotonic()
+                try:
+                    at = int(json.loads(self._bow("/snapshot?layer=precip-global", 1 << 16, b["key"]))["snapshot"])
+                except WeatherError as e:
+                    self._bow_fault(e)
+                    return None
+                except (KeyError, TypeError, ValueError):
+                    self._bow_fault(WeatherError("Rainbow Weather's answer has changed: Tropo has to learn to read it again"))
+                    return None
+                b.update(at=at, say="")
+                b.pop("rest", None)
+                b["used"] = {k: n for k, n in b.get("used", {}).items() if k >= _month(-62)}
+                self._bow_keep()
+                folder = os.path.join(FOLDER, "rainbow")
+                for name in os.listdir(folder) if os.path.isdir(folder) else ():
+                    if int(name.split("_")[0]) < at - 7200:
+                        os.unlink(os.path.join(folder, name))
+        return {"at": b["at"], "steps": list(AHEAD)} if now - b.get("at", 0) < 3 * 3600 else None
+
+    def bow_tile(self, at, step, z, x, y):
+        """A tile of that prediction, its colours the strength of the echo as it is (dbz_u8): the PNG, or None when it isn't of this one"""
+        b = self.bow
+        if not b.get("key") or at != b.get("at") or step not in AHEAD or not (3 <= z <= 7 and 0 <= x < 2 ** z and 0 <= y < 2 ** z):
+            return None
+        path = os.path.join(FOLDER, "rainbow", "%d_%d_%d_%d_%d.png" % (at, step, z, x, y))
+        if os.path.exists(path):
+            with open(path, "rb") as f:
+                return f.read()
+        try:
+            data = self._bow("/precip-global/%d/%d/%d/%d/%d?color=dbz_u8" % (at, step, z, x, y), 1 << 20, b["key"])
+        except WeatherError as e:
+            with self.bow_lock:
+                self._bow_fault(e)
+            raise WeatherError(self.bow["say"], e.code)
+        if data[:8] != PNG:
+            raise WeatherError("What Rainbow Weather sent isn't a picture")
+        with self.bow_lock:
+            b["used"] = dict(b.get("used", {}), **{_month(): b.get("used", {}).get(_month(), 0) + TILE_CALLS})
+            self._bow_keep()
+        _keep(path, data)
+        return data
 
     def satellite(self, kind):
         """{"wms", "layer", "newest", "guess"}: where the pictures of that kind are asked for, and when the newest is from"""
@@ -326,7 +442,7 @@ class Weather:
                 if self.duct is not mine:
                     return
                 if data is not None:
-                    if data[:8] != b"\x89PNG\r\n\x1a\n":
+                    if data[:8] != PNG:
                         raise WeatherError("What the DX Info Centre sent isn't a map")
                     _keep(self.duct_file(name), data)
                 self.maps[name] = dict(marks or {}, made=made, got=int(time.time()))

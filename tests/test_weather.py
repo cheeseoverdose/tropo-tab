@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
 # test_weather.py - what the Weather tab stands on: the tides (web/tides.js) against LINZ's own printed tables, and what is asked of
-# NOAA, RainViewer, NASA and the DX Info Centre (tropotab/weather.py), of pretend ones on this computer (pretend_weather.py).
+# NOAA, RainViewer, Rainbow Weather, NASA and the DX Info Centre (tropotab/weather.py), of pretend ones on this computer
+# (pretend_weather.py); and how the rain radar's pictures are worked on (web/rain-worker.js, in rain_try.js).
 # How it looks and works in a browser is in test_page.py.
 
+import io
 import json
 import os
 import shutil
@@ -19,6 +21,7 @@ os.environ.update(TROPOTAB_FAKE="fake_tablet", TROPOTAB_PI=os.path.join(TOP, "tr
 os.environ.setdefault("TROPOTAB_FILES", tempfile.mkdtemp(prefix="tropo-tab-"))
 sys.path[:0] = [HERE, os.path.join(TOP, "app", "src", "main", "python")]
 import pretend_weather  # noqa: E402
+from PIL import Image  # noqa: E402
 from tropotab import droid, page, paths, settings, weather  # noqa: E402
 os.makedirs(paths.DATA, exist_ok=True)
 
@@ -188,6 +191,65 @@ class TestFetched(unittest.TestCase):
                 self.assertIn("RainViewer's answer", weather.Weather().radar()["error"])
         self.sky.down = {"rain"}
         self.assertIn("HTTP 503", weather.Weather().radar()["error"])
+
+        self.sky.down = set()
+        w = weather.Weather()                   # a tile of it, for a page that may not look into RainViewer's own
+        os.environ["TROPOTAB_RADAR"] = "x"
+        self.addCleanup(os.environ.pop, "TROPOTAB_RADAR", None)
+        t = w.radar()["frames"][-1][0]
+        self.assertEqual(w.rain_tile(t, 5, 31, 19)[:8], weather.PNG)
+        self.assertEqual(self.sky.asked[-1], "/v2/radar/%x/512/5/31/19/2/0_0.png" % t)
+        self.assertIsNone(w.rain_tile(t + 1, 5, 31, 19))
+
+    @unittest.skipUnless(shutil.which("node"), "needs node")
+    def test_the_rain_worked_out(self):
+        """web/rain-worker.js: colours back into dBZ, squares made smooth, which pictures are new, and which way the rain goes"""
+        r = subprocess.run(["node", os.path.join(HERE, "rain_try.js")], capture_output=True, text=True, timeout=120)
+        self.assertEqual(r.stdout.strip(), "fine", r.stderr[-2000:])
+
+    def test_the_rain_ahead(self):
+        """Rainbow Weather's prediction: nothing without a key; one that they don't take isn't kept, and neither is it told; tiles are
+        counted, and fetched once; and when they say no, it leaves them alone for a while and says why"""
+        sky, w = self.sky, weather.Weather()
+        self.assertEqual((w.rain_ahead(), w.bow_view(True)["on"], sky.asked), (None, False, []))
+        with self.assertRaisesRegex(weather.WeatherError, "doesn't look like a key"):
+            w.bow_set("no key: a sentence?")
+        with self.assertRaisesRegex(weather.WeatherError, "doesn't take that key"):
+            w.bow_set("another-key-12345")
+        self.assertFalse(w.bow_view(True)["on"])
+        w.bow_set(" a-key-of-\nmine-123 ")
+        self.assertNotIn("mine", json.dumps([w.bow_view(True), w.bow_view(False)]))
+        a = w.rain_ahead()
+        self.assertEqual((a["steps"][0], a["steps"][-1], a["at"] % 600, 0 <= time.time() - a["at"] < 600), (0, 14400, 0, True))
+        n = len(sky.asked)
+        self.assertEqual(w.rain_ahead(), a)                                     # (the same one, for as long as it serves)
+        self.assertEqual(len(sky.asked), n)
+        im = Image.open(io.BytesIO(w.bow_tile(a["at"], 1800, 7, 126, 77)))
+        self.assertEqual((im.size, sky.asked[-1]), ((256, 256), "/bow/precip-global/%d/1800/7/126/77?color=dbz_u8" % a["at"]))
+        w.bow_tile(a["at"], 1800, 7, 126, 77)
+        self.assertEqual((len(sky.asked), w.bow_view(True)["used"], sky.used), (n + 1, 2, 2))
+        for wrong in ((a["at"] - 600, 0, 7, 126, 77), (a["at"], 1801, 7, 126, 77), (a["at"], 0, 8, 1, 1), (a["at"], 0, 7, 128, 77)):
+            self.assertIsNone(w.bow_tile(*wrong))
+        w = weather.Weather()                                                   # kept over a start
+        self.assertEqual((w.rain_ahead(), w.bow_view(True)["used"], w.bow_view(False)["can"]), (a, 2, False))
+        sky.key = "changed"
+        with self.assertRaisesRegex(weather.WeatherError, "doesn't take the key any more"):
+            w.bow_tile(a["at"], 3600, 7, 126, 77)
+        n = len(sky.asked)
+        self.assertEqual((w.rain_ahead(), len(sky.asked)), (None, n))
+        self.assertIn("any more", w.bow_view(True)["say"])
+        w.bow["rest"] = 0                                                       # a new one after its time, and the old one's tiles gone
+        w.bow["at"] -= 6 * 3600
+        sky.key = "a-key-of-mine-123"
+        folder = os.path.join(weather.FOLDER, "rainbow")
+        os.rename(os.path.join(folder, os.listdir(folder)[0]), os.path.join(folder, "%d_0_7_1_1.png" % w.bow["at"]))
+        self.assertEqual((w.rain_ahead()["at"], w.bow_view(True)["say"], os.listdir(folder)), (a["at"], "", []))
+        with mock.patch.object(weather, "fetch", mock.Mock(side_effect=weather.WeatherError("no", 429))), self.assertRaisesRegex(weather.WeatherError, "used up"):
+            w.bow_tile(a["at"], 0, 7, 126, 77)
+        w.bow_set("")
+        self.assertEqual((w.bow_view(True)["on"], w.bow_view(True)["used"], os.path.exists(folder)), (False, 2, False))
+        with open(os.path.join(weather.FOLDER, "rainbow.json")) as f:
+            self.assertNotIn("mine", f.read())
 
     def test_the_satellite(self):
         w = weather.Weather()

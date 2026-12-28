@@ -1,6 +1,6 @@
 # pretend_weather.py - the services the Weather tab asks (tropotab/weather.py), pretend and on this computer: NOAA's storms, RainViewer's
-# list and tiles, NASA's times and pictures, and the DX Info Centre with maps that anybody can see are not William Hepburn's.
-# The answers have the shape the real ones had in December 2026.
+# list and tiles, Rainbow Weather's prediction, NASA's times and pictures, and the DX Info Centre with maps that anybody can see are not
+# William Hepburn's. The answers have the shape the real ones had in December 2026.
 #
 #   with pretend_weather.Sky() as sky: os.environ.update(sky.env)    then .storm, .made, .down change what it gives; .asked is what was asked
 
@@ -58,11 +58,43 @@ def _place(z, x, y, la, lo, s=512):
     return ((lo + 180) / 360 * n - x) * s, ((1 - math.asinh(math.tan(math.radians(la))) / math.pi) / 2 * n - y) * s
 
 
+# The rain: showers that all go the same way, one of them over WHERE at the time WHEN, each in rings from light to heavy
+SHADE = {8: (0xb6, 0xa9, 0x7e, 0x82), 15: (0x88, 0xdd, 0xee, 255), 22: (0, 0x91, 0xca, 255), 30: (0, 0x55, 0x88, 255), 38: (0xff, 0xc5, 0, 255), 46: (0xf2, 0x36, 0, 255)}
+RINGS = ((1.0, 8), (0.9, 15), (0.76, 22), (0.6, 30), (0.42, 38), (0.2, 46))
+WHERE, GOES = (-36.87, 175.63), (0.06, 0.55)                     # beside Whitianga; degrees north and east an hour
+
+
+def showers(when, seed=7):
+    """[(latitude, longitude, how wide, how long, how strong at most)] at that time, in degrees of latitude; when: hours from WHEN"""
+    dice, out = random.Random(seed), [(WHERE[0], WHERE[1], 0.17, 0.12, 99)]
+    for _ in range(150):
+        out.append((dice.uniform(-49, -29), dice.uniform(156, 184), dice.uniform(0.04, 0.3), dice.uniform(0.04, 0.2), dice.choice((22, 30, 38, 46))))
+    far = [o for o in out[1:] if math.hypot(o[0] - WHERE[0], (o[1] - WHERE[1]) * 0.8) > 0.75]
+    return [(la + GOES[0] * when, lo + GOES[1] * when, a, b, k) for la, lo, a, b, k in out[:1] + far]
+
+
+def rain(when, z, x, y, size, shade):
+    """The rain in a tile at that time; shade(dBZ) is a colour"""
+    im = Image.new("RGBA", (size, size), shade(0))
+    d, all_ = ImageDraw.Draw(im), [(*_place(z, x, y, la, lo, size), a, b, most) for la, lo, a, b, most in showers(when)]
+    for r, dbz in RINGS:
+        for px, py, a, b, most in all_:
+            u, v = (r * q * size * 2 ** z / 360 / math.cos(math.radians(37)) for q in (a, b))
+            if dbz <= most and -u < px < size + u and -v < py < size + v:
+                d.ellipse((px - u, py - v, px + u, py + v), fill=shade(dbz))
+    return im
+
+
 class Sky:
     def __init__(self):
         self.storm, self.now_g, self.made, self.down = (), "0", "v20261228", set()
         self.changed = None                     # which maps are others than the day before's: None, all of them
         self.blank = 0                          # so many of the satellite's newest pictures are black
+        self.every, self.new = 3600, 1200       # so many seconds between the radars' pictures, and since the newest of them
+        self.gone = ()                          # so many times before the newest one the country is missing from
+        self.key, self.used = "a-key-of-mine-123", 0            # Rainbow Weather's; what was asked with it
+        self.free = 10000                       # and how much it gives for nothing
+        self.foreign = True                     # RainViewer's tiles may be looked into by a page from elsewhere
         self.asked = []
         sky = self
 
@@ -85,7 +117,7 @@ class Sky:
         self.server = ThreadingHTTPServer(("127.0.0.1", 0), Answers)
         self.at = "http://127.0.0.1:%d" % self.server.server_port
         self.env = {"TROPOTAB_SWPC": self.at + "/swpc", "TROPOTAB_RADAR": self.at + "/rain.json", "TROPOTAB_GIBS": self.at + "/gibs",
-                    "TROPOTAB_DUCTING": self.at + "/dx"}
+                    "TROPOTAB_DUCTING": self.at + "/dx", "TROPOTAB_RAINBOW": self.at + "/bow"}
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
 
     def __enter__(self):
@@ -115,15 +147,28 @@ class Sky:
             t = int(time.time() // 600 * 600)
             past = [{"time": t - 600 * k, "path": "/v2/radar/%x" % (t - 600 * k)} for k in range(12, -1, -1)]
             return r.say(json.dumps({"version": "2.0", "generated": t, "host": self.at, "radar": {"past": past}}).encode(), "application/json")
-        m = re.fullmatch(r"/v2/radar/(\w+)/512/(\d+)/(\d+)/(\d+)/2/1_1\.png", p)
-        if m:                                   # one shower, over Whitianga at the newest and west of it before
-            z, x, y = int(m[2]), int(m[3]), int(m[4])
-            ago = (time.time() // 600 * 600 - int(m[1], 16)) / 3600
-            im = Image.new("RGBA", (512, 512))
-            px, py = _place(z, x, y, -36.83, 175.70 - 0.5 * ago)
-            k = 0.12 / 360 * 2 ** z * 512
-            ImageDraw.Draw(im).ellipse((px - k, py - k, px + k, py + k), fill=(255, 238, 0, 255))
-            return r.say(self.file(im), "image/png")
+        m = re.fullmatch(r"/v2/radar/(\w+)/512/(\d+)/(\d+)/(\d+)/2/(0_0|1_1)\.png", p)
+        if m:                                   # WHEN is now; and New Zealand's rain is the same until the radars' next picture
+            t, now = int(m[1], 16), time.time() // 600 * 600
+            made = now - self.new
+            made -= max(0, -(-(made - t) // self.every)) * self.every
+            im = rain((made - now) / 3600, int(m[2]), int(m[3]), int(m[4]), 512, lambda k: SHADE.get(k, (0, 0, 0, 0)))
+            if (now - t) // 600 in self.gone:
+                im = Image.new("RGBA", (512, 512))
+            return r.say(self.file(im), "image/png", **({} if self.foreign else {"Access_Control_Allow_Origin": "https://elsewhere.example"}))
+        if p.startswith("/bow/"):
+            if r.headers.get("Ocp-Apim-Subscription-Key") != self.key:
+                return r.say(b'{ "statusCode": 401, "message": "Access denied" }', "application/json", 401)
+            now = int(time.time() // 600 * 600)
+            if p == "/bow/snapshot" and q == {"layer": "precip-global"}:
+                return r.say(json.dumps({"snapshot": now}).encode(), "application/json")
+            m = re.fullmatch(r"/bow/precip-global/(\d+)/(\d+)/(\d+)/(\d+)/(\d+)", p)
+            if m and q == {"color": "dbz_u8"} and int(m[2]) in range(0, 14401, 600):
+                if self.used + 2 > self.free:
+                    return r.say(b'{ "statusCode": 429, "message": "Quota exceeded" }', "application/json", 429)
+                self.used += 2
+                im = rain((int(m[1]) + int(m[2]) - now) / 3600, int(m[3]), int(m[4]), int(m[5]), 256, lambda k: (k + 32, 0, 0, 255))
+                return r.say(self.file(im), "image/png")
         m = re.fullmatch(r"/v2/coverage/0/512/(\d+)/(\d+)/(\d+)/0/0_0\.png", p)
         if m:
             z, x, y = map(int, m.groups())

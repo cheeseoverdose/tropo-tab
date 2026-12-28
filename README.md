@@ -123,7 +123,7 @@ None of this leaves the tablet, but for what you send by radio yourself.
 |---|---|---|
 | **Kestrel** | the DROP's readings, and the bridge that passes them to the radio | the tablet's Bluetooth |
 | **Tides** | the next high and low where you are, the sea's height now and through the day ahead (a finger on the curve reads it off), and the highs and lows of any day | worked out on the tablet with no internet, for 192 places round New Zealand, from LINZ's tide tables: 1.4 minutes and 3.3 cm off them, on the whole. Not for navigation |
-| **Radar** | rain over Coromandel and the Bay of Plenty, the North Island or New Zealand: the last two hours, a picture every ten minutes, over a simple map | [RainViewer](https://www.rainviewer.com/) |
+| **Radar** | rain over Coromandel and the Bay of Plenty, the North Island or New Zealand, over a simple map: the last two hours and an hour ahead, moving smoothly | MetService's radars, by way of [RainViewer](https://www.rainviewer.com/); the way on from there worked out on the tablet |
 | **Satellite** | cloud over the same: the last three hours, every half hour, by day and by night | Japan's Himawari, by NASA's [GIBS](https://www.earthdata.nasa.gov/gibs) |
 | **Ducting** | how far VHF and UHF may carry: forecast maps for six days, and the past week's. A tap on the map is the next one | William R. Hepburn's [DX Info Centre](https://www.dxinfocentre.com/tropo_aus.html), only once it is switched on |
 | **Solar** | storms of the sun's, now and for three days ahead, with what they do to GPS and to HF radio | [NOAA's Space Weather Prediction Center](https://www.swpc.noaa.gov/) |
@@ -133,6 +133,19 @@ forecast until it is over. The tablet asks for the forecast every three hours wh
 one stands. It says when that is from.
 
 The radar and the satellite are fetched while they are looked at, and again every few minutes for as long as they are.
+
+**What the radar shows is not all seen by a radar**, and it says so of every moment. MetService's radars look every 7½ minutes, but it
+gives others a free picture only about once an hour. The tablet finds out which of RainViewer's times, one every ten minutes, bring something
+new: those are the real ones, dots under the slider. From one to the next it works out which way the rain went, and carries it along;
+that is called worked out. After the last one it goes on that way, for two hours at the most and one hour from now: a prediction, good for a
+front that moves on, but it can't know of showers that form or die away. For the latest there is a button to MetService's own site.
+On real radar pictures an hour apart, from Australia, the Netherlands, Switzerland and Finland (the example data of
+[pySTEPS](https://github.com/pySTEPS/pysteps-data)), rain was put in its right place half-way half as often again as by fading one into
+the other; and carrying it on beat leaving it where it was, for an hour and a half.
+
+With a key from [Rainbow Weather](https://developer.rainbow.ai/) the map shows their prediction from now on instead, four hours of it, from
+radar and satellite. A free account has 10,000 calls a month; a view of it takes 72, and is fetched anew at most every 25 minutes while it is open.
+The key is pasted in on that page. It stays on the tablet, which fetches the prediction itself, and isn't shown to anybody again.
 
 **The ducting maps are Mr Hepburn's, and free for personal hobby use only.** His
 [licence](https://www.dxinfocentre.com/licence.htm) doesn't want them put up anywhere else, apps included. So Tropo Tab has none of them
@@ -228,7 +241,7 @@ python3 tests/run_here.py --firmware ../tropo      # the page, at the address it
 | `tests/test_page.py` | the page in Chrome, as a finger uses it: the bar, the camera, Tropo Chat with a pretend P4, a T-Deck's card loaded and both its maps then on the map, the 3D sea floor against the Pi's picture of it, its reading in C against the Pi's |
 | `tests/test_map.py` | the flat maps as the tablet draws them against the Pi's own drawing, near and far in every layer; dragged, pinched, the chip taken away and given back; and the C by itself, against the JavaScript and the Python it takes the place of |
 | `tests/test_position.py` | where you are when no radio says: the tablet's own receiver, a phone's sentences over a network, and which goes first |
-| `tests/test_weather.py` | the tides against LINZ's own tables, and all that is asked of NOAA, RainViewer, NASA and the DX Info Centre, of pretend ones (`pretend_weather.py`) that answer as those do. `test_page.py` goes through the tab itself with them |
+| `tests/test_weather.py` | the tides against LINZ's own tables, and all that is asked of NOAA, RainViewer, Rainbow Weather, NASA and the DX Info Centre, of pretend ones (`pretend_weather.py`) that answer as those do; and in `rain_try.js` how the radar's pictures are worked on. `test_page.py` goes through the tab itself with them |
 | `tests/test_unit.py` | the switch between the radios, in Chrome: each one's pages and no other's, plugged in, swapped and unplugged, and a T-Beam Supreme's settings and messages through the page |
 | `tests/on_device.py` | the app itself, on an emulator |
 | `tests/on_own.py` | Tropo with the tablet to itself, on an emulator; with `--os`, Tropo OS from its first start |
