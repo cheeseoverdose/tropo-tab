@@ -162,7 +162,8 @@ Samsung's Android too.
   switches it off. (`tests/on_own.py --os`)
 
 - **On a real tablet**: an SM-T380 from New Zealand (Android 9, build T380DXS4CUD3, 28 December 2026), by the installer from a Raspberry Pi.
-  All eleven steps went through, the tablet started into Tropo by itself, got onto the Wi-Fi and showed its maps.
+  All eleven steps went through, the tablet started into Tropo by itself, got onto the Wi-Fi, showed its maps, and has the GPS of a
+  DM-32UV over its programming cable.
 
-**Not yet**: the radio's cable on this LineageOS, the headset jack, a Kestrel, and the way back to Samsung's Android.
+**Not yet**: the headset jack, a Kestrel, and the way back to Samsung's Android.
 

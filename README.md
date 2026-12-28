@@ -9,8 +9,8 @@ Android from 7.0 with a USB port that takes devices.
 > how it's used. Use it only where, and in the way, it is legal in your country or jurisdiction and under your licence. See
 > [DISCLAIMER.md](DISCLAIMER.md).
 
-**It runs on a real tablet, with [Tropo OS](os/README.md), since 28 December 2026. A real radio hasn't been on its cable yet.** What has
-been tried, and on what, is [below](#what-has-been-tried).
+**It runs on a real tablet, with [Tropo OS](os/README.md), since 28 December 2026, with a real DM-32UV on its cable.** What has been tried,
+and on what, is [below](#what-has-been-tried).
 
 **[Tropo OS](os/README.md)** makes a whole operating system of it, for the SM-T380 alone: Samsung's Android wiped, LineageOS in its
 place, and the tablet starts straight into Tropo.
@@ -63,7 +63,7 @@ is different here:
 | Bluetooth for the Kestrel DROP | The tablet's own |
 | A USB or Pi camera | The tablet's own, back or front |
 | Maps loaded from the T-Deck's card in a reader | The T-Deck's card in the tablet's slot: the sea-floor map whole, and the aerial photos up to zoom 13, for an overview (about 15 m to a pixel): what is closer in is left on the card |
-| The 3D sea floor | The same map, fetched once over Wi-Fi (278 MB) and kept, opening at Whitianga. It is drawn in a way the tablet's chip can keep up with: each square of the ground painted once, and only shown while the map moves (`web/sea3d-light.js`). The foot of **Layers** says how fast that goes |
+| The 3D sea floor | The same map, fetched once over Wi-Fi (278 MB) and kept, opening at Whitianga. It is drawn in a way the tablet's chip can keep up with: each square of the ground painted once, and only shown while the map moves (`web/sea3d-light.js`). The foot of **Layers** says how fast that goes. It has fewer numbers on it than the Pi's: a depth over 50 m, and a pinnacle or a reef whose top is deeper than 60, only when it is zoomed right in, to about a kilometre across |
 | | **Web**, on the bar: the tablet's own web browser. It opens over Tropo, with what was open in it; the tablet's Home button brings Tropo back where it has the tablet to itself |
 | Updates itself from GitHub | The same, through Android's installer |
 | A home station for mail | Works while the app runs. A Pi that is always on is the better home station |
@@ -168,12 +168,11 @@ python3 tests/run_here.py --firmware ../tropo      # the page, at the address it
   pages, its own updates, restarted, ended over and over, and given back. [Tropo OS](os/README.md#what-has-been-tried) has its own list.
 
 - **On a real SM-T380 from New Zealand** (28 December 2026), with Tropo OS: installed, started, on the Wi-Fi, its maps opened, a
-  T-Deck's card read. Two faults that came to light there are mended since: the card's maps were on the tablet but not shown, and the
-  3D sea floor was too slow to use.
+  T-Deck's card read, and a DM-32UV on its programming cable, by an adapter: the tablet finds the radio and has its GPS. Two faults that
+  came to light there are mended since: the card's maps were on the tablet but not shown, and the 3D sea floor was too slow to use.
 
-**Not yet**: a real cable (Android's USB side of it), a real radio, the headset jack, a Kestrel, the tablet's own camera, and how
-fast the lighter 3D sea floor is on the tablet's chip. Until the cable has proved itself, look at the GPS and back the codeplug up
-first, and leave installing firmware to the Pi or RadioFoundry's web page.
+**Not yet**: writing to a real radio (a codeplug, firmware), the headset jack, a Kestrel and the tablet's own camera. Back the codeplug
+up before the first one is written, and leave installing firmware to the Pi or RadioFoundry's web page until that has been tried.
 
 ## Licence
 

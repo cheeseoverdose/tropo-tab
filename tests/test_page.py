@@ -77,6 +77,22 @@ def card(folder, colour):
     return folder
 
 
+def ground(x, y):
+    """How high the made-up island is, so many metres east and north of its middle"""
+    r = np.hypot(x, y)
+    h = 120 * np.exp(-(r / 420) ** 2) - 66 * (1 - np.exp(-(r / 900) ** 2)) + 3 * np.sin(x / 90) * np.cos(y / 70)
+    return h + 30 * np.exp(-(np.hypot(x - 1100, y - 500) / 130) ** 2)
+
+
+def deep(depth, way):
+    """Where it is that deep, going that way (radians from east) from its middle"""
+    a, b = 500.0, 2000.0
+    for _ in range(40):
+        r = (a + b) / 2
+        a, b = (r, b) if ground(r * math.cos(way), r * math.sin(way)) > -depth else (a, r)
+    return a * math.cos(way), a * math.sin(way)
+
+
 def island(folder):
     """A 3D map of a made-up island, 4 km of it: squares of cells of 8, 4, 2 and 1 m, a reef, a hole nobody has sounded, an estimate
     in one corner, and an area closed to fishing"""
@@ -92,25 +108,27 @@ def island(folder):
                 xs = x0 + i * 512 * cell + (np.arange(js.SIDE) - js.EDGE) * cell - (x0 + 2048)
                 ys = y0 + (j + 1) * 512 * cell - (np.arange(js.SIDE) - js.EDGE) * cell - (y0 + 2048)
                 X, Y = np.meshgrid(xs, ys)
-                r = np.hypot(X, Y)
-                h = 120 * np.exp(-(r / 420) ** 2) - 38 * (1 - np.exp(-(r / 900) ** 2)) + 3 * np.sin(X / 90) * np.cos(Y / 70)
-                h += 30 * np.exp(-(np.hypot(X - 1100, Y - 500) / 130) ** 2)
+                h = ground(X, Y)
                 h[np.hypot(X + 1300, Y + 1300) < 160] = np.nan
                 kind = np.where(np.nan_to_num(h) > 2.1, 3, np.where((X > 900) & (Y < -900), 6, 1)).astype(np.uint8)
                 kind[np.nan_to_num(h) > 20] = 16 + 30
                 with open(os.path.join(folder, "t", "%d_%d_%d.png" % (level, i, j)), "wb") as f:
                     f.write(js.pack(h, kind, level))
-                n_ = np.round((h[np.isfinite(h)] + 299) / 0.01)
-                tiles.append([level, i, j, float(n_.min() * 0.01 - 299), float(n_.max() * 0.01 - 299)])
+                step, zero = js.STEP[level], js.OFFSET[level]
+                n_ = np.round((h[np.isfinite(h)] + zero) / step)
+                tiles.append([level, i, j, float(n_.min() * step - zero), float(n_.max() * step - zero)])
     ring = 2 * math.pi * np.arange(60) / 60
+    spot = lambda d, way: [x0 + 2048 + deep(d, way)[0], y0 + 2048 + deep(d, way)[1]]                                # noqa: E731
     files = {
-        "tiles": tiles, "spots": [[x0 + 2900, y0 + 2048, 31.5, 0]], "tides": [], "tracks": [], "pinnacles": [],
+        "tiles": tiles, "tides": [], "tracks": [],
+        "spots": [spot(31.5, -0.9) + [31.5, 0], spot(50.9, -0.5) + [50.9, 0], spot(51.2, -1.2) + [51.2, 0]],
+        "pinnacles": [["Low Top", 0] + spot(60.9, -0.2) + [60.9, 20, 0], ["Deep Top", 0] + spot(61.1, -1.5) + [61.1, 20, 0]],
         "names": [["Made-up Island", "", x0 + 2048, y0 + 2048, "i", 0]],
         "shore": [[[x0 + 2048 + 800 * math.sin(a), y0 + 2048 + 800 * math.cos(a)] for a in ring]],
         "reserve": [["", x0 + 2048 + dx, y0 + 2048 + dy] for dx, dy in ((-1500, 600), (-600, 1500), (-300, 1500), (0, 1500), (0, 1200), (0, 900), (-900, 600))],
         "sources": [["Nobody", "It is made up"]],
         "about": {"title": "A made-up island", "place": "Nowhere", "surveys": [], "places": [["Made-up Island", "", x0 + 2048, y0 + 2048, 4200, 0.4, 0.85]],
-                  "world": {"x": x0, "y": y0, "side": side, "levels": levels, "cx": x0 + 2048, "cy": y0 + 2048, "step": [0.01] * 4, "offset": [299] * 4,
+                  "world": {"x": x0, "y": y0, "side": side, "levels": levels, "cx": x0 + 2048, "cy": y0 + 2048, "step": js.STEP[:levels], "offset": js.OFFSET[:levels],
                             "top": 140, "ring": [x0 + 2048, y0 + 2048, 2000, 1, 2000], "far": 16500, "from": 0}},
     }
     for name, j in files.items():
@@ -258,6 +276,13 @@ class TestPage(unittest.TestCase):
             self.assertLess(j["off"][k], how_many * j["cells"], (k, j))
         self.assertEqual(j["off"]["strays"] + j["off"]["tall"], 0, j)
 
+    def numbers(self, pg):
+        """What the 3D map has written on it"""
+        self.until(pg, "!sea3d.view.moving && !sea3d.view.missing")
+        pg.evaluate("sea3d.labels.when = 0; sea3d.dirty()")
+        time.sleep(0.6)
+        return set(pg.evaluate("[...sea3d.labels.live.entries()].filter(([k, s]) => !s.out).map(([k]) => k.name ? k.name.replace('\u25b2 ', '') : String(k.d))"))
+
     def test_the_3d_map_is_the_same_picture(self):
         made = os.path.join(self.tmp.name, "made")
         os.makedirs(made)
@@ -299,6 +324,13 @@ class TestPage(unittest.TestCase):
                 if os.environ.get("KEEP"):
                     im.save(os.path.join(os.environ["KEEP"], "%s-%s.png" % (how, colours)))
             if how == "tablet":
+                # A depth over 50 m, and a top deeper than 60, only right in
+                look = "([x, y, dist]) => { Object.assign(sea3d.view.cam, { x, y, z: -40, dist, yaw: 0, tilt: 0.3 }); sea3d.dirty(); }"
+                pg.evaluate(look, [600, -700, 3000])
+                self.assertEqual(self.numbers(pg) & {"31.5", "50.9", "51.2", "Low Top", "Deep Top"}, {"31.5", "50.9", "Low Top"})
+                for d, way, name in ((51.2, -1.2, "51.2"), (61.1, -1.5, "Deep Top"), (60.9, -0.2, "Low Top")):
+                    pg.evaluate(look, [*deep(d, way), 1000])
+                    self.assertIn(name, self.numbers(pg))
                 # With less room than the picture needs it still comes to rest: squares aren't let go and fetched again for ever
                 pg.evaluate("sea3d.view.land.keep = 6; sea3d.view.cam.dist = 2500; sea3d.dirty()")
                 time.sleep(3)

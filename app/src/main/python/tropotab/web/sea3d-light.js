@@ -12,7 +12,9 @@
 "use strict";
 window.SEA3D_READER = "/sea3d-reader.js";
 {
-  const { STEPS, OFF, PER } = SquareLight, QUARTER = CELLS / 2, SIZES = STEPS.map(s => QUARTER / s), BAND = 132;
+  const { STEPS, OFF, PER } = SquareLight, QUARTER = CELLS / 2, SIZES = STEPS.map(s => QUARTER / s);
+  // A square is painted a step at a time: so many to bring what it is painted from, then strips of so many rows, then two more
+  const LAID = 3, BAND = 66;
   const again = () => { if (window.sea3d) window.sea3d.dirty(); };
 
   // What was kept from before this way of drawing: how coarse a picture the tablet had to do with
@@ -197,8 +199,19 @@ ${lines ? `  h += uBase;
       this.count = 0;
       this.took = 0;
     }
+    // Whether a place is in sight, or behind a hill. On the move it is looked at again only now and then: it is two dozen
+    // heights to look up, for every name
+    seen(x, y, z, ease) {
+      const key = x * 4194304 + y, now = performance.now(), had = this.sight.get(key);
+      if (this.moving && had && now - had.when < 900) return had.yes;
+      if (this.sight.size > 3000) this.sight.clear();
+      const yes = super.seen(x, y, z, ease);
+      this.sight.set(key, { when: now, yes });
+      return yes;
+    }
     setup() {
       const gl = this.gl;
+      this.sight = new Map();
       this.plain = this.program(PLAIN_V, PLAIN_F);
       this.thin = this.program(SOFT_V, SOFT_F);
       for (const l of this.lines) l.vao = null;
@@ -444,24 +457,26 @@ ${lines ? `  h += uBase;
     // One step: about as much as fits between two pictures of a moving map
     step(j) {
       const gl = this.gl, t = j.t, E = this.easel || (this.easel = this.stand()), at = j.at++;
-      const put = (x, f, type, data) => {
+      const put = (x, f, type, data, from = 0, rows = SIDE) => {
         gl.activeTexture(gl.TEXTURE0);
         gl.bindTexture(gl.TEXTURE_2D, x);
         gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
-        gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, SIDE, SIDE, f, type, data);
+        gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, from, SIDE, rows, f, type, data);
       };
       if (at === 0) {
         put(E.h, gl.RED_INTEGER, gl.UNSIGNED_SHORT, t.even);
-        put(E.k, gl.RED_INTEGER, gl.UNSIGNED_BYTE, t.k);
         return false;
       }
-      if (at === 1) {
-        put(E.l, gl.RGBA, gl.UNSIGNED_BYTE, t.lean);
+      if (at < LAID) { // (the biggest of them in halves)
+        const half = SIDE >> 1, from = at === 1 ? 0 : half, rows = at === 1 ? half : SIDE - half;
+        put(E.l, gl.RGBA, gl.UNSIGNED_BYTE, t.lean.subarray(4 * SIDE * from, 4 * SIDE * (from + rows)), from, rows);
+        if (at > 1) return false;
+        put(E.k, gl.RED_INTEGER, gl.UNSIGNED_BYTE, t.k);
         j.picture = this.store(gl.RGBA8, 5, gl.LINEAR_MIPMAP_LINEAR);
         return false;
       }
       const bands = Math.ceil(SIDE / BAND);
-      if (at < 2 + bands) {
+      if (at < LAID + bands) {
         const g = E.g, u = g.u;
         this.common(g);
         gl.uniform1i(u.uPart, 0);
@@ -487,7 +502,7 @@ ${lines ? `  h += uBase;
         gl.disable(gl.DEPTH_TEST);
         gl.disable(gl.BLEND);
         gl.enable(gl.SCISSOR_TEST);
-        gl.scissor(0, (at - 2) * BAND, SIDE, BAND);
+        gl.scissor(0, (at - LAID) * BAND, SIDE, BAND);
         gl.clearColor(PAL.sky[0] / 255, PAL.sky[1] / 255, PAL.sky[2] / 255, 0);
         gl.clear(gl.COLOR_BUFFER_BIT);
         gl.bindVertexArray(E.nothing);
@@ -496,7 +511,7 @@ ${lines ? `  h += uBase;
         gl.bindFramebuffer(gl.FRAMEBUFFER, null);
         return false;
       }
-      if (at === 2 + bands) {
+      if (at === LAID + bands) {
         gl.activeTexture(gl.TEXTURE0);
         gl.bindTexture(gl.TEXTURE_2D, j.picture);
         gl.generateMipmap(gl.TEXTURE_2D);
@@ -582,12 +597,15 @@ ${lines ? `  h += uBase;
       this.over();
       gl.bindVertexArray(null);
       this.land.tidy();
-      if (this.paint(this.moving ? 1 : 8)) again();
+      if (this.paint(this.moving ? 1 : 16)) again();
       this.took = performance.now() - t0;
     }
   };
 
   // --- Names -----------------------------------------------------------------------------------------------------------
+  // Fewer of them than on the Pi: a depth of more than 50 m, and a pinnacle or a reef whose top is deeper than 60, only once
+  // the map is right in, a point of the screen a metre or so (what is in the picture then is about a kilometre across)
+  const DEPTHS = 50, TOPS = 60, RIGHT_IN = 1.2;
   Labels = class extends Labels {
     draw(q) {
       const now = performance.now();
@@ -597,50 +615,52 @@ ${lines ? `  h += uBase;
     }
     lay(names, spots, boxes, now) {
       this.looked = performance.now();
+      this.near = this.v.metres(this.v.cam.dist) < RIGHT_IN * (this.near ? 1.06 : 1);
+      if (this.ruled !== this.names) { // (the page has just read them)
+        this.ruled = this.names;
+        for (const n of this.names) {
+          if (n.kind !== "p" && n.kind !== "r" && n.kind !== "s") continue;
+          const lets = n.shown, says = n.kind === "p" ? parseFloat(n.second) : null;
+          n.shown = () => (!lets || lets()) && (this.near || (says === null ? -this.height(n) : says) < TOPS + 1);
+        }
+      }
       super.lay(names, spots && !this.fast, boxes, now);
+    }
+    laySpots(...a) {
+      const all = this.spots;
+      if (this.few !== all) {
+        this.few = all;
+        this.shallow = all.filter(s => s.d < DEPTHS + 1);
+      }
+      if (!this.near) this.spots = this.shallow;
+      super.laySpots(...a);
+      this.spots = all;
     }
   };
 
   // --- How fine a moving picture is, and how fast it goes ---------------------------------------------------------
-  // (as pace.js, for a tablet: thirty pictures a second is as many as it is asked for, and it takes longer before it
-  // changes how fine they are, since each change holds it up)
+  // As on the Pi (pace.js): as many pictures a second as the screen can show, and as fine as that leaves room for; but it may
+  // go coarser here. It is sharp again as soon as it is still. What it came to is counted for the line in Layers
   Pace = class extends Pace {
     constructor(kept) {
       super(kept);
-      this.steps = [1, 0.8, 0.64, 0.5];
-      this.i = Math.min(this.i, this.steps.length - 1);
+      this.steps = [1, 0.8, 0.64, 0.5, 0.4];
+      this.all = { n: 0, sum: 0, own: 0, was: 0 };
     }
     tick(t) {
-      const gap = this.last ? t - this.last : 0, v = window.sea3d && window.sea3d.view;
-      this.last = t;
-      if (!gap || gap > 600) return false;
-      this.n++;
-      this.sum += gap;
-      if (v) this.slow += v.took; // (here: the page's own share of it)
-      if (this.n < 20) return false;
-      const mean = this.sum / this.n;
-      speed.of = mean;
-      speed.own = this.slow / this.n;
-      speed.pieces = v ? v.count : 0;
-      speed.fine = this.scale;
-      tell();
-      this.n = this.sum = this.slow = 0;
-      const to = i => {
-        this.i = i;
-        this.last = this.good = 0;
-        return true;
-      };
-      if (mean > 45 && this.i < this.steps.length - 1) {
-        this.fell = t;
-        return to(this.i + 1);
+      const q = this.all, gap = q.was ? t - q.was : 0, v = window.sea3d && window.sea3d.view;
+      q.was = t;
+      if (gap && gap < 260) {
+        q.n++;
+        q.sum += gap;
+        if (v) q.own += v.took;
+        if (q.n >= 20) {
+          Object.assign(speed, { of: q.sum / q.n, own: q.own / q.n, pieces: v ? v.count : 0, fine: this.scale });
+          q.n = q.sum = q.own = 0;
+          tell();
+        }
       }
-      if (mean > 30) { this.good = 0; return false; }
-      this.good++;
-      if (this.i && this.good >= 4 && t - this.fell > this.wait) {
-        this.wait = Math.min(120000, this.wait * 2);
-        return to(this.i - 1);
-      }
-      return false;
+      return super.tick(t);
     }
   };
   // At the foot of Layers: what it manages here
