@@ -62,7 +62,7 @@ is different here:
 | Bluetooth for the Kestrel DROP | The tablet's own |
 | A USB or Pi camera | The tablet's own, back or front |
 | Maps loaded from the T-Deck's card in a reader | The T-Deck's card in the tablet's slot: the sea-floor map whole, and the aerial photos up to zoom 13, for an overview (about 15 m to a pixel): what is closer in is left on the card |
-| The 3D sea floor | The same, fetched once over Wi-Fi (273 MB) and kept |
+| The 3D sea floor | The same, fetched once over Wi-Fi (278 MB) and kept |
 | Updates itself from GitHub | The same, through Android's installer |
 | A home station for mail | Works while the app runs. A Pi that is always on is the better home station |
 
