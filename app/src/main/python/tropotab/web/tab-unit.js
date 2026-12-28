@@ -18,7 +18,7 @@
   ];
   const of = id => UNITS.find(u => u.id === id);
   // Whose each page is: d a DM-32UV's, l a LilyGO radio's, t it is of use with no radio at all
-  const PAGES = { "s-rep": "dt", "s-plan": "dlt", "s-sat": "dt", "s-aprs": "dl", "s-pkt": "dl", "s-dmr": "d", "s-tlk": "dl", "s-wx": "dlt", "s-fw": "d",
+  const PAGES = { "s-rep": "dt", "s-plan": "dlt", "s-sat": "dt", "s-aprs": "dl", "s-pkt": "dl", "s-dmr": "d", "s-tlk": "dl", "s-fw": "d",
     "s-ce": "d", "s-cp": "d", "s-lily": "l", "s-call": "dt", "s-snd": "dt", "s-mailset": "dl", "s-send": "dt" };
   // ... and parts of the pages that all of them have
   const PARTS = [['#m-seg [data-m="voice"]', "d"], ["#cam-sstv", "dt"], ["#cam-dmr", "d"], [() => $("rx-on").closest(".card"), "dt"],
@@ -88,7 +88,7 @@
     for (const e of document.querySelectorAll("#s-more [data-go], #nav-more [data-s], #s-pics [data-go]")) off(e, pageOf(e));
     for (const [what, whose] of PARTS) off(typeof what === "string" ? document.querySelector(what) : what(), whose);
     // A heading with nothing left under it goes too: More's, and the sidebar's on a wide screen
-    const left = e => e.matches("a, button") ? !e.classList.contains("tab-off") && (kind === "lily" || kind === "all" || !e.classList.contains("w-lily")) :
+    const left = e => e.matches("a, button") ? !e.classList.contains("tab-off") && !e.classList.contains("tab-gone") && (kind === "lily" || kind === "all" || !e.classList.contains("w-lily")) :
       [...e.querySelectorAll("[data-go]")].some(left);
     for (const h of document.querySelectorAll("#s-more h3, #nav-more h4")) {
       let any = false, n = h.nextElementSibling;

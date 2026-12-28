@@ -17,7 +17,7 @@ FIRMWARE = os.environ.get("RFOUNDRY_CHECKOUT", os.path.join(tp.TOP, "..", "tropo
 DM32 = os.access(os.path.join(FIRMWARE, "tests", "host", "navSim"), os.X_OK)
 UNITS = {"Auto": "by what is plugged in", "DM-32UV": "2 m + 70 cm, FM and DMR", "T-Beam Supreme": "SX1262, 865 MHz", "T-Deck": "SX1262, 865 MHz",
          "T-Display P4": "SX1262, 433 MHz", "All": "every page and setting"}
-ANY = ["Band plans", "APRS", "Packet radio", "Weather station", "Mail", "The tablet"]           # whichever it is, and with none
+ANY = ["Band plans", "APRS", "Packet radio", "Mail", "The tablet"]           # whichever it is, and with none
 NO_RADIO = ["Repeater maps", "Satellites", "Callsign and pictures", "Headset jack"]            # a DM-32UV's, that do without one too
 OWN = ["DMR data", "Firmware", "Codeplug", "Codeplug backups"]                                  # nobody else's
 # What can be seen: More's rows, the tabs of Messages, the ways to send a photo, the cards of Pictures; and the headings with nothing under them

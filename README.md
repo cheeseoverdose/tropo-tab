@@ -87,6 +87,7 @@ is different here:
 | A USB or Pi camera | The tablet's own, back or front; what it sees is on the Camera page for as long as that is open |
 | Maps loaded from the T-Deck's card in a reader | The T-Deck's card in the tablet's slot: the sea-floor map whole, and the aerial photos up to zoom 13, for an overview (about 15 m to a pixel): what is closer in is left on the card |
 | The 3D sea floor | The same map, fetched once over Wi-Fi (278 MB) and kept, opening at Whitianga. It is drawn in a way the tablet's chip can keep up with: each square of the ground painted once, and only shown while the map moves (`web/sea3d-light.js`). The foot of **Layers** says how fast that goes. It has fewer numbers on it than the Pi's: a depth over 50 m, and a pinnacle or a reef whose top is deeper than 60, only when it is zoomed right in, to about a kilometre across |
+| **More > Weather station** | **Weather**, on the bar: the Kestrel and more, [below](#the-weather) |
 | | **Web**, on the bar: the tablet's own web browser. It opens over Tropo, with what was open in it; the tablet's Home button brings Tropo back where it has the tablet to itself |
 | Updates itself from GitHub | The same, through Android's installer |
 | A home station for mail | Works while the app runs. A Pi that is always on is the better home station |
@@ -97,6 +98,31 @@ programs.
 It keeps running with the screen off while the radio is plugged in, with a notice in the bar at the top; it stops by itself 15
 minutes after you leave it with nothing plugged in and nothing to do. **Stop** on the notice, or under The tablet, stops it at
 once. It says so when the battery is down to 15 % with the radio plugged in.
+
+## The weather
+
+**Weather**, on the bar beside GPS, has six parts:
+
+| | What it shows | From |
+|---|---|---|
+| **Kestrel** | the DROP's readings, and the bridge that passes them to the radio | the tablet's Bluetooth |
+| **Tides** | the next high and low where you are, the sea's height now and through the day ahead (a finger on the curve reads it off), and the highs and lows of any day | worked out on the tablet with no internet, for 192 places round New Zealand, from LINZ's tide tables: 1.4 minutes and 3.3 cm off them, on the whole. Not for navigation |
+| **Radar** | rain over Coromandel and the Bay of Plenty, the North Island or New Zealand: the last two hours, a picture every ten minutes, over a simple map | [RainViewer](https://www.rainviewer.com/) |
+| **Satellite** | cloud over the same: the last three hours, every half hour, by day and by night | Japan's Himawari, by NASA's [GIBS](https://www.earthdata.nasa.gov/gibs) |
+| **Ducting** | how far VHF and UHF may carry: forecast maps for six days, and the past week's. A tap on the map is the next one | William R. Hepburn's [DX Info Centre](https://www.dxinfocentre.com/tropo_aus.html), only once it is switched on |
+| **Solar** | storms of the sun's, now and for three days ahead, with what they do to GPS and to HF radio | [NOAA's Space Weather Prediction Center](https://www.swpc.noaa.gov/) |
+
+A solar storm that GPS may feel, grade 3 of 5 and up, is also said at the top of the Summary, with a mark on the bar, from the time it is
+forecast until it is over. The tablet asks for the forecast every three hours while it is on the internet, and away from it the last
+one stands. It says when that is from.
+
+The radar and the satellite are fetched while they are looked at, and again every few minutes for as long as they are.
+
+**The ducting maps are Mr Hepburn's, and free for personal hobby use only.** His
+[licence](https://www.dxinfocentre.com/licence.htm) doesn't want them put up anywhere else, apps included. So Tropo Tab has none of them
+in it, and this part is off until you switch it on. Then your own tablet fetches them from his site for you, twice a day at the
+most, as you would by opening his page; keeps what his page shows that day and nothing older; and shows them in its own window
+alone, not to a phone or a computer that it lets in. If you make something of this app that others use, ask him first.
 
 ## The tablet to itself
 
@@ -130,7 +156,9 @@ What Linux gives the Pi, and Android doesn't, has a stand-in in `app/src/main/py
 
 The page is the Pi's too: `page.py` puts "the tablet" where it says "the Pi", and `web/tab.js` and `web/tab.css` add the
 tablet's own cards and fit it to the screen. `web/tab-unit.js` is the switch between the radios: whose each page is stands in a table
-at its top, and another radio is a line there. A change of words over there that `page.py` no longer finds fails
+at its top, and another radio is a line there. `web/tab-weather.js` is the Weather tab, `weather.py` what it asks of the internet, and
+`web/tides.js` the tides, [Tropo Deck](https://github.com/cheeseoverdose/tropo-deck)'s in JavaScript; `tools/weather_data.js` makes the data
+that comes with them. A change of words over there that `page.py` no longer finds fails
 `tests/test_words.py`.
 
 The 3D sea floor's page stays the Pi's as well, but for its drawing. The Pi leaves that to the chip of the phone that looks at it,
@@ -173,6 +201,7 @@ python3 tests/run_here.py --firmware ../tropo      # the page, at the address it
 | `tests/pi_suite.py` | Tropo Pi's own tests, on the stand-ins |
 | `tests/test_words.py` | that nothing on the page still says "the Pi" |
 | `tests/test_page.py` | the page in Chrome, as a finger uses it: the bar, the camera, Tropo Chat with a pretend P4, a T-Deck's card loaded and both its maps then on the map, the 3D sea floor against the Pi's picture of it, its reading in C against the Pi's |
+| `tests/test_weather.py` | the tides against LINZ's own tables, and all that is asked of NOAA, RainViewer, NASA and the DX Info Centre, of pretend ones (`pretend_weather.py`) that answer as those do. `test_page.py` goes through the tab itself with them |
 | `tests/test_unit.py` | the switch between the radios, in Chrome: each one's pages and no other's, plugged in, swapped and unplugged, and a T-Beam Supreme's settings and messages through the page |
 | `tests/on_device.py` | the app itself, on an emulator |
 | `tests/on_own.py` | Tropo with the tablet to itself, on an emulator; with `--os`, Tropo OS from its first start |
@@ -200,7 +229,8 @@ python3 tests/run_here.py --firmware ../tropo      # the page, at the address it
 - **A Kestrel DROP** that isn't there, on the air of an emulator with Android 17 (`tests/pretend_drop.py`): found within seconds, read, lost,
   found again, with the screen off too.
 
-**Not yet**: writing to a real radio (a codeplug, firmware), a real T-Beam Supreme, the headset jack and a real Kestrel.
+**Not yet**: the Weather tab's radar, satellite and ducting maps from the real services, which can't be reached from where this was written:
+they were built from what those say of themselves, and tried with pretend ones. Nor writing to a real radio (a codeplug, firmware), a real T-Beam Supreme, the headset jack or a real Kestrel.
 Back the codeplug up before the first one is written, and leave installing firmware to the Pi or RadioFoundry's web page
 until that has been tried.
 

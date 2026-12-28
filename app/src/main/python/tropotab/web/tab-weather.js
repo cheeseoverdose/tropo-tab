@@ -1,0 +1,458 @@
+// tab-weather.js - the Weather tab, on the bar beside GPS, and its parts under a row of buttons: the Kestrel as it was under
+// More, the tides, the rain radar, the satellite, William Hepburn's ducting maps, and the sun's storms. It comes after the
+// page's script, tab.js and tides.js, and uses their functions. The tides are worked out here; the rest is asked of the
+// panel (weather.py) while it is looked at, and the radar's and the satellite's pictures straight of who makes them.
+"use strict";
+(() => {
+  const APP = window.TropoTab || null, NZ = "Pacific/Auckland", sec = $("s-wx");
+  const make = html => { const t = document.createElement("template"); t.innerHTML = html.trim(); return t.content.firstChild; };
+  const kept = k => { try { return localStorage.getItem(k); } catch (e) { return null; } };
+  const keep = (k, v) => { try { if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch (e) { /* no storage */ } };
+  const PARTS = [["kes", "Kestrel"], ["tide", "Tides"], ["rad", "Radar"], ["sat", "Satellite"], ["duct", "Ducting"], ["sun", "Solar"]];
+  const P = {};                         // what each does when it is opened and left: { start, stop }
+  let part = PARTS.some(p => p[0] === kept("wx.part")) ? kept("wx.part") : "kes", live = null, online = true;
+
+  // The time in New Zealand, wherever the tablet thinks it is: the tides, the maps and the storms are all told by it
+  const f12 = new Intl.DateTimeFormat("en-NZ", { timeZone: NZ, hour: "numeric", minute: "2-digit", hour12: true }), fHour = new Intl.DateTimeFormat("en-NZ", { timeZone: NZ, hour: "numeric", hour12: true }),
+    fDay = new Intl.DateTimeFormat("en-NZ", { timeZone: NZ, weekday: "short", day: "numeric", month: "short" }), fWeek = new Intl.DateTimeFormat("en-NZ", { timeZone: NZ, weekday: "short" }),
+    fKey = new Intl.DateTimeFormat("en-CA", { timeZone: NZ, year: "numeric", month: "2-digit", day: "2-digit" });
+  const clockAt = t => f12.format(t * 1000), hourAt = t => fHour.format(t * 1000), keyOf = t => fKey.format(t * 1000), now = () => Date.now() / 1000;
+  const keyPlus = (k, n) => new Date(Date.parse(k + "T12:00:00Z") + n * 864e5).toISOString().slice(0, 10);
+  const dayText = k => { const d = keyOf(now()); return k === d ? "Today" : k === keyPlus(d, 1) ? "Tomorrow" : k === keyPlus(d, -1) ? "Yesterday" :
+    new Date(k + "T12:00:00Z").toLocaleDateString("en-NZ", { timeZone: "UTC", weekday: "short", day: "numeric", month: "short" }); };
+  const said = t => (keyOf(t) === keyOf(now()) ? "" : keyOf(t) === keyPlus(keyOf(now()), 1) ? "tomorrow " : fWeek.format(t * 1000) + " ") + clockAt(t);
+  // From one hour to another: "from 10 am to 7 pm tomorrow", "from Wed 10 am to Thu 7 am"
+  const dayWord = k => k === keyOf(now()) ? "today" : k === keyPlus(keyOf(now()), 1) ? "tomorrow" : k === keyPlus(keyOf(now()), -1) ? "yesterday" : "on " + dayText(k).split(",")[0];
+  const between = (a, b) => keyOf(a) === keyOf(b - 1) ? `from ${hourAt(a)} to ${keyOf(b) === keyOf(a) ? hourAt(b) : "midnight"} ${dayWord(keyOf(a))}` : `from ${fWeek.format(a * 1000)} ${hourAt(a)} to ${fWeek.format(b * 1000)} ${hourAt(b)}`;
+  const span = s => { const m = Math.max(1, Math.round(s / 60)), h = Math.floor(m / 60); return h ? h + " h" + (m % 60 ? " " + m % 60 + " min" : "") : m + " min"; };
+  const link = (text, url) => { const a = make("<a target='_blank' rel='noreferrer'></a>"); a.textContent = text; a.href = url; return a; };
+  // Where you are: the radio's GPS, else where it last was, else Whitianga
+  const here = () => { if (gfix) { keep("wx.at", JSON.stringify(gfix)); return gfix; }
+    try { const v = JSON.parse(kept("wx.at")); if (v && isFinite(v.lat) && isFinite(v.lon)) return v; } catch (e) { /* none */ } return { lat: -36.8333, lon: 175.7, guess: true }; };
+
+  // --- Its place: on the bar, and no longer a row under More ---
+  const button = make(`<button data-s="s-wx" id="tab-wx"><svg viewBox="0 0 24 24"><path d="M7.200 19.500h9.300a3.700 3.700 0 0 0 .6-7.350 5.400 5.400 0 0 0-10.300-1.250A4.350 4.350 0 0 0 7.200 19.500z"/>
+    <path d="M12.500 5.200a4 4 0 0 1 6.900 3.900M16 2v.9M21.300 4.300l-.7.6M22 9.300h-.9"/></svg>Weather<span class="badge" id="n-wx" hidden>!</span></button>`);
+  button.onclick = () => go("s-wx");
+  document.querySelector('nav button[data-s="s-gps"]').after(button);
+  document.querySelector('#s-more a[data-go="s-wx"]').classList.add("tab-gone");       // (the page still writes in it)
+  document.querySelector('#nav-more [data-s="s-wx"]').remove();
+  delete sec.dataset.tab; sec.dataset.title = "Weather";
+  const row = document.querySelector('#s-sum a[data-go="s-wx"]');       // the Summary's line has what the Kestrel reads
+  row.addEventListener("click", () => pick("kes"), true);
+
+  const seg = make("<div class='seg3' id='wx-seg' role='tablist'></div>"), kes = make("<div class='wx-part' id='wx-kes'></div>");
+  kes.append(...sec.childNodes); sec.append(seg, kes);
+  for (const [id, name] of PARTS) {
+    const b = make("<button role='tab'></button>"); b.dataset.p = id; b.textContent = name; b.onclick = () => pick(id); seg.append(b);
+    if (id !== "kes") sec.append(make(`<div class="wx-part" id="wx-${id}"></div>`));
+  }
+  seg.lastChild.append(make("<span class='badge' id='wx-sunb' hidden>!</span>"));
+  P.kes = {};
+  function pick(id) {
+    part = id; keep("wx.part", id);
+    for (const b of seg.children) { b.classList.toggle("on", b.dataset.p === id); b.setAttribute("aria-selected", b.dataset.p === id); }
+    for (const [p] of PARTS) hid($("wx-" + p), p !== id);
+    turn();
+  }
+  function turn() {
+    const on = cur === "s-wx" && !document.hidden ? part : null;
+    if (on === live) return;
+    if (live && P[live].stop) P[live].stop();
+    live = on;
+    if (live && P[live].start) P[live].start();
+  }
+  const offline = what => "The tablet isn't on the internet. " + what;
+
+  // --- Tides -----------------------------------------------------------------------------------------------------------------------
+  P.tide = (() => {
+    const box = $("wx-tide");
+    box.append(make(`<div class="card td-top"><div><div class="hd"><b id="td-name">–</b><button id="td-other">Another place</button></div>
+      <p class="note" id="td-where"></p><div class="td-next" id="td-next"></div><p id="td-now"></p></div><div id="td-curve"></div></div>`),
+      make(`<div class="card" id="td-places" hidden><h2>Whose tides</h2><input type="search" id="td-find" placeholder="Find a place" autocomplete="off">
+        <div class="list" id="td-list"></div></div>`),
+      make(`<div class="card"><div class="hd"><h2>Day by day</h2><input type="date" id="td-date" aria-label="Go to a day"></div><div id="td-days"></div>
+        <div class="btns"><button id="td-back">Earlier</button><button id="td-today">Today</button><button id="td-on">Later</button></div></div>`),
+      make(`<p class="note">Worked out on the tablet, with no internet, from LINZ's tide tables and Nautical Almanac (Toitū Te Whenua Land Information New Zealand,
+        CC BY 4.0). Heights are above chart datum, about the lowest the tide gets. Wind and air pressure move the real sea off them. Not for navigation:
+        LINZ's own tables are.</p>`));
+    let place = -1, mine = kept("wx.tide"), first = null, t = null, loading = null, spot = null;
+    const load = () => loading = loading || fetch("/tides.json").then(r => { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); }).then(j => Tides.set(j)).catch(e => { loading = null; throw e; });
+    const choose = () => { const at = here(), i = mine ? Tides.find(mine) : -1; place = i >= 0 ? i : Tides.near(at.lat, at.lon)[0][0]; };
+
+    function draw() {
+      const n = now(), p = Tides.place(place), near = Tides.turns(place, n - 32 * 3600, n + 50 * 3600), at = here();
+      const k = near.findIndex(x => x.t > n), a = near[k - 1], b = near[k];
+      txt($("td-name"), p.name);
+      txt($("td-where"), (mine ? "The place you picked." : at.guess ? "No GPS position yet, so this is Whitianga's." : "The nearest to you, " + Math.max(1, Math.round(Tides.km(place, at.lat, at.lon))) + " km away.") +
+        (p.by ? " It goes by the tide at " + p.by + (p.about ? ", roughly." : ".") : ""));
+      const next = $("td-next"), high = near.find(x => x.t > n && x.high), low = near.find(x => x.t > n && !x.high);
+      next.replaceChildren(...[high, low].sort((x, y) => x.t - y.t).map(x => { const d = make("<div><small></small><b></b><span></span></div>");
+        d.children[0].textContent = x.high ? "Next high" : "Next low"; d.children[1].textContent = said(x.t); d.children[2].textContent = x.m.toFixed(1) + " m, in " + span(x.t - n); return d; }));
+      txt($("td-now"), "Now " + Tides.between(a, b, n).toFixed(1) + " m and " + (b.high ? "rising." : "falling."));
+      curve(near, n);
+    }
+    // The sea's height from 6 hours ago to 24 on; a finger on it reads it off
+    function curve(list, n) {
+      const el = $("td-curve"), W = Math.max(280, el.clientWidth || 560), H = 210, L = 30, T = 34, B = 26, from = n - 6 * 3600, to = n + 24 * 3600, X = t => L + (t - from) / (to - from) * (W - L - 8);
+      const top = Math.max(...list.map(x => x.m)) + 0.15, bot = Math.min(0, ...list.map(x => x.m)), Y = m => T + (top - m) / (top - bot) * (H - T - B - 26);
+      const at = t => { const k = Math.max(1, list.findIndex(x => x.t > t)); return Tides.between(list[k - 1], list[k], t); };
+      let d = "", s = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="The tide from six hours ago to a day on">`;
+      for (let m = 0; m <= top; m++) s += `<line class="g" x1="${L}" x2="${W - 8}" y1="${Y(m)}" y2="${Y(m)}"/><text class="x" x="${L - 8}" y="${Y(m) + 4}" text-anchor="end">${m}</text>`;
+      s += `<text class="x" x="${L - 8}" y="14" text-anchor="end">m</text>`;
+      for (let t = Math.ceil(from / 3600) * 3600; t < to; t += 3600) { const h = Number(new Intl.DateTimeFormat("en-GB", { timeZone: NZ, hour: "2-digit", hourCycle: "h23" }).format(t * 1000));
+        if (h % (W < 420 ? 12 : 6)) continue; s += `<line class="g" x1="${X(t)}" x2="${X(t)}" y1="${T}" y2="${H - B}"/><text class="x" x="${X(t)}" y="${H - 8}" text-anchor="middle">${h === 0 ? fWeek.format(t * 1000) : h === 12 ? "noon" : hourAt(t)}</text>`; }
+      for (let t = from; t <= to + 1; t += 600) d += (d ? "L" : "M") + X(t).toFixed(1) + " " + Y(at(t)).toFixed(1);
+      s += `<path class="w" d="${d}L${X(to)} ${H - B}L${X(from)} ${H - B}Z"/><path class="l" d="${d}"/>`;
+      for (const x of list) if (x.t > from + 3000 && x.t < to - 3000 && (spot === null || Math.abs(X(x.t) - X(spot)) > 92)) {
+        const y = Y(x.m) + (x.high ? -22 : 18), by = spot === null && Math.abs(X(x.t) - X(n)) < 36 ? x.t < n ? "end" : "start" : "middle";       // (beside the line at now, not under it)
+        const o = by === "end" ? X(n) - 7 : by === "start" ? X(n) + 7 : Math.min(W - 40, Math.max(L + 30, X(x.t)));
+        s += `<text class="h" x="${o}" y="${y}" text-anchor="${by}">${clockAt(x.t)}</text><text class="x" x="${o}" y="${y + 14}" text-anchor="${by}">${x.m.toFixed(1)} m</text>`; }
+      const show = spot === null ? n : spot, m = at(show), o = spot === null ? X(n) : Math.min(W - 70, Math.max(L + 62, X(show)));
+      s += `<line class="n" x1="${X(show)}" x2="${X(show)}" y1="18" y2="${H - B}"/><circle class="n" cx="${X(show)}" cy="${Y(m)}" r="5.500"/><text class="h" x="${o}" y="12" text-anchor="middle">${spot === null ? "Now" : clockAt(show) + ", " + m.toFixed(1) + " m"}</text></svg>`;
+      el.innerHTML = s;
+      el.onpointerdown = el.onpointermove = e => { if (e.type === "pointermove" && !e.buttons && e.pointerType !== "mouse") return;
+        const r = el.getBoundingClientRect(), t = from + ((e.clientX - r.left) / r.width * W - L) / (W - L - 8) * (to - from); if (t > from && t < to) { spot = t; curve(list, n); } };
+      el.onpointerup = el.onpointerleave = el.onpointercancel = () => { if (spot !== null) { spot = null; curve(list, now()); } };
+    }
+    function days() {
+      const k0 = first || keyOf(now()), a = Date.parse(k0 + "T00:00:00Z") / 1000 - 13 * 3600, list = Tides.turns(place, a, a + 8 * 86400), by = {};
+      for (const x of list) (by[keyOf(x.t)] = by[keyOf(x.t)] || []).push(x);
+      $("td-days").replaceChildren(...Array.from({ length: 7 }, (_, i) => { const k = keyPlus(k0, i), r = make("<div class='td-day'><b></b><div></div></div>"); r.firstChild.textContent = dayText(k);
+        for (const x of by[k] || []) { const s = r.lastChild.appendChild(make(`<span class="${x.high ? "hi" : "lo"}"><i>${x.high ? "▲" : "▼"}</i><em></em><small></small></span>`)); s.children[1].textContent = clockAt(x.t); s.children[2].textContent = x.m.toFixed(1) + " m"; }
+        return r; }));
+      if (document.activeElement !== $("td-date")) $("td-date").value = k0;
+    }
+    function places() {
+      const q = $("td-find").value.trim().toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, ""), at = here(), plain = s => s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+      const all = Tides.near(at.lat, at.lon).filter(([i]) => !q || plain(Tides.place(i).name).includes(q)).slice(0, q ? 40 : 12);
+      const b = (name, small, does, on) => { const e = make("<button><span><b></b><small></small></span></button>"); e.querySelector("b").textContent = name; e.querySelector("small").textContent = small; if (on) e.classList.add("sel"); e.onclick = does; return e; };
+      const take = name => { mine = name; keep("wx.tide", name); hid($("td-places"), true); $("td-find").value = ""; choose(); draw(); days(); };
+      $("td-list").replaceChildren(...(q ? [] : [b("Whichever is nearest", at.guess ? "It goes by the GPS, once there is a position" : "It goes by where you are", () => take(null), !mine)]),
+        ...all.map(([i, km]) => { const p = Tides.place(i); return b(p.name, Math.round(km) + " km" + (p.by ? ", by the tide at " + p.by : ""), () => take(p.name), mine === p.name); }));
+    }
+    $("td-other").onclick = () => { const el = $("td-places"); hid(el, !el.hidden); if (!el.hidden) { places(); scrollToEl(el); } };
+    $("td-find").oninput = places;
+    const step = n => { first = n === 0 ? null : keyPlus(first || keyOf(now()), n); days(); };
+    $("td-back").onclick = () => step(-7); $("td-on").onclick = () => step(7); $("td-today").onclick = () => step(0);
+    $("td-date").onchange = e => { if (/^\d{4}-\d\d-\d\d$/.test(e.target.value)) { first = e.target.value; days(); } };
+    async function go_() {
+      clearTimeout(t);
+      try { await load(); } catch (e) { txt($("td-name"), "The tides didn't load: " + e.message); t = setTimeout(go_, 3000); return; }
+      if (live !== "tide") return;
+      choose(); draw(); days();
+      t = setTimeout(go_, 30000);
+    }
+    addEventListener("resize", () => { if (live === "tide" && Tides.ready) draw(); });
+    return { start: go_, stop() { clearTimeout(t); spot = null; } };
+  })();
+
+  // --- The rain radar and the satellite: a simple map with their pictures of the last hours over it ---------------------------------
+  // n: the near one, which the radar is for; its box is west, south, east, north. z: the radar's zoom there (as near as it goes, or as few
+  // tiles as will do: RainViewer gives nobody more than 100 a minute, and all three are opened one after another), every: which of its frames
+  const VIEWS = { n: { name: "Coromandel and Bay of Plenty", box: [174.4, -38.65, 178.8, -35.95], z: 7, every: 1 }, i: { name: "North Island", box: [171.9, -41.85, 179.1, -34.25], z: 5, every: 1 },
+    z: { name: "New Zealand", box: [160.2, -47.9, 179.9, -30.5], z: 4, every: 2 } };
+  const mercY = la => Math.asinh(Math.tan(la * Math.PI / 180)) * 180 / Math.PI;
+  let coast = null;
+  const coasts = () => coast ? Promise.resolve(coast) : fetch("/wx-coast.json").then(r => { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); }).then(j => {
+    const ring = r => { const o = new Float32Array(r.length); let x = 0, y = 0; for (let i = 0; i < r.length; i += 2) { o[i] = (x += r[i]) / 1000; o[i + 1] = (y += r[i + 1]) / 1000; } return o; };
+    return coast = { land: j.land.map(ring), lakes: j.lakes.map(ring), towns: j.towns }; });
+  // Pictures from elsewhere, a few at a time, and no more in a minute than whose they are lets anybody have
+  function from(most) {
+    const wait = []; let on = 0, times = [], later = null;
+    function more() {
+      const t = Date.now(); times = times.filter(x => t - x < 60000);
+      while (wait.length && on < 4) {
+        if (times.length >= most) { clearTimeout(later); later = setTimeout(more, 1000); return; }
+        const w = wait.shift(); if (!w.wanted()) { w.not(new Error("left")); continue; }
+        const im = new Image(); let over = false;
+        const end = f => { if (over) return; over = true; clearTimeout(slow); on--; f(); more(); }, slow = setTimeout(() => { im.src = ""; end(() => w.not(new Error("slow"))); }, 45000);
+        on++; times.push(t);
+        if (w.open) im.crossOrigin = "anonymous";       // (one that is looked into: whether it is a picture at all)
+        im.onload = () => end(() => w.done(im)); im.onerror = () => end(() => w.not(new Error("none")));
+        im.referrerPolicy = "no-referrer"; im.src = w.url;
+      }
+    }
+    return (url, wanted, open) => new Promise((done, not) => { wait.push({ url, open, wanted, done, not }); more(); });
+  }
+  const rainPicture = from(95), spacePicture = from(Infinity);
+
+  // kind: "rad" or "sat". frames(view) gives [{ t, draw(ctx, w, h): a promise }], the newest last
+  function sky(kind, o) {
+    const box = $("wx-" + kind), card = make(`<div class="card sky"><div class="seg3 sky-v"></div><div class="sky-map"><canvas></canvas><canvas></canvas><canvas></canvas><div class="sky-say" hidden></div></div>
+      <div class="sky-bar"><button class="sky-play" aria-label="Play or stop"><svg viewBox="0 0 24 24"><path></path></svg></button><input type="range" min="0" max="0" value="0" aria-label="Which picture"><b></b></div></div>`);
+    box.append(card);
+    const [views, map, bar] = card.children, [under, mid, over] = map.children, say = map.lastChild, play = bar.children[0], slide = bar.children[1], label = bar.children[2], ways = o.ways || null;
+    let view = VIEWS[kept("wx." + kind)] ? kept("wx." + kind) : "n", way = null, W = 0, H = 0, sets = {}, at = -1, playing = !matchMedia("(prefers-reduced-motion: reduce)").matches, t = null, t2 = null, tFree = null, turnNo = 0, job = null, why = "", fixed = "", covered = false;
+    for (const [k, v] of Object.entries(VIEWS)) { const b = make("<button></button>"); b.dataset.v = k; b.textContent = v.name; b.onclick = () => { view = k; keep("wx." + kind, k); show(true); }; views.append(b); }
+    if (ways) { way = ways.some(w => w[0] === kept("wx." + kind + ".way")) ? kept("wx." + kind + ".way") : ways[0][0]; const s = make("<div class='seg3 sky-w'></div>");
+      for (const [k, name] of ways) { const b = make("<button></button>"); b.dataset.w = k; b.textContent = name; b.onclick = () => { way = k; keep("wx." + kind + ".way", k); show(true); }; s.append(b); } map.after(s); }
+    // The pictures of this view, drawn for the size it has now: those of the last two looked at are kept
+    const setOf = () => { const k = view + (way || ""); let s = sets[k]; if (!s || s.W !== W || s.H !== H) s = sets[k] = { W, H, frames: [], listed: 0 }; s.used = Date.now();
+      const rest = Object.keys(sets).filter(x => x !== k).sort((x, y) => sets[y].used - sets[x].used); for (const x of rest.slice(1)) delete sets[x]; return s; };
+    const ready = () => setOf().frames.filter(f => f.pic);
+    const box_ = () => VIEWS[view].box, Y = la => o.merc ? mercY(la) : la;
+    const X_ = lo => (lo - box_()[0]) / (box_()[2] - box_()[0]) * W, Y_ = la => (Y(box_()[3]) - Y(la)) / (Y(box_()[3]) - Y(box_()[1])) * H;
+
+    function size() {
+      const [x0, y0, x1, y1] = box_(), tall = (Y(y1) - Y(y0)) / (x1 - x0) / (o.merc ? 1 : Math.cos((y0 + y1) / 2 * Math.PI / 180)), most = innerWidth >= 1000 ? innerHeight - 170 : innerWidth > innerHeight ? innerHeight - 230 : innerHeight * 0.62;
+      let w = card.clientWidth - (innerWidth >= 1000 ? 288 : 28); if (w * tall > most) w = Math.max(200, most / tall);
+      const k = Math.min(devicePixelRatio || 1, 1.5), a = Math.round(w * k), b = Math.round(w * tall * k);
+      if (a === W && b === H) return false;
+      W = a; H = b; map.style.width = Math.round(w) + "px"; map.style.height = Math.round(w * tall) + "px";
+      for (const c of [under, mid, over]) { c.width = W; c.height = H; }
+      return true;
+    }
+    function base() {
+      const u = under.getContext("2d"), v = over.getContext("2d"), px = W / 570, path = (c, r) => { c.moveTo(X_(r[0]), Y_(r[1])); for (let i = 2; i < r.length; i += 2) c.lineTo(X_(r[i]), Y_(r[i + 1])); c.closePath(); };
+      u.fillStyle = o.sea; u.fillRect(0, 0, W, H); v.clearRect(0, 0, W, H);
+      u.beginPath(); for (const r of coast.land) path(u, r); u.fillStyle = o.land; u.fill();
+      u.beginPath(); for (const r of coast.lakes) path(u, r); u.fillStyle = o.sea; u.fill();
+      v.lineJoin = "round"; v.beginPath(); for (const r of coast.land) path(v, r); for (const r of coast.lakes) path(v, r);
+      if (o.halo) { v.strokeStyle = o.halo; v.lineWidth = 2.6 * px; v.stroke(); } v.strokeStyle = o.line; v.lineWidth = 1.1 * px; v.stroke();
+      v.font = `600 ${Math.round(12.5 * px)}px sans-serif`; v.textBaseline = "middle";
+      const dot = (x, y, r, fill) => { v.beginPath(); v.arc(x, y, r * px, 0, 7); v.fillStyle = fill; v.strokeStyle = "#000b"; v.lineWidth = 2 * px; v.stroke(); v.fill(); };
+      for (const [name, la, lo, on, way_] of coast.towns) if (on.includes(view)) {
+        const x = X_(lo), y = Y_(la), w = v.measureText(name).width, over = way_ === "a" || way_ === "b", b = y + (way_ === "a" ? -13 : way_ === "b" ? 14 : 0) * px;
+        const a = over ? Math.max(3 * px, Math.min(W - w - 3 * px, x - w / 2)) : (way_ === "r" ? x + w + 8 * px < W : x - w - 8 * px < 0) ? x + 6 * px : x - 6 * px - w;
+        dot(x, y, 2.2, "#fff"); v.strokeStyle = "#000b"; v.lineWidth = 3 * px; v.strokeText(name, a, b); v.fillStyle = "#e6eee9"; v.fillText(name, a, b); }
+      if (gfix && X_(gfix.lon) > 0 && X_(gfix.lon) < W && Y_(gfix.lat) > 0 && Y_(gfix.lat) < H) dot(X_(gfix.lon), Y_(gfix.lat), 4.5, "#66bb6a");
+      fixed = gfix ? gfix.lat.toFixed(3) + "," + gfix.lon.toFixed(3) : "";
+      covered = false; cover();
+    }
+    function cover() { if (o.cover && !covered && o.can()) { covered = true; o.cover(under.getContext("2d"), { view, W, H, X: X_, Y: Y_ }, () => live === kind); } }
+    function paint() {
+      const r = ready(), n = r.length, c = mid.getContext("2d"); at = Math.min(at < 0 ? n - 1 : at, n - 1);
+      slide.max = Math.max(0, n - 1); slide.value = at; slide.disabled = n < 2; play.disabled = n < 2;
+      play.querySelector("path").setAttribute("d", playing ? "M8 5v14M16 5v14" : "M8 5l11 7-11 7z");
+      c.clearRect(0, 0, W, H);
+      if (n) { c.globalAlpha = o.alpha; c.drawImage(r[at].pic, 0, 0); c.globalAlpha = 1; txt(label, said(r[at].t) + (at === n - 1 ? ", newest" : "")); } else txt(label, "–");
+      const wait = job ? setOf().frames.filter(f => !f.pic && !f.none && !f.bad).length : 0, old = n ? now() - r[n - 1].t : 0;
+      const s = !online && !n ? offline(o.needs) : why && !n ? why : !n ? "Loading…" : !online ? "Not on the internet: these are from " + ago(old) : why ? why : wait ? "Loading " + wait + " more…" : "";
+      txt(say, s); hid(say, !s);
+    }
+    function beat() {
+      clearTimeout(t); if (live !== kind) return;
+      const n = ready().length;
+      if (playing && n > 1) { at = (at + 1) % n; paint(); }
+      t = setTimeout(beat, playing && at === n - 1 ? 1800 : 450);
+    }
+    async function list() {                                     // which pictures there are, and the ones that aren't here yet
+      const me = job = {}, wanted = () => job === me && live === kind, v = VIEWS[view], s = setOf();
+      s.listed = Date.now();
+      try {
+        const got = await o.frames(way);
+        if (!wanted()) return;
+        why = ""; cover();
+        const was = new Map(s.frames.map(f => [f.t, f]));
+        s.frames = o.pick(got.list, v).map(f => Object.assign(was.get(f.t) || { t: f.t, pic: null }, { src: f, bad: false }));
+        const get = async f => {
+          const c = document.createElement("canvas"); c.width = W; c.height = H;
+          const ok = await o.draw(c, got, f.src, { view, W, H, X: X_, Y: Y_ }, wanted);
+          if (!wanted()) return;
+          const last = at < 0 || at >= ready().length - 1;
+          if (ok) { f.pic = c; if (last && !playing) at = -1; } else { f.none = ok === null; f.bad = !f.none; }
+          paint();
+        };
+        // The newest first, then back from there: what is seen first comes first
+        const todo = s.frames.filter(f => !f.pic && !f.none).reverse();
+        await Promise.all([0, 1, 2].map(async () => { while (todo.length && wanted()) await get(todo.shift()); }));
+        if (wanted() && !ready().length) why = o.none;
+      } catch (e) { if (wanted()) why = e.message; }
+      finally { if (job === me) { job = null; if (live === kind) paint(); } }
+    }
+    const look = () => { clearTimeout(t2); if (live !== kind) return;
+      if (coast && (gfix ? gfix.lat.toFixed(3) + "," + gfix.lon.toFixed(3) : "") !== fixed) base();
+      if (online && !job && Date.now() - setOf().listed > (why ? 60000 : o.again)) list(); else paint();
+      t2 = setTimeout(look, 5000); };
+    async function show(other) {
+      if (other) { job = null; at = -1; why = ""; }
+      for (const b of views.children) b.classList.toggle("on", b.dataset.v === view);
+      if (ways) for (const b of card.querySelectorAll(".sky-w button")) b.classList.toggle("on", b.dataset.w === way);
+      try { await coasts(); } catch (e) { txt(say, "The map didn't load: " + e.message); hid(say, false); return; }
+      if (live !== kind) return;
+      size(); base(); paint(); look(); beat();
+    }
+    play.onclick = () => { playing = !playing; if (!playing) at = -1; paint(); beat(); };
+    slide.oninput = () => { playing = false; at = Number(slide.value); paint(); };
+    map.onclick = () => { if (ready().length > 1) { playing = !playing; paint(); beat(); } };
+    addEventListener("resize", () => { if (live === kind && coast && size()) show(true); });
+    P[kind] = { start() { clearTimeout(tFree); show(); }, stop() { job = null; clearTimeout(t); clearTimeout(t2); tFree = setTimeout(() => { sets = {}; at = -1; }, 300000); } };
+    box.append(...o.notes());
+    return { paint };
+  }
+  const note = (...a) => { const p = make("<p class='note'></p>"); p.append(...a); return p; };
+  const tile = (lo, la, z) => [(lo + 180) / 360 * 2 ** z, (1 - Math.asinh(Math.tan(la * Math.PI / 180)) / Math.PI) / 2 * 2 ** z];
+  // The radar's tiles over a map: each drawn where it belongs, as soon as it is here. true when any came
+  async function tiles(c, v, z, url, wanted) {
+    const b = VIEWS[v.view].box, [x0, y0] = tile(b[0], b[3], z), [x1, y1] = tile(b[2], b[1], z), jobs = [];
+    const lon = x => x / 2 ** z * 360 - 180, lat = y => Math.atan(Math.sinh(Math.PI * (1 - 2 * y / 2 ** z))) * 180 / Math.PI;
+    for (let x = Math.floor(x0); x < x1; x++) for (let y = Math.floor(y0); y < y1; y++) jobs.push(rainPicture(url(x, y), wanted).then(im => {
+      const a = v.X(lon(x)), t = v.Y(lat(y)); c.drawImage(im, a, t, v.X(lon(x + 1)) - a, v.Y(lat(y + 1)) - t); return true; }, () => false));
+    return (await Promise.all(jobs)).some(Boolean);
+  }
+  let radarHost = null;
+  sky("rad", { merc: true, sea: "#0d151c", land: "#222c34", line: "#9fb0bd", alpha: 0.9, again: 240000, needs: "The radar needs it.", none: "RainViewer's pictures didn't come. Trying again in a minute.",
+    async frames() { const j = await api("/api/tab/weather/radar"); if (j.error) throw new Error(j.error); radarHost = j.host; return { host: j.host, list: j.frames.map(([t, path]) => ({ t, path })) }; },
+    pick: (list, v) => list.filter((_, i) => (list.length - 1 - i) % v.every === 0),
+    draw: (c, got, f, v, wanted) => tiles(c.getContext("2d"), v, VIEWS[v.view].z, (x, y) => `${got.host}${f.path}/512/${VIEWS[v.view].z}/${x}/${y}/2/1_1.png`, wanted),
+    // Where no radar sees, darker (its own map of that): nothing there doesn't mean no rain
+    can: () => !!radarHost,
+    cover(u, v, wanted) { const c = document.createElement("canvas"); c.width = v.W; c.height = v.H; const z = Math.min(5, VIEWS[v.view].z);
+      tiles(c.getContext("2d"), v, z, (x, y) => `${radarHost}/v2/coverage/0/512/${z}/${x}/${y}/0/0_0.png`, wanted).then(ok => { if (ok && u.canvas.width === v.W && wanted()) { u.globalAlpha = 0.45; u.drawImage(c, 0, 0); u.globalAlpha = 1; } }); },
+    notes: () => [note("Rain as weather radars see it: light rain is blue, heavy rain yellow to red. The last two hours, a picture every ten minutes. Darker sea is where no radar reaches. Tap the map to stop it or play it."),
+      note("Radar pictures from ", link("RainViewer", "https://www.rainviewer.com/"), ". Coast: LINZ (CC BY 4.0) and Natural Earth.")] });
+
+  sky("sat", { merc: false, sea: "#05080b", land: "#10161b", line: "#ffd54f", halo: "#0009", alpha: 1, again: 300000, needs: "The satellite pictures need it.", none: "NASA's pictures didn't come. Trying again in a minute.",
+    ways: [["ir", "Clouds, day and night"], ["day", "By day, sharper"]],
+    async frames(way) { const j = await api("/api/tab/weather/satellite?kind=" + way); if (j.error) throw new Error(j.error);
+      return { wms: j.wms, layer: j.layer, list: Array.from({ length: 7 }, (_, i) => ({ t: j.newest - 1800 * (6 - i) })) }; },
+    pick: list => list,
+    // One picture for the whole map. One that is all of one shade is no picture: that time hasn't come out yet, or it is night
+    async draw(c, got, f, v, wanted) {
+      const b = VIEWS[v.view].box, w = Math.min(640, v.W), url = `${got.wms}?service=WMS&version=1.1.1&request=GetMap&layers=${got.layer}&styles=&format=image/jpeg&srs=EPSG:4326&bbox=${b.join(",")}` +
+        `&width=${w}&height=${Math.round(w * v.H / v.W)}&time=${new Date(f.t * 1000).toISOString().slice(0, 19)}Z`;
+      let im; try { im = await spacePicture(url, wanted, true); } catch (e) { if (!wanted()) return false; try { im = await spacePicture(url, wanted); } catch (e2) { return false; } }
+      const x = c.getContext("2d"); x.drawImage(im, 0, 0, v.W, v.H);
+      try { const s = document.createElement("canvas"); s.width = s.height = 24; const y = s.getContext("2d"); y.drawImage(im, 0, 0, 24, 24); const d = y.getImageData(0, 0, 24, 24).data; let lo = 255, hi = 0;
+        for (let i = 0; i < d.length; i += 4) { const g = d[i] + d[i + 1] + d[i + 2]; lo = Math.min(lo, g / 3); hi = Math.max(hi, g / 3); } if (hi - lo < 5) return null; } catch (e) { /* not to be looked into: taken as it is */ }
+      return true;
+    },
+    notes: () => [note("Japan's Himawari weather satellite, a picture every half hour of the last three hours. They come out some 40 minutes to an hour after they are taken. Day and night it shows how cold the cloud tops are: the higher a cloud the brighter, the highest coloured. By day there are sharper ones."),
+      note("Pictures from NASA's ", link("Global Imagery Browse Services", "https://www.earthdata.nasa.gov/gibs"), ", part of its Earth Science Data and Information System, from the Japan Meteorological Agency's satellite.")] });
+
+  // --- William Hepburn's ducting maps ----------------------------------------------------------------------------------------------
+  P.duct = (() => {
+    const box = $("wx-duct"), SITE = "https://www.dxinfocentre.com/tropo_aus.html";
+    box.append(make(`<div class="card" id="dk-off"><h2>Tropospheric ducting</h2>
+        <p style="margin:0">William R. Hepburn's maps of where VHF and UHF signals can carry far past the horizon, forecast six days ahead for Australia and New Zealand.</p>
+        <p class="note" id="dk-terms">They are his, and free for personal hobby use only: not to be passed on or put anywhere else. Switched on, this tablet fetches them straight from his
+          site, the DX Info Centre, twice a day, for you alone.</p>
+        <div class="btns"><button class="primary" id="dk-on">Switch them on</button><button class="dk-site">Open his page</button></div></div>`),
+      make(`<div class="card" id="dk-card" hidden><div class="hd"><h2 id="dk-t">–</h2><span class="val" id="dk-n"></span></div>
+        <img id="dk-im" alt="The ducting forecast" draggable="false"><div class="dk-by"><p class="note" id="dk-say" hidden></p>
+        <div class="sky-bar"><button id="dk-prev" aria-label="Back"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><input type="range" id="dk-slide" min="0" max="0" value="0" aria-label="Which map">
+          <button id="dk-next" aria-label="On"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button></div>
+        <div class="dk-days"><small>The past week</small><div id="dk-past"></div></div></div></div>`),
+      make(`<div id="dk-notes" hidden><p class="note">Tap the map for the next one. The time it is for is written on it in UTC: New Zealand is <span id="dk-utc"></span> hours ahead of that. The scale runs from 0,
+          nothing out of the ordinary, to 10 and more; from about 5 signals duct over most of the area. U marks unsettled places.</p>
+        <p class="note" id="dk-when"></p><p class="note">Forecast © William R. Hepburn, the DX Info Centre. For personal hobby use only.</p>
+        <div class="btns" style="margin-bottom:14px"><button class="dk-site">Open his page</button><button id="dk-stop">Switch them off</button></div></div>`));
+    let J = null, at = -1, t = null, was = "";
+    const all = () => J ? [...(J.past || []), ...(J.maps || [])] : [], src = m => "/tab/ducting/" + m.id + ".png?" + encodeURIComponent(J.made || J.looked || "");
+    const ahead = [new Image(), new Image()];
+    function draw() {
+      const on = !!(J && J.on), list = all(), n = list.length, away = !!(J && J.elsewhere);
+      hid($("dk-off"), !J || on); hid($("dk-card"), !on); hid($("dk-notes"), !on); hid($("dk-on"), away);
+      if (away) txt($("dk-terms"), "They are his, and free for personal hobby use only: Tropo shows them on the tablet's own screen, and nowhere else.");
+      if (!on) return;
+      const mark = list.map(m => m.id).join() + J.made; if (mark !== was) { was = mark; at = -1; }
+      if (at < 0 || at >= n) at = Math.min(n - 1, (J.past || []).length);              // the first of the forecast
+      const b = J.busy, say = b ? b[1] ? "Fetching the maps: " + b[0] + " of " + b[1] : "Asking his page…" : J.error ? J.error + ". What is here stays; it asks again." : n ? "" : online ? "Fetching them…" : offline("The maps come once it is.");
+      txt($("dk-say"), say); hid($("dk-say"), !say); cls($("dk-say"), "note" + (J.error && !b ? " warn" : ""));
+      hid($("dk-im"), !n); $("dk-slide").max = Math.max(0, n - 1); $("dk-slide").value = Math.max(0, at);
+      const there = z => Date.parse(new Date().toLocaleString("en-US", { timeZone: z })); txt($("dk-utc"), Math.round((there(NZ) - there("UTC")) / 36e5));
+      txt($("dk-when"), (J.looked ? "His page was asked " + ago(now() - J.looked) + ". " : "") + (J.next ? "The next time is after " + said(J.next) + "." : ""));
+      const past = $("dk-past"), pk = (J.past || []).map(p => p.id + p.t).join(); if (past.dataset.k !== pk) { past.dataset.k = pk;
+        past.replaceChildren(...(J.past || []).map((p, i) => { const e = make("<button></button>"); e.textContent = p.day.slice(0, 3); e.onclick = () => { at = i; draw(); }; return e; }),
+          ...((J.maps || []).length ? [(() => { const e = make("<button>Forecast</button>"); e.onclick = () => { at = J.past.length; draw(); }; return e; })()] : [])); }
+      const np = (J.past || []).length; [...past.children].forEach((e, i) => e.classList.toggle("on", i < np ? i === at : at >= np));
+      if (!n) { txt($("dk-t"), "Tropospheric ducting"); txt($("dk-n"), ""); return; }
+      const m = list[at]; txt($("dk-t"), m.day ? m.day + "'s map" : "Forecast"); txt($("dk-n"), m.day ? "" : (at - np + 1) + " of " + J.maps.length + " · hour " + m.h);
+      if ($("dk-im").getAttribute("src") !== src(m)) $("dk-im").src = src(m);
+      ahead[0].src = src(list[(at + 1) % n]); ahead[1].src = src(list[(at + n - 1) % n]);
+    }
+    const step = n => { const k = all().length; if (k) { at = (at + n + k) % k; draw(); } };
+    $("dk-im").onclick = $("dk-next").onclick = () => step(1); $("dk-prev").onclick = () => step(-1);
+    $("dk-slide").oninput = e => { at = Number(e.target.value); draw(); };
+    document.addEventListener("keydown", e => { if (live === "duct" && !e.target.closest("input, textarea") && (e.key === "ArrowRight" || e.key === "ArrowLeft")) step(e.key === "ArrowRight" ? 1 : -1); });
+    for (const b of box.querySelectorAll(".dk-site")) b.onclick = () => window.open(SITE, "_blank", "noreferrer");
+    const set = async on => { try { J = await api("/api/tab/weather/ducting", { body: { on } }); was = ""; draw(); look(); } catch (e) { toast(e.message); } };
+    $("dk-on").onclick = () => set(true);
+    $("dk-stop").onclick = async () => await ask("Switch the ducting maps off? The ones that are here go.", "Switch them off") && set(false);
+    async function look() {
+      clearTimeout(t); if (live !== "duct") return;
+      try { J = await api("/api/tab/weather/ducting"); draw(); } catch (e) { /* the status line says so */ }
+      t = setTimeout(look, J && J.on && (J.busy || !all().length) ? 1500 : 30000);
+    }
+    return { start: look, stop() { clearTimeout(t); } };
+  })();
+
+  // --- The sun's storms -------------------------------------------------------------------------------------------------------------
+  const STORM = ["quiet", "minor", "moderate", "strong", "severe", "extreme"];
+  const FOR_GPS = ["GPS should be fine.", "GPS should be fine.", "GPS should be fine.", "GPS may drop out or wander at times.", "GPS may be poor for hours.", "GPS may be poor for days."];
+  const FOR_HF = ["", "", "HF may fade on paths near the poles.", "HF may come and go.", "HF will be patchy.", "HF may be gone in many places for a day or two."];
+  const toneOf = g => g >= 4 ? "k4" : g >= 3 ? "k3" : g >= 1 ? "k1" : "k0";
+  const stormy = w => (w.level >= 4 ? "A" + (w.level === 5 ? "n extreme" : " severe") : "A strong") + " solar storm " + (w.now ? "is on now" + (w.to && w.to > now() ? ", forecast to last until " + said(w.to) : "") :
+    "is forecast " + between(w.from, w.to)) + ". " + FOR_GPS[w.level];
+  P.sun = (() => {
+    const box = $("wx-sun");
+    box.append(make(`<div class="card"><h2>Solar storms</h2><div class="big" id="sn-big" style="font-size:26px">–</div><p id="sn-now" style="margin:4px 0 0"></p>
+        <div id="sn-days"></div></div>`),
+      make(`<div class="card" id="sn-kpc" hidden><h2>The next three days, three hours at a time</h2><div id="sn-kp"></div></div>`),
+      make(`<div class="card"><h2>What a storm does</h2><p style="margin:0">Storms are graded 1 to 5. From 3 up they can trouble GPS on every receiver at once: this tablet's radio, a phone, a chartplotter.
+          HF radio suffers too. VHF and UHF between two of you carry on.</p>
+        <p class="note">Look here before a trip, while there is internet: away from it, no new warning can reach the tablet. A strong flare's radio blackout can't be warned of at all, as it arrives together with the flare's
+          light. And carry a paper map and a compass.</p></div>`),
+      make(`<p class="note" id="sn-src"></p>`));
+    let J = null, t = null;
+    function draw() {
+      const s = J && J.sun, w = J && J.warning;
+      if (!s) { txt($("sn-big"), J && J.error ? "Not known" : online ? "Asking…" : "Not known yet"); txt($("sn-now"), J && J.error ? J.error + "." : online ? "" : offline("The forecast comes once it is.")); return; }
+      const n = now(), old = n - s.at, rows = s.kp, ahead = rows.filter(r => r[0] + 10800 > n), top = Math.max(0, ...ahead.map(r => r[2])), gone = !ahead.length, G = old < 3 * 3600 ? s.now.g || 0 : 0;
+      txt($("sn-big"), gone ? "The forecast has run out" : w ? w.now ? "A storm now" : "A storm is coming" : top || G ? "A small storm" : "Quiet"); cls($("sn-big"), "big" + (w ? " warn" : ""));
+      txt($("sn-now"), gone ? "It was made " + ago(old) + ". " + (online ? "Asking for a new one." : offline("A new one comes once it is.")) : w ? stormy(w) + " " + FOR_HF[w.level] :
+        top || G ? "Nothing strong enough to trouble GPS is forecast." : "Nothing is forecast that would trouble GPS.");
+      const d0 = keyOf(n), line = k => { const its = ahead.filter(r => keyOf(r[0]) === k), g = Math.max(0, ...its.map(r => r[2])); return its.length ? [k, g] : null; };
+      $("sn-days").replaceChildren(...[0, 1, 2, 3].map(i => line(keyPlus(d0, i))).filter(Boolean).map(([k, g]) => { const r = make(`<div class="sn-day"><i class="${toneOf(g)}"></i><b></b><span></span></div>`);
+        r.children[1].textContent = dayText(k); r.children[2].textContent = (g ? STORM[g][0].toUpperCase() + STORM[g].slice(1) + " storm, " + g + " of 5. " : "Quiet. ") + FOR_GPS[g]; return r; }));
+      const flare = (s.ahead[0] || {}).blackout3; if (flare !== null && flare !== undefined && old < 86400) { const r = make("<p class='note'></p>"); r.textContent = "Chance of a strong flare in the next day, which would take HF radio out for about an hour in daylight: " + flare + " %."; $("sn-days").append(r); }
+      hid($("sn-kpc"), gone); if (!gone) bars(rows.filter(r => r[0] + 10800 > n - 9 * 3600), n);
+      $("sn-src").replaceChildren("Forecast by ", link("NOAA's Space Weather Prediction Center", "https://www.swpc.noaa.gov/"), ", fetched " + ago(old) + ". " + (J.error ? J.error + "." : "The tablet asks again every three hours while it is on the internet, and every ten minutes while this is open."));
+    }
+    // Kp, 0 to 9: how much the Earth's field is shaken. The dashed line is where GPS begins to feel it
+    function bars(rows, n) {
+      const W = Math.max(280, $("sn-kp").clientWidth || 560), H = 190, L = 26, T = 18, B = 24, step = Math.min(26, (W - L - 6) / rows.length), w = Math.min(20, step - 3), Y = k => T + (9 - k) / 9 * (H - T - B), base = Y(0);
+      let s = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="The Kp index, three hours at a time">`;
+      for (const k of [0, 3, 6, 9]) s += `<line class="g" x1="${L}" x2="${W - 6}" y1="${Y(k)}" y2="${Y(k)}"/><text class="x" x="${L - 7}" y="${Y(k) + 4}" text-anchor="end">${k}</text>`;
+      rows.forEach(([t, k, g, o], i) => {
+        const x = L + 4 + i * step, y = Math.min(base - 2, Y(k)), r = Math.min(4, (base - y) / 2);
+        if (i && keyOf(t) !== keyOf(rows[i - 1][0])) s += `<line class="g" x1="${x - 1.5}" x2="${x - 1.5}" y1="${T - 6}" y2="${H - B + 6}"/>`;
+        if (!i || keyOf(t) !== keyOf(rows[i - 1][0])) if (rows.filter(q => keyOf(q[0]) === keyOf(t)).length > 2) s += `<text class="x" x="${x}" y="${H - 6}">${dayText(keyOf(t))}</text>`;
+        s += `<path class="${toneOf(g)}${o === "o" ? " was" : ""}" d="M${x} ${base}V${y + r}a${r} ${r} 0 0 1 ${r} ${-r}h${w - 2 * r}a${r} ${r} 0 0 1 ${r} ${r}V${base}Z"><title>${said(t)}: Kp ${k.toFixed(1)}${g ? ", grade " + g : ""}</title></path>`;
+        if (g >= 3 && (!i || rows[i - 1][2] !== g)) s += `<text class="h" x="${x + w / 2}" y="${y - 5}" text-anchor="middle">${g}</text>`;
+        if (t <= n && t + 10800 > n) s += `<text class="h" x="${x + w / 2}" y="${Math.min(...rows.slice(Math.max(0, i - 2), i + 3).map(q => Y(q[1]) - (q[2] >= 3 ? 19 : 6)))}" text-anchor="middle">now</text>`;
+      });
+      const free = side => { const k = Math.ceil(165 / step); return !(side === "end" ? rows.slice(-k) : rows.slice(0, k)).some(r => r[1] > 6); }, side = free("end") ? "end" : free("start") ? "start" : null;
+      s += `<line class="r" x1="${L}" x2="${W - 6}" y1="${Y(6.67)}" y2="${Y(6.67)}"/>` + (side ? `<text class="x" x="${side === "end" ? W - 6 : L + 4}" y="${Y(6.67) - 5}" text-anchor="${side}">GPS may feel it from here</text>` : "") + "</svg>";
+      $("sn-kp").innerHTML = s;
+    }
+    async function look() {
+      clearTimeout(t); if (live !== "sun") return;
+      try { J = await api("/api/tab/weather/sun"); draw(); warn(J.warning); } catch (e) { /* the status line says so */ }
+      t = setTimeout(look, J && J.busy ? 1500 : 30000);
+    }
+    addEventListener("resize", () => { if (live === "sun") draw(); });
+    return { start: look, stop() { clearTimeout(t); } };
+  })();
+
+  // A storm that GPS may feel: at the top of the Summary, and a mark on the bar, wherever the page is
+  const band = make("<div class='portal' id='wx-warn' hidden><b></b><span></span><div class='btns' style='margin-top:10px'><button>See the forecast</button></div></div>");
+  $("s-sum").prepend(band);
+  band.querySelector("button").onclick = () => { pick("sun"); go("s-wx"); };
+  function warn(w) {
+    hid(band, !w); hid($("n-wx"), !w); hid($("wx-sunb"), !w);
+    if (w) { txt(band.children[0], w.now ? "Solar storm now. " : "Solar storm coming. "); txt(band.children[1], stormy(w)); }
+  }
+
+  // --- From the page and from tab.js ---
+  const went = window.go;
+  window.go = (id, quiet) => { went(id, quiet); turn(); };
+  document.addEventListener("visibilitychange", turn);
+  window.tropoWx = {
+    part: () => part,
+    // How the tablet is, each time tab.js has asked
+    tab(j) { online = !!(j.net && j.net.online) || !APP; warn(j.sun || null); },
+  };
+  pick(part);
+})();

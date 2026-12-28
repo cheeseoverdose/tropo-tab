@@ -29,6 +29,7 @@ sys.path[:0] = [HERE, os.path.join(TOP, "tropo-pi", "tests"), os.path.join(TOP, 
 import numpy as np  # noqa: E402
 from PIL import Image, ImageDraw  # noqa: E402
 
+import pretend_weather  # noqa: E402
 import run_here  # noqa: E402
 import test_sea3d_js as js  # noqa: E402
 
@@ -196,14 +197,14 @@ class TestPage(unittest.TestCase):
         self.fail("never came: %s; it is %r" % (what, pg.evaluate(what)))
 
     def test_the_bar(self):
-        """The web browser is on the bar with the pages, upright and sideways; in another device's browser it isn't"""
+        """The weather and the web browser are on the bar with the pages, upright and sideways; in another device's browser the web isn't"""
         h = self.tablet()
         for name, size, app in (("upright", (601, 893), True), ("sideways", (962, 532), True), ("elsewhere", (601, 893), False)):
             pg, bad = self.page(h, "/", size=size, app=app)
             self.until(pg, "typeof tropoTab !== 'undefined'")
             b = pg.evaluate("[...document.querySelectorAll('nav > button')].map(b => { const r = b.getBoundingClientRect(); "
                             "return [b.lastChild.nodeType === 3 ? b.lastChild.data : b.childNodes[1].data, Math.round(r.x), Math.round(r.y), Math.round(r.width), b.scrollWidth <= b.clientWidth]; })")
-            self.assertEqual([x[0] for x in b], ["Summary", "Messages", "Pictures", "GPS"] + ["Web"] * app + ["More"], name)
+            self.assertEqual([x[0] for x in b], ["Summary", "Messages", "Pictures", "GPS", "Weather"] + ["Web"] * app + ["More"], name)
             self.assertTrue(all(x[4] for x in b), (name, b))
             self.assertEqual(len({x[1 if name == "sideways" else 2] for x in b}), 1, (name, b))     # one column of them, or one row
             self.assertLessEqual(max(x[3] for x in b) - min(x[3] for x in b), 1, (name, b))
@@ -347,6 +348,141 @@ class TestPage(unittest.TestCase):
             pg.locator("#ask-ok").tap()
             self.until(pg, "document.querySelectorAll('#ct-list .bub.out').length === %d" % left, 10)
         self.assertNotIn("Nathan", [p["who"] for p in p4.state()["posts"]])
+        self.assertEqual(bad, [])
+
+    def test_the_weather_tab(self):
+        """The Weather tab as a finger goes through it: the Kestrel, the tides, the radar and the satellite with what they show where it
+        is on the map, the ducting maps once they are switched on, and a storm of the sun's that is said on the Summary too"""
+        sky = pretend_weather.Sky()
+        self.addCleanup(sky.__exit__)
+        with mock.patch.dict(os.environ, sky.env):
+            h = self.tablet(online=True, free=False)
+        pg, bad = self.page(h, "/")
+        part = lambda k: pg.locator("#wx-seg [data-p=%s]" % k).tap()                                                    # noqa: E731
+
+        def keep(name):
+            if os.environ.get("KEEP"):
+                pg.screenshot(path=os.path.join(os.environ["KEEP"], "weather-%s.png" % name), full_page=True)
+
+        def at(where, box, lat, lon, merc):
+            """The colour on the map there"""
+            im = Image.open(io.BytesIO(pg.locator(where + " .sky-map").screenshot())).convert("RGB")
+            y = (lambda d: math.asinh(math.tan(math.radians(d)))) if merc else (lambda d: d)
+            return im.getpixel((int((lon - box[0]) / (box[2] - box[0]) * im.width), int((y(box[3]) - y(lat)) / (y(box[3]) - y(box[1])) * im.height)))
+        near = (174.4, -38.65, 178.8, -35.95)
+        self.until(pg, "typeof tropoTab !== 'undefined' && !!S && !!S.bridge.reading")
+        self.assertTrue(pg.evaluate("document.getElementById('wx-warn').hidden && document.getElementById('n-wx').hidden"))
+        # The Kestrel is here, and no longer under More
+        pg.locator("#tab-wx").tap()
+        self.assertEqual(pg.evaluate("[cur, document.querySelector('nav button.on').textContent.trim(), document.getElementById('ttl').textContent, document.getElementById('back').hidden]"),
+                         ["s-wx", "Weather!", "Weather", True])
+        self.until(pg, "document.getElementById('w-t').textContent === '21.3°'", 10)
+        self.assertTrue(pg.locator("#b-restart").is_visible())
+        pg.evaluate("go('s-more')")
+        self.assertFalse(pg.locator("#s-more a[data-go=s-wx]").is_visible())
+        # The tides: Whitianga's until there is a position, then the nearest's, then a place that is picked, and any day
+        pg.evaluate("go('s-wx')")
+        part("tide")
+        self.until(pg, "document.getElementById('td-name').textContent === 'Whitianga'", 10)
+        said = pg.evaluate("""(() => { const n = Date.now() / 1000, q = Tides.turns(Tides.find("Whitianga"), n, n + 86400).slice(0, 2), f = new Intl.DateTimeFormat("en-NZ", { timeZone: "Pacific/Auckland", hour: "numeric", minute: "2-digit", hour12: true });
+            return [q.map(x => f.format(x.t * 1000)), [...document.querySelectorAll("#td-next b")].map(b => b.textContent), document.querySelectorAll("#td-days .td-day").length,
+              document.querySelectorAll("#td-days span").length, document.querySelectorAll("#td-curve path").length]; })()""")
+        self.assertTrue(all(b.endswith(a) for a, b in zip(said[0], said[1])), said)
+        self.assertEqual((said[2], said[4]), (7, 2))
+        self.assertTrue(26 <= said[3] <= 28, said)
+        keep("tides")
+        pg.evaluate("gfix = { lat: -37.67, lon: 176.17 }; go('s-sum'); go('s-wx')")
+        self.until(pg, "document.getElementById('td-name').textContent === 'Tauranga'", 5)
+        self.assertIn("The nearest to you", pg.locator("#td-where").inner_text())
+        pg.locator("#td-other").tap()
+        pg.locator("#td-find").fill("opotiki")
+        pg.locator("#td-list button").first.tap()
+        self.assertEqual(pg.locator("#td-name").inner_text(), "Ōpōtiki Wharf")
+        first = pg.evaluate("document.getElementById('td-date').value")
+        pg.locator("#td-on").tap()
+        self.assertEqual(pg.evaluate("(Date.parse(document.getElementById('td-date').value) - Date.parse('%s')) / 864e5" % first), 7)
+        # The radar: a shower that comes from the west and is over Whitianga now, on the map where Whitianga is
+        part("rad")
+        self.until(pg, "document.querySelector('#wx-rad input').max === '12' && document.querySelector('#wx-rad .sky-say').hidden", 30)
+        pg.locator("#wx-rad .sky-play").tap()
+        keep("radar-newest")
+        self.assertIn("newest", pg.locator("#wx-rad .sky-bar b").inner_text())
+        yellow = lambda c: c[0] > 190 and c[1] > 170 and c[2] < 90                                                     # noqa: E731
+        now, before = (-36.87, 175.63, True), (-36.88, 175.39, True)        # beside the town, clear of the coast and the names; and where it was
+        self.assertTrue(yellow(at("#wx-rad", near, *now)), at("#wx-rad", near, *now))
+        self.assertFalse(yellow(at("#wx-rad", near, *before)))
+        pg.locator("#wx-rad input").evaluate("e => { e.value = 9; e.oninput(); }")                                      # (half an hour ago)
+        self.assertTrue(yellow(at("#wx-rad", near, *before)), at("#wx-rad", near, *before))
+        self.assertFalse(yellow(at("#wx-rad", near, *now)))
+        self.assertEqual(len([a for a in sky.asked if a.startswith("/v2/radar/")]), 13 * 4)
+        keep("radar")
+        pg.locator("#wx-rad [data-v=i]").tap()
+        self.until(pg, "document.querySelector('#wx-rad .sky-v .on').dataset.v === 'i' && document.querySelector('#wx-rad input').max === '12' && document.querySelector('#wx-rad .sky-say').hidden", 30)
+        self.assertTrue(yellow(at("#wx-rad", (171.9, -41.85, 179.1, -34.25), *now)))
+        # The satellite: its newest is black, so the one before is the newest; the cloud over East Cape is there on the map
+        sky.blank = 1
+        part("sat")
+        self.until(pg, "document.querySelector('#wx-sat input').max === '5' && document.querySelector('#wx-sat .sky-say').hidden", 30)
+        pg.locator("#wx-sat .sky-play").tap()
+        self.assertGreater(min(at("#wx-sat", near, -37.45, 178.40, False)), 200)
+        self.assertLess(max(at("#wx-sat", near, -37.0, 176.6, False)), 90)
+        q = [a for a in sky.asked if "wms.cgi" in a]
+        self.assertTrue(len(q) == 7 and all("srs=EPSG:4326&bbox=174.4,-38.65,178.8,-35.95&" in a for a in q), q[:1])
+        keep("satellite")
+        # The ducting maps: only once they are switched on; a tap for the next one
+        part("duct")
+        self.until(pg, "!document.getElementById('dk-off').hidden", 5)
+        self.assertFalse([a for a in sky.asked if a.startswith("/dx/")])
+        self.assertIn("personal hobby use only", pg.locator("#dk-off").inner_text())
+        pg.locator("#dk-on").tap()
+        self.until(pg, "document.getElementById('dk-n').textContent === '1 of 29 · hour 6' && document.getElementById('dk-say').hidden && document.getElementById('dk-im').naturalWidth === 466", 40)
+        pg.locator("#dk-im").tap()
+        self.assertEqual(pg.locator("#dk-n").inner_text(), "2 of 29 · hour 9")
+        self.until(pg, "document.getElementById('dk-im').naturalWidth === 466 && document.getElementById('dk-im').src.includes('/f009.png')", 5)
+        self.assertEqual(pg.evaluate("document.querySelectorAll('#dk-past button').length"), 8)
+        pg.locator("#dk-past button").nth(6).tap()                                                                      # yesterday's
+        self.assertIn("'s map", pg.locator("#dk-t").text_content())
+        self.assertIn("William R. Hepburn", pg.locator("#dk-notes").inner_text())
+        keep("ducting")
+        # ... and in no other device's browser
+        self.assertEqual(h.ask("/api/tab/set", {"others": True})[0], 200)
+        code = h.ask("/api/tab")[1]["others"]["code"]
+        import http.client
+        c = http.client.HTTPConnection("127.0.0.1", 8080)
+        c.request("POST", "/tab/door", "code=" + code, {"Content-Type": "application/x-www-form-urlencoded"})
+        guest = c.getresponse().getheader("Set-Cookie").split("tab=")[1].split(";")[0]
+        self.assertEqual(h.ask("/api/tab/weather/ducting", cookie=guest)[1], {"ok": True, "on": False, "elsewhere": True})
+        self.assertEqual(h.ask("/tab/ducting/f006.png", raw=True, cookie=guest)[0], 404)
+        self.assertEqual(h.ask("/tab/ducting/f006.png", raw=True)[0], 200)
+        self.assertEqual(h.ask("/tab/ducting/..%2fducting.png", raw=True)[0], 404)
+        self.assertEqual(bad, [])
+        # A storm: said on the Summary, and a mark on the bar; its button opens the forecast
+        part("sun")
+        self.until(pg, "document.getElementById('sn-big').textContent === 'Quiet'", 10)
+        keep("solar-quiet")
+        h.close()
+        os.remove(os.path.join(self.tmp.name, "data", "weather", "sun.json"))
+        sky.storm = (5.67, 6.67, 7.67, 6.67, 5.0)
+        with mock.patch.dict(os.environ, sky.env):
+            h = self.tablet(online=True, free=False)
+        pg, bad = self.page(h, "/")
+        self.until(pg, "typeof tropoTab !== 'undefined' && !document.getElementById('wx-warn').hidden && !document.getElementById('n-wx').hidden", 30)
+        self.assertRegex(pg.locator("#wx-warn").inner_text(), r"^Solar storm coming\. A severe solar storm is forecast from .+\. GPS may be poor for hours\.")
+        keep("storm-summary")
+        pg.locator("#wx-warn button").tap()
+        self.until(pg, "cur === 's-wx' && document.getElementById('sn-big').textContent === 'A storm is coming'", 10)
+        self.assertEqual(pg.evaluate("document.querySelectorAll('#sn-kp path.k4').length + 10 * document.querySelectorAll('#sn-kp path.k3').length"), 21)
+        keep("storm")
+        # Away from the internet: the forecast stands, the tides are there, and the radar says why it isn't
+        h.given(online=False)
+        pg.evaluate("go('s-sum'); go('s-wx')")
+        time.sleep(15)                          # (how the network is, is asked every ten seconds, and the page asks every three)
+        part("rad")
+        self.until(pg, "/isn't on the internet/.test(document.querySelector('#wx-rad .sky-say').textContent)", 20)
+        part("sun")
+        self.until(pg, "document.getElementById('sn-big').textContent === 'A storm is coming'", 5)
+        part("tide")
+        self.until(pg, "document.getElementById('td-name').textContent !== '–'", 5)
         self.assertEqual(bad, [])
 
     def test_the_kestrel_that_isnt_there(self):

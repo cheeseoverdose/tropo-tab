@@ -163,6 +163,7 @@
     $("tab-boot").checked = j.boot;
     if (window.tropoOwn) tropoOwn.tab(j);
     if (window.tropoUnit) tropoUnit.tab(j.set);
+    if (window.tropoWx) tropoWx.tab(j);
     drawUp(); drawMaps(); drawBle(); drawDrop(); drawSide();
   }
   // Asked for often on the pages that show it, seldom otherwise
@@ -170,7 +171,7 @@
     clearTimeout(tabT);
     if (loading) { tabT = setTimeout(look, 500); return; }
     loading = true;
-    try { draw(await api("/api/tab" + (cur === "s-wx" && !document.hidden ? "?on=wx" : ""))); } catch (e) { /* the status line says so */ }
+    try { draw(await api("/api/tab" + (cur === "s-wx" && tropoWx.part() === "kes" && !document.hidden ? "?on=wx" : ""))); } catch (e) { /* the status line says so */ }
     loading = false;
     const l = T && T.maps.load, fast = l && l.running || T && T.update.get.running;
     tabT = setTimeout(look, document.hidden ? 15000 : fast ? 700 : ["s-pi", "s-gps", "s-wx", "s-cam", "s-msg"].includes(cur) ? 3000 : 10000);

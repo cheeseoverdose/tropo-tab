@@ -12,7 +12,7 @@ import threading
 import time
 import traceback
 
-from . import cards, door, droid, jobs, log, own, page, patches, paths, proc, serialport, settings, update, webp, worker
+from . import cards, door, droid, jobs, log, own, page, patches, paths, proc, serialport, settings, update, weather, webp, worker
 
 PORTS = range(8088, 8099)           # the panel's own address on the tablet: the first of these that is free
 OTHERS = 8080                       # ... and on its Wi-Fi, while it is open to other devices
@@ -118,6 +118,7 @@ class Panel:
         self.door = door.Door(paths.DATA)
         self.pages = page.Pages(folder)
         self.updates = update.Updates(self.tablet.about)
+        self.weather = weather.Weather()
         self.fetching = None
         self.guest = None                   # the second server, while the panel is open to other devices
         proc.add(systemctl=self.programs.ctl, journalctl=self._journal,
@@ -221,7 +222,8 @@ class Panel:
 
         for name, kind in (("tab.css", "text/css"), ("tab.js", "text/javascript"), ("tab-head.js", "text/javascript"),
                            ("tab-unit.js", "text/javascript"), ("tab-own.js", "text/javascript"), ("tab-save.js", "text/javascript"),
-                           ("sea3d-light.js", "text/javascript"), ("sea3d-reader.js", "text/javascript"),
+                           ("tab-weather.js", "text/javascript"), ("tides.js", "text/javascript"), ("tides.json", "application/json"),
+                           ("wx-coast.json", "application/json"), ("sea3d-light.js", "text/javascript"), ("sea3d-reader.js", "text/javascript"),
                            ("sea3d-wasm.js", "text/javascript")):
             app.add_url_rule("/" + name, "tab_" + name.replace(".", "_").replace("-", "_"),
                              lambda name=name, kind=kind: self._text(page.own(name), kind))
@@ -280,6 +282,32 @@ class Panel:
                 raise ValueError("op: look, get or put")
             return ok(update=self.updates.view())
 
+        @app.route("/api/tab/weather/<part>", methods=["GET", "POST"])
+        def api_tab_weather(part):
+            """What the Weather tab shows from the internet: sun, radar, satellite (?kind=ir or day), ducting (POST {"on"})"""
+            w = self.weather
+            if part == "sun":
+                return ok(**w.sun_view())
+            if part == "radar":
+                return ok(**w.radar())
+            if part == "satellite" and request.args.get("kind", "ir") in weather.LAYERS:
+                return ok(**w.satellite(request.args.get("kind", "ir")))
+            if part == "ducting":
+                if self.door.known() != "app":          # (his licence: shown to whoever has the tablet, passed on to nobody)
+                    return ok(on=False, elsewhere=True)
+                if request.method == "POST":
+                    w.duct_set((request.get_json(force=True) or {}).get("on") is True)
+                return ok(**w.duct_view())
+            abort(404)
+
+        @app.route("/tab/ducting/<name>.png")
+        def tab_ducting(name):
+            path = self.weather.duct_file(name)
+            if self.door.known() != "app" or not re.fullmatch(r"f\d{3}|p[1-7]", name) or not settings.get("ducting") or \
+                    not os.path.exists(path):
+                abort(404)
+            return send_file(path, mimetype="image/png", max_age=86400)
+
         @app.route("/tab/pdf/<name>")
         def tab_pdf(name):
             """One of NZART's PDFs in the window: Android's browser part shows none itself"""
@@ -326,7 +354,7 @@ class Panel:
             "battery", "charging", "battery_c", "free_mb", "may", "bluetooth", "jack", "listen", "uptime")},
             "cables": [{k: c[k] for k in ("name", "chip", "product", "allowed")} for c in n["cables"]],
             "maps": self.loader.view(), "set": settings.all(), "boot": droid.at_boot(), "update": self.updates.view(),
-            "net": {k: self.tablet.network()[k] for k in ("online", "free")}, "own": self.tablet.own(), "kestrel": self.kestrel(),
+            "net": {k: self.tablet.network()[k] for k in ("online", "free")}, "own": self.tablet.own(), "kestrel": self.kestrel(), "sun": self.weather.warning(),
             "others": {"on": others, "addresses": ["http://%s:%d" % (a, OTHERS) for a in n["addresses"]] if others else []}}
         if by == "app":
             v["others"]["code"] = self.door.code
@@ -473,7 +501,8 @@ def main():
         p.others()
     except ValueError as e:
         print(e, flush=True)
-    for name, f in (("camera", p.tp.cam_loop), ("mail", p.mailbox), ("fetch", p.fetches), ("tells", p.tells), ("chat", p.tp.CHAT.run)):
+    for name, f in (("camera", p.tp.cam_loop), ("mail", p.mailbox), ("fetch", p.fetches), ("tells", p.tells), ("chat", p.tp.CHAT.run),
+                    ("weather", p.weather.run)):
         threading.Thread(target=f, daemon=True, name=name).start()
     droid.panel_ready(at, p.door.key)
     print(time.strftime("%H:%M:%S"), "Tropo Tab %s at %s after %.1f s" % (p.tablet.about.get("version"), at,

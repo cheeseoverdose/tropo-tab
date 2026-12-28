@@ -459,7 +459,7 @@ class Tab(unittest.TestCase):
     def test_its_settings(self):
         v = self.ask("/api/tab")
         self.assertEqual(v["about"]["model"], "samsung SM-T380")
-        self.assertEqual(v["set"], {"others": False, "stay": False, "screen": True, "camera": "back", "unit": "auto"})
+        self.assertEqual(v["set"], {"others": False, "stay": False, "screen": True, "camera": "back", "ducting": False, "unit": "auto"})
         self.assertTrue(self.ask("/api/tab/set", {"stay": True, "boot": True})["boot"])
         self.assertTrue(self.ask("/api/tab")["set"]["stay"])
         self.ask("/api/tab/set", {"stay": False, "boot": False})

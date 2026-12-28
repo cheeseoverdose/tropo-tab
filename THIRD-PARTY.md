@@ -15,7 +15,15 @@ The app's own code is MIT licensed ([LICENSE](LICENSE)). It carries these, each 
 | [usb-serial-for-android](https://github.com/mik3y/usb-serial-for-android): the drivers for the cable's USB chip | `third_party/usb-serial-for-android` (a submodule) | MIT |
 | [Codec 2](https://github.com/drowe67/codec2) 1.2.0, the parts that modes 1300 and 700C use | `app/src/main/cpp/codec2` | LGPL-2.1 (`COPYING` beside it) |
 | [libwebp](https://github.com/webmproject/libwebp) | `third_party/libwebp` (a submodule) | BSD-3-Clause |
+| The tides of New Zealand | `web/tides.json` in `app/src/main/python/tropotab` | worked out of tide tables and the Nautical Almanac of Toitū Te Whenua Land Information New Zealand, CC BY 4.0 |
+| The coast, the lakes and the towns on the weather maps | `web/wx-coast.json`, the same | the North Island: Toitū Te Whenua Land Information New Zealand, CC BY 4.0. The rest: Natural Earth, public domain |
 | DejaVu Sans Bold | `app/src/main/python/tropotab/web` | the Bitstream Vera licence, its changes public domain |
+
+What the Weather tab shows from the internet isn't in the app: the tablet fetches it from who makes it. The storms of the sun's are
+forecast by NOAA's Space Weather Prediction Center (public domain). The rain is RainViewer's, for personal use. The satellite's pictures are
+the Japan Meteorological Agency's Himawari's: we acknowledge the use of imagery provided by services from NASA's Global Imagery Browse Services
+(GIBS), part of NASA's Earth Science Data and Information System (ESDIS). The ducting maps are © William R. Hepburn, for personal hobby
+use only ([README](README.md#the-weather)).
 
 Codec 2 is in the app as part of `libtropotab.so`, which `app/src/main/cpp` builds from the sources here: change them, build the
 app again, and it runs with yours.
