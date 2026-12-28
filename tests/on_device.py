@@ -362,7 +362,9 @@ def hands(d, g):
     g.run("document.querySelector('a[href=\"/gps/all.gpx\"]').click()")
     got = d.until(saved, lambda n: any(x.endswith(".gpx") for x in n), 30, "the GPX in Downloads")
     print("Saved in Downloads: %s" % " ".join(got), flush=True)
-    # A PDF: its pages in a window over the page, and its file kept by that window's Save
+    # A PDF: its pages in a window over the page, and its file kept by that window's Save. (NZART's own files first: when the
+    # last of them has come, what isn't on its list goes from that folder, and this test's PDF isn't)
+    d.until(lambda: d.ask("/api/nzart"), lambda v: v["fetched"] or v["error"], 240, "NZART's files")
     adb_put(pdf(), "files/data/nzart/files/Plan-2026.pdf")
     g.run("void window.open('/tab/pdf/Plan-2026.pdf', '_blank')")
     p = Page("/tab/pdf/Plan-2026.pdf")
@@ -370,12 +372,7 @@ def hands(d, g):
     time.sleep(3)
     d.shot("pdf")
     tap("Save")
-    try:
-        d.until(saved, lambda n: "Plan-2026.pdf" in n, 20, "the PDF in Downloads")
-    except AssertionError:
-        print(sh(r"ls -la /sdcard/Download; tr '>' '\n' < /sdcard/u.xml | grep -iE 'save|back'; logcat -d -t 1500 | "
-                 r"grep -iE 'tropo|InputDispatcher|ANR|touch|download' | grep -v avc | tail -60", check=False), flush=True)
-        raise
+    d.until(saved, lambda n: "Plan-2026.pdf" in n, 20, "the PDF in Downloads")
     assert sh("head -c 4 /sdcard/Download/Plan-2026.pdf") == "%PDF"
     sh("input keyevent 4")
     d.until(in_front, lambda w: "MainActivity" in w, 20, "back from the PDF")
