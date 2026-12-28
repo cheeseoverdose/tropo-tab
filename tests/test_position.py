@@ -119,9 +119,20 @@ class TestPhone(unittest.TestCase):
         except OSError:
             return False
 
+    def _open(self):
+        try:
+            socket.create_connection((self.addr, self.port), timeout=1).close()
+            return True
+        except OSError:
+            return False
+
     def test_a_phone_that_connects(self):
-        self.p.set(True)
-        self.assertTrue(until(lambda: not self._free()))
+        # (something else has the port at first: it is tried again)
+        with socket.create_server((self.addr, self.port)):
+            self.p.set(True)
+            self.assertTrue(until(lambda: "can't be listened on" in (self.p.why or "")))
+        self.assertTrue(until(self._open))
+        self.assertIsNone(self.p.why)
         for _ in range(3):                                          # (and comes back)
             c = socket.create_connection((self.addr, self.port))
             c.sendall(GGA[:20])

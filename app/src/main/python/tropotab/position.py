@@ -160,16 +160,25 @@ class Phone:
         """All of it in one: packets that are sent here, whoever connects here, and one connection to the phone"""
         udp = tcp = None
         into, talk, asked, turn = {}, None, -1e9, 0        # {socket: who}; the connection we made ourselves, when, and to which
+        tried = -1e9
         try:
-            try:
-                udp = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-                udp.bind((self.at, self.port))
-                tcp = socket.create_server((self.at, self.port), backlog=2)
-                self.why = None
-            except OSError as e:
-                self.why = "Port %d can't be listened on: %s" % (self.port, e.strerror)
             while self.on:
                 now = time.monotonic()
+                if (udp is None or tcp is None) and now - tried > 3:        # (and again, while something else has the port)
+                    tried = now
+                    try:
+                        if udp is None:
+                            s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+                            try:
+                                s.bind((self.at, self.port))
+                            except OSError:
+                                s.close()
+                                raise
+                            udp = s
+                        tcp = socket.create_server((self.at, self.port), backlog=2)
+                        self.why = None
+                    except OSError as e:
+                        self.why = "Port %d can't be listened on: %s" % (self.port, e.strerror)
                 if talk is not None and now - max(asked, self.nmea.said) > 2 * AGAIN_S:         # (it takes calls, but isn't a GPS; or has gone)
                     talk.close()
                     del into[talk]

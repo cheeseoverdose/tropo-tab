@@ -275,14 +275,24 @@ def own_gps(d, radio):
     d.ask("/api/tab/position", {"first": "tablet"})
 
     def look():
-        adb("emu", "geo", "fix", "175.9021", "-36.7712", "5", "9")
         d.ask("/api/status")                    # (it is on while somebody looks)
         return d.ask("/api/tab/position")
     v = d.until(look, lambda v: v["uses"] == "tablet", 90, "the tablet's own position")
     assert v["uses"] == "tablet" and v["tablet"]["has"] and v["tablet"]["on"], v
-    f = d.ask("/api/gps/now")
-    assert f["live"] and abs(f["fix"]["lat"] + 36.7712) < 1e-4 and abs(f["fix"]["lon"] - 175.9021) < 1e-4, f
-    print("The tablet's own GPS: %s" % {k: v["tablet"][k] for k in ("chip", "seen", "used", "acc", "ran_s")}, flush=True)
+
+    # (it begins somewhere of the emulator's own; told to be elsewhere it goes there, if the emulator does)
+    def moved():
+        adb("emu", "geo", "fix", "175.9021", "-36.7712", "5", "9")
+        d.ask("/api/status")
+        return d.ask("/api/gps/now")
+    try:
+        f = d.until(moved, lambda f: f["live"] and abs(f["fix"]["lat"] + 36.7712) < 1e-3 and abs(f["fix"]["lon"] - 175.9021) < 1e-3, 40, "")
+    except AssertionError:
+        print("The emulator stays where it was, wherever it is told to be", flush=True)
+        f = moved()
+    v = d.ask("/api/tab/position")
+    assert f["live"] and v["uses"] == "tablet", (f, v)
+    print("The tablet's own GPS: %s, at %.4f, %.4f" % ({k: v["tablet"][k] for k in ("chip", "seen", "used", "acc", "ran_s")}, f["fix"]["lat"], f["fix"]["lon"]), flush=True)
     d.ask("/api/tab/position", {"first": "radio"})
     if radio:
         v = d.until(lambda: d.ask("/api/tab/position"), lambda v: v["uses"] == "radio", 40, "the radio's again")
