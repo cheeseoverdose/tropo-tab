@@ -155,7 +155,8 @@ Samsung's Android too.
   LineageOS is changed. It is still there after LineageOS's own updating tool has been over it. It refuses another tablet's
   LineageOS, a package that came damaged, and a tablet with no Android on it. (`os/try_recovery.sh`)
 - **From the first start on**: Tropo OS's files in the system of an Android 17 emulator, started as a new tablet. Tropo is there by
-  itself, with nothing asked and everything it uses allowed. Home, Back, Recents and other apps don't get past it. Its own pages
+  itself, with nothing asked and everything it uses allowed. Home, Back, Recents and other apps don't get past it. **Web** on its
+  bar opens LineageOS's own browser (out of the tablet's LineageOS), and Home comes back from it. Its own pages
   set the brightness, the volumes, the clock, the time zone and which way up; an update of Tropo goes in by itself; restarted it is
   straight back; ended over and over, it lets LineageOS's home screen come back; and it gives the tablet back, takes it again, and
   switches it off. (`tests/on_own.py --os`)

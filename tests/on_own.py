@@ -2,9 +2,9 @@
 # on_own.py - Tropo with the tablet to itself, on an Android emulator at the end of adb: made its owner as a computer does it, held
 # there against every button, its own pages for the Wi-Fi and the rest, restarted, given back, and what happens when it can't
 # start. With --os, Tropo OS: its files put in the emulator's own system (os/pack.py made them for its processor), the
-# emulator started as a new tablet.
+# emulator started as a new tablet. With --browser, LineageOS's web browser (the file from its system) in place of the emulator's.
 #
-#   python3 tests/on_own.py APK --out OUT [--look] [--os tropo-os-emulator.zip]
+#   python3 tests/on_own.py APK --out OUT [--look] [--os tropo-os-emulator.zip [--browser Jelly.apk]]
 
 import argparse
 import http.client
@@ -102,22 +102,30 @@ def held_there(d):
     step("Android's own settings open over it, and Home comes back")
 
 
+BROWSERS = "cmd package query-activities --brief -a android.intent.action.VIEW -c android.intent.category.BROWSABLE -d https://github.com/"
+
+
+def browsers():
+    return re.findall(r"^\s+(\S+)/\S+$", sh(BROWSERS, check=False), re.M)
+
+
 def web(d):
     """The bar's Web: the tablet's own browser over Tropo, and Home the way back"""
     page = o.Page()
     has = page.run("!!document.getElementById('tab-web')")
-    may = re.findall(r"^\s+(\S+)/\S+$", sh("cmd package query-activities --brief -a android.intent.action.VIEW -c android.intent.category.BROWSABLE "
-                                          "-d https://github.com/", check=False), re.M)
+    may = browsers()
+    if d.a.browser:
+        assert may == ["org.lineageos.jelly"], may
     if not may:
         assert not has, "there is no browser here, but it is on the bar"
         step("This Android has no web browser, and the bar doesn't say so")
         return
     assert has, "not on the bar, with %s here" % ", ".join(may)
-    for time_ in ("the first time", "again"):
+    for n in (1, 2):
         page.run("document.getElementById('tab-web').click()")
-        d.until(in_front, lambda w: any(" %s/" % n in w for n in may), 40, "the web browser, " + time_)
-        time.sleep(5)
-        d.shot("web-%s" % time_.split()[-1])
+        d.until(in_front, lambda w: any(" %s/" % p in w for p in may), 40, "the web browser, time %d" % n)
+        time.sleep(12 if n == 1 else 4)
+        d.shot("web-%d" % n)
         assert held()
         press("home")
         tropo_in_front(d, "back from the web browser")
@@ -345,7 +353,7 @@ def ended(s=120):
         time.sleep(1)
 
 
-def put_in(package):
+def put_in(package, browser=None):
     """What os/recovery/update-binary does on the tablet"""
     def writable():
         for a in (["root"], ["wait-for-device"], ["remount"]):
@@ -366,6 +374,16 @@ def put_in(package):
     sh("chown -R 0:0 /product/app/TropoTab /product/priv-app/TropoHelper /product/etc/tropo; find /product/app/TropoTab /product/priv-app/TropoHelper /product/etc/tropo -type d -exec chmod 755 {} +")
     print(sh("restorecon -R /product; ls -lZ /product/etc/init /product/etc/tropo /product/app/TropoTab /product/overlay | head -40"), flush=True)
     sh("chmod 644 /product/etc/tropo/* /product/etc/init/tropo.rc /product/etc/sysconfig/tropo.xml /product/etc/permissions/privapp-permissions-tropo.xml")
+    if browser:
+        for n in browsers():
+            # (Chrome is packed in the emulator's system, and unpacked into /data at its first start)
+            at = re.findall(r"package:(/(?:system|product|system_ext|vendor)/\S+)/[^/]+\.apk", sh("pm path " + n, check=False))
+            at += ["/product/app/Chrome", "/product/app/Chrome-Stub"] if n == "com.android.chrome" else []
+            print("out: %s: %s" % (n, " ".join(at)), flush=True)
+            sh("rm -rf " + " ".join(at))
+        sh("mkdir -p /product/app/Jelly && chmod 755 /product/app/Jelly")
+        adb("push", browser, "/product/app/Jelly/Jelly.apk", timeout=300)
+        sh("chmod 644 /product/app/Jelly/Jelly.apk; restorecon -R /product/app/Jelly")
     # The emulator's own set-up, which says that it is set up before anybody has looked: a new tablet has none, once fit.sh has run
     wizard = sh("ls -d /system/*app/*Setup* /system_ext/*app/*Setup* /product/*app/*Setup* /system*/*app/*Provision /product/*app/*Provision 2>/dev/null", check=False).split()
     print("out: %s" % (" ".join(wizard) or "nothing"), flush=True)
@@ -376,9 +394,9 @@ def put_in(package):
     sh("stop; sleep 3; cd /; rm -rf /data/* 2> /dev/null; sync; ls -A /data", check=False)
 
 
-def system(d, package):
+def system(d, package, browser=None):
     """Tropo OS on a new tablet: its first start, and the ones after"""
-    put_in(package)
+    put_in(package, browser)
     adb("reboot")               # (not the emulator itself: what was written into its system is gone with it)
     t = time.monotonic()
     time.sleep(5)
@@ -425,6 +443,7 @@ def main():
     ap.add_argument("--out", default="shots")
     ap.add_argument("--look", action="store_true", help="its pages too: Android's browser part has to be new enough")
     ap.add_argument("--os", help="Tropo OS's package, made for the emulator's processor: into its system")
+    ap.add_argument("--browser", help="LineageOS's web browser, into the emulator's system with it")
     ap.add_argument("--print", action="store_true")
     ap.add_argument("--firmware")
     ap.add_argument("--m4a")
@@ -435,7 +454,7 @@ def main():
     try:
         if a.os:
             o.APP = "io.github.cheeseoverdose.tropotab"
-            system(d, a.os)
+            system(d, a.os, a.browser)
         else:
             d.install(allow=False)
             d.start()
