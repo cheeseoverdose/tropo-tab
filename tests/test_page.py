@@ -293,12 +293,43 @@ class TestPage(unittest.TestCase):
         p = p4.state()["posts"][-1]
         self.assertEqual((p["who"], p["what"], p["text"]), ("Nathan", "tablet", "Bring bait <b>please</b> \U0001f41f"))
         self.assertEqual(pg.evaluate("[document.getElementById('ct-text').value, document.querySelector('#ct-list .out span').textContent]"), ["", p["text"]])
+        # Photos: one that is on the phone or the tablet, one from the P4, and one of the camera's
+        def photo(colour, size=(1600, 1200)):
+            b = io.BytesIO()
+            Image.new("RGB", size, colour).save(b, "JPEG", quality=90)
+            return b.getvalue()
+        pg.locator("#ct-file").set_input_files({"name": "kahawai.jpg", "mimeType": "image/jpeg", "buffer": photo((30, 60, 200))})
+        self.until(pg, "!document.getElementById('ct-pic').hidden && document.getElementById('ct-picim').naturalWidth > 0")
+        if os.environ.get("KEEP"):
+            pg.screenshot(path=os.path.join(os.environ["KEEP"], "chat-photo-to-go.png"))
+        pg.locator("#ct-send").tap()
+        self.until(pg, "document.getElementById('ct-pic').hidden && document.querySelectorAll('#ct-list .out img').length === 1", 15)
+        end = time.monotonic() + 8
+        while not (p4.state()["posts"][-1]["photo"] or {}).get("here") and time.monotonic() < end:
+            time.sleep(0.05)
+        p = p4.state()["posts"][-1]
+        self.assertEqual((p["text"], p["who"], p["photo"]), ("", "Nathan", {"w": 1280, "h": 960, "here": True}))
+        self.assertGreater(Image.open(io.BytesIO(p4.photo(p["id"]))).getpixel((600, 400))[2], 180)
+        p4.post("What is this?", who="Sam", photo=photo((190, 90, 20), (900, 1600)))
+        self.until(pg, "(i => i && i.naturalWidth === 360 && i.naturalHeight === 640)(document.querySelector('#ct-list .bub:not(.out) img'))", 15)
+        pg.evaluate("go('s-cam')")
+        self.until(pg, "CM && !!lv", 15)
+        pg.locator("#cam-take").tap()
+        self.until(pg, "CM.photos.length === 1 && !document.getElementById('cam-take').disabled", 15)
+        pg.locator("#cam-chat").tap()
+        self.until(pg, "cur === 's-msg' && msgSeg === 'chat' && document.getElementById('ct-picim').naturalWidth > 0", 10)
+        pg.locator("#ct-text").fill("From the camera")
+        pg.locator("#ct-send").tap()
+        self.until(pg, "document.querySelectorAll('#ct-list .out img').length === 2", 15)
+        time.sleep(1)
+        if os.environ.get("KEEP"):
+            pg.screenshot(path=os.path.join(os.environ["KEEP"], "chat-photos.png"), full_page=True)
         pg.locator("#ct-text").fill("not sent yet")
         for k in range(34):                             # the newest is at the top, and the older ones are asked for
             p4.post("Line %d of what the P4 has to say, which goes over more than one line on a small screen" % k, who="Sam" if k % 3 else "")
         self.until(pg, "document.querySelector('#ct-list .bub span').textContent.startsWith('Line 33 ')", 10)
         self.assertEqual(pg.evaluate("[document.querySelectorAll('#ct-list .bub').length, document.getElementById('ct-more').textContent, document.getElementById('ct-text').value]"),
-                         [30, "Show the older 6", "not sent yet"])
+                         [30, "Show the older 9", "not sent yet"])
         self.assertTrue(pg.evaluate("document.getElementById('ct-send').getBoundingClientRect().bottom < innerHeight - 100"))    # (without scrolling)
         if os.environ.get("KEEP"):
             pg.screenshot(path=os.path.join(os.environ["KEEP"], "chat-upright.png"))
@@ -309,11 +340,12 @@ class TestPage(unittest.TestCase):
                 self.until(q, "document.querySelectorAll('#ct-list .bub').length === 30", 10)
                 q.screenshot(path=os.path.join(os.environ["KEEP"], "chat-%s.png" % name))
         pg.locator("#ct-more").tap()
-        self.assertEqual(pg.evaluate("document.querySelectorAll('#ct-list .bub').length"), 36)
+        self.assertEqual(pg.evaluate("document.querySelectorAll('#ct-list .bub').length"), 39)
         # Its own, taken down again: gone from the others too
-        pg.locator("#ct-list .out a.del").tap()
-        pg.locator("#ask-ok").tap()
-        self.until(pg, "document.querySelectorAll('#ct-list .bub.out').length === 0", 10)
+        for left in (2, 1, 0):
+            pg.locator("#ct-list .out a.del").first.tap()
+            pg.locator("#ask-ok").tap()
+            self.until(pg, "document.querySelectorAll('#ct-list .bub.out').length === %d" % left, 10)
         self.assertNotIn("Nathan", [p["who"] for p in p4.state()["posts"]])
         self.assertEqual(bad, [])
 
