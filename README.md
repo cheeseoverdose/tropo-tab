@@ -114,7 +114,9 @@ which works every dot of every picture out from the heights, the light and the l
 one of those. So here `web/sea3d-light.js` takes the place of that part: it has the Pi's own program paint a square of the ground
 once, light and colours and all, in small steps between pictures, and a picture is then only those paintings laid over a coarser
 mesh, with the depth lines drawn from the heights. Colours changed in Layers paint them afresh. `tests/test_page.py` holds the two
-pictures against each other.
+pictures against each other. What is worked out of a square when it comes in is there twice: in the Pi's JavaScript, and in C for the
+browser (`tools/sea3d/reader.c`, WebAssembly), which takes a fifth of the time and comes to the same. `tools/sea3d/build.sh` makes
+`web/sea3d-wasm.js` of it; the tests say so when that has been forgotten.
 
 To take a newer Tropo Pi: `git -C tropo-pi pull origin main`, run the tests, commit.
 
@@ -146,7 +148,7 @@ python3 tests/run_here.py --firmware ../tropo      # the page, at the address it
 | `tests/test_tab.py` | all of the app's Python running as on the tablet, with a pretend tablet and the simulated radio |
 | `tests/pi_suite.py` | Tropo Pi's own tests, on the stand-ins |
 | `tests/test_words.py` | that nothing on the page still says "the Pi" |
-| `tests/test_page.py` | the page in Chrome, as a finger uses it: the bar, a T-Deck's card loaded and both its maps then on the map, the 3D sea floor against the Pi's picture of it |
+| `tests/test_page.py` | the page in Chrome, as a finger uses it: the bar, a T-Deck's card loaded and both its maps then on the map, the 3D sea floor against the Pi's picture of it, its reading in C against the Pi's |
 | `tests/on_device.py` | the app itself, on an emulator |
 | `tests/on_own.py` | Tropo with the tablet to itself, on an emulator; with `--os`, Tropo OS from its first start |
 | `tests/test_install.py` | Tropo OS's installer, against a pretend tablet |
