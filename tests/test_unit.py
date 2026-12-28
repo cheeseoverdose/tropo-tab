@@ -56,6 +56,7 @@ class TestUnit(unittest.TestCase):
         """Those pages, and only those"""
         self.assertEqual(sorted(o["more"]), sorted(more + [title]))
         self.assertEqual((o["title"], o["messages"]), (title, list(messages)))
+        photo = (*photo, "On Tropo Chat")       # (with any radio, and with none)
         self.assertEqual([[p for p in photo if x.startswith(p)] for x in o["photo"]], [[p] for p in photo], o["photo"])
         self.assertEqual([x.upper() for x in o["pictures"]], [x.upper() for x in pictures])
 
