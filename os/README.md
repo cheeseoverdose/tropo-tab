@@ -45,6 +45,9 @@ The installer checks all of this before it writes anything:
 
 ## Putting it on
 
+First copy off what you want to keep, and **have Samsung's own software on the computer** ([the way back](#the-way-back)): should the
+installation fail once the tablet is erased, it may be all that brings it back to life. Take the memory card out until it is done.
+
 You need the tablet charged to half or more, its USB-C cable (one that carries data), a computer, and about half an hour. **A
 Raspberry Pi is the easiest computer for it**: it needs no drivers. Any other Linux computer is as good. Windows works too, with two
 drivers and Samsung's own Odin. Where the computer has black USB ports and blue ones, take a black one.
@@ -72,11 +75,13 @@ has changed. Stopped, it goes on from where it was when it is started again.
 3. You take the Google and Samsung accounts off the tablet, and switch on **OEM unlocking** in Developer options. (Samsung hides
    that switch until the tablet has been online for up to seven days.)
 4. `adb reboot download`: Download Mode. Its small text has to say FRP LOCK: OFF.
-5. `heimdall flash --RECOVERY recovery.img --no-reboot`. On Windows Odin does this: `recovery.tar` under AP, "Auto Reboot" off.
+5. `heimdall flash --RECOVERY recovery.img --no-reboot`. On Windows Odin does this: `recovery.tar` under AP, "Auto Reboot" off. Should it
+   break off half way, go into Download Mode again and write it once more, before Samsung's Android starts.
 6. Straight from there into the new recovery: hold Power + Home + Volume Down until the screen goes black, then at once Volume Up in
    place of Volume Down. If Samsung's Android starts in between, it puts its own recovery back: write it again.
 7. In the recovery: **Factory reset > Format data**. This erases the tablet.
-8. **Apply update > Apply from ADB**, and `adb sideload lineage-24.0-20261208-UNOFFICIAL-gta2swifi.zip`.
+8. **Apply update > Apply from ADB**, and `adb sideload lineage-24.0-20261208-UNOFFICIAL-gta2swifi.zip`. It ends with "Install completed
+   with status 0" on the tablet; should it ask "Install anyway?" for this one, say No.
 9. **Apply update > Apply from ADB** once more, and `adb sideload tropo-os.zip`. The recovery doesn't know who signed this one, and
    asks "Install anyway?": **Yes**. (Should it want the recovery restarted first: yes to that too.)
 10. **Reboot system now.** The first start takes 5 to 15 minutes.
@@ -100,8 +105,9 @@ has changed. Stopped, it goes on from where it was when it is started again.
 
 To Samsung's Android 9: [the guide of the LineageOS under it](https://github.com/CitizenEldon/lineageos-sm-t380/blob/main/docs/RETURN-TO-STOCK.md).
 It needs Samsung's own software for the SM-T380 and the country it was sold in (New Zealand: XNZ), T380DXS4CUD3, which the program
-[Bifrost](https://github.com/zacharee/Bifrost/releases) fetches from Samsung. It is a good thing to have on the computer before you
-begin. Everything on the tablet is erased again, and the Knox flag stays set.
+[Bifrost](https://github.com/zacharee/Bifrost/releases) fetches from Samsung. Have it on the computer before you begin. The three letters
+for your tablet are on it, in Samsung's Android: Settings > About tablet > Software information > Service provider software version.
+Everything on the tablet is erased again, and the Knox flag stays set.
 
 ## How it is made
 

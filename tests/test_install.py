@@ -209,14 +209,30 @@ class Installer(unittest.TestCase):
         """It broke off once, and once Samsung's Android came in between and put its own back"""
         def android():
             self.tablet(mode="android")
+
+        def download():         # (with its buttons: adb has no part in it)
+            self.tablet(mode="download", did=self.tablet()["did"] + ["download"])
         self.tablet(flaky=1)
         way = self.all_well()
-        twice = [("What does it say", None, "1"), ("Write the new recovery", None, "write"), ("Both of them", None, "done")]
-        code, said = self.go(way[:5] + [("When it is there", android, "again")] + twice +
-                             [("What came", None, "2"), ("Let Samsung's Android start", android, "again")] + twice + way[5:])
+        twice = [("What does it say", None, "1"), ("Write the new recovery", None, "write")]
+        code, said = self.go(way[:5] + [("What does the tablet's screen say", None, "2"), ("in Download Mode again", download, "again")] + twice +
+                             [("What came", None, "2"), ("Let Samsung's Android start", android, "again"), ("Both of them", None, "done")] + twice + way[5:])
         self.assertEqual(code, 0, said[-2000:])
         self.assertEqual(self.tablet()["did"], ["download", "pit", "download", "pit", "flash recovery", "download", "pit", "flash recovery",
                                                 "sideload " + ROM, "sideload tropo-os.zip"])
+
+    def test_samsung_refuses_the_recovery(self):
+        """Still locked, whatever its settings say: back to those, with nothing written"""
+        def android():
+            self.tablet(mode="android")
+        self.tablet(flaky=1)
+        way = self.all_well()
+        code, said = self.go(way[:5] + [("What does the tablet's screen say", android, "1"), ("Both of them", None, "stop")])
+        self.assertEqual(code, 1)
+        self.assertIn("nothing was written", said)
+        self.assertEqual(self.tablet()["did"], ["download", "pit"])
+        with open(self.at("here", "tropo-os", "state.json")) as f:
+            self.assertEqual(json.load(f)["step"], 4)
 
     def test_a_file_that_isnt_what_it_should_be(self):
         with open(self.at("web", ROM), "r+b") as f:

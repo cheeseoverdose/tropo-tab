@@ -26,6 +26,7 @@ import zipfile
 # The files and their sums. (A release has them in it: os/stamp.py. In the repository they are in base.json, without Tropo OS)
 WANTS = r"""@WANTS@"""
 FOLDER = "tropo-os"
+GUIDE = "https://github.com/cheeseoverdose/tropo-tab/tree/main/os"
 GOOGLE = "https://dl.google.com/android/repository/platform-tools-latest-%s.zip"
 MODEL, BOOTLOADER, REVISION, DEVICE = "SM-T380", "T380DXS4CUD3", "5", "gta2swifi"
 # The storage of this tablet, as the LineageOS for it was made for: the fingerprint of the table that a US one has, and the sizes
@@ -238,16 +239,19 @@ class Install:
         say("""
 This puts Tropo OS on a Samsung Galaxy Tab A 8.0 (2017), model SM-T380 with 16 GB. Before you go on:
 
-  - Everything on the tablet is erased: apps, photos, files, accounts. Copy off what you want to keep first.
+  - Everything on the tablet is erased: apps, photos, files, accounts. Copy off what you want to keep first, and take the
+    memory card out until this is done.
   - It sets Samsung's Knox flag for good. Samsung's own secure apps won't run on this tablet again, not even if
     Samsung's Android is put back.
   - Tropo OS stands on a LineageOS that one person makes (%s), who tried it on one tablet.
     Tropo OS itself has been tried on simulated tablets only: the first real ones are its first real test.
   - Up to step 6 nothing on the tablet has changed, and you can stop. From step 8 on, finish it in one go.
-  - Samsung's Android can be put back afterwards (README.md, "The way back").
+  - Samsung's Android can be put back afterwards, and should this fail after step 8, it may be all that brings the tablet
+    back to life. It takes a while to fetch: have it on the computer before you begin. See "The way back" in
+    %s
 
 You need a USB cable that carries data, straight into this computer (into a black USB port rather than a blue one, where
-it has both: Download Mode is choosy), and about half an hour.""" % self.wants["page"].split("/releases")[0])
+it has both: Download Mode is choosy), and about half an hour.""" % (self.wants["page"].split("/releases")[0], GUIDE + "#the-way-back"))
         wait_for("erase", "Do you want the tablet erased and Tropo OS put on it?")
 
     def files(self):
@@ -403,10 +407,7 @@ Read the small text. It has to be so:
                                   tool=self.t.heimdall, timeout=300)
             if "RECOVERY upload successful" not in out:
                 say(out[-900:])
-                say("  It isn't certain that it was written. That does no harm to Samsung's Android.")
-                say("  Hold Power + Volume Down until the screen goes black, and let Samsung's Android start.")
-                wait_for("again", "When it is there, we go from the check once more.")
-                return 3
+                return self.unsure()
             say("  Written. Leave the tablet in Download Mode for the next step.")
             return None
         say("""
@@ -419,11 +420,29 @@ trust. It needs Samsung's USB driver: developer.samsung.com/android-usb-driver)
        %s
   4. "Start". This is the first thing that is written to the tablet: from here on the Knox flag is set.
   5. It ends with a green PASS. Leave the tablet in Download Mode for the next step.""" % self.at("recovery.tar"))
-        if choose("How did it end?", "PASS", "FAIL, or it doesn't see the tablet") == 1:
+        n = choose("How did it end?", "PASS", "FAIL", "Odin doesn't see the tablet (no box with COM)")
+        if n == 1:
             self.keep(written=True)
             return None
-        raise Stop("Odin writes nothing when it fails there. Leave Download Mode (hold Power + Volume Down), check the driver, the cable and the port, and start "
-                   "again. A Raspberry Pi or another Linux computer needs no driver and no Odin.")
+        if n == 2:
+            return self.unsure()
+        raise Stop("Nothing was written. Leave Download Mode (hold Power + Volume Down), check the driver, the cable and the port, and start again. A Raspberry "
+                   "Pi or another Linux computer needs no driver and no Odin.")
+
+    def unsure(self):
+        """Its writing didn't end well: Samsung refused it, or it broke off half way"""
+        n = choose("That didn't go well. What does the tablet's screen say now, in its small text?",
+                   '"Custom binary blocked by FRP lock", or "Only official released binaries are allowed to be flashed"', "Nothing new, or something else")
+        if n == 1:
+            say("  Samsung still locks it, and nothing was written. Hold Power + Volume Down until the screen goes black: Samsung's Android starts, as it was.")
+            say("  When it is there, we go over the accounts and OEM unlocking once more.")
+            return 4
+        say("""  Then the recovery may be half written. Writing it again puts that right, so don't let Samsung's Android start now:
+  1. Hold Power + Volume Down until the screen goes black.
+  2. At once hold Volume Down + Home + Power until a warning shows, then press Volume Up.
+  (A screen that says "An error has occurred while updating the device software" is Download Mode as well: stay there.)""")
+        wait_for("again", "When the tablet is in Download Mode again:")
+        return 5
 
     def into(self):
         say("""
@@ -467,7 +486,7 @@ On the tablet: "Apply update", then "Apply from ADB". It says "Now send the pack
 
     def lineage(self):
         self.send(self.rom, "LineageOS (1 GB, some minutes)")
-        n = choose("Wait until the tablet is done. What does it say at the bottom?", '"Install completed with status 0" or "Install from ADB completed"',
+        n = choose("Wait until the tablet is done. What does it say at the bottom?", '"Install completed with status 0"',
                    '"Signature verification failed", or it asks "Install anyway?"', "An error, or another status")
         if n == 1:
             return None
@@ -481,7 +500,7 @@ On the tablet: "Apply update", then "Apply from ADB". It says "Now send the pack
         say('Tropo OS goes on top. The recovery doesn\'t know who signed it, and asks "Install anyway?": this time, "Yes".\n'
             '(Should it say that the recovery has to be restarted before anything more is installed: "Yes" to that too. It comes back to the same menu.)')
         self.send("tropo-os.zip", "Tropo OS (a minute)")
-        n = choose("What does the tablet say?", '"Tropo OS ... Done. Now: Reboot system now."', '"Not installed:" and why', "An error, or nothing")
+        n = choose("What does the tablet say?", '"Done. Now: Reboot system now", and "status 0"', '"Not installed:" and why', "An error, or nothing")
         if n == 1:
             return None
         if choose("Nothing is broken by that. Send it once more?", "Yes", "No, stop here") == 1:
@@ -490,7 +509,8 @@ On the tablet: "Apply update", then "Apply from ADB". It says "Now send the pack
 
     def start(self):
         say("""
-On the tablet: back to the first menu (the arrow at the top), then "Reboot system now". You can unplug it.
+On the tablet: back to the first menu (the arrow at the top), then "Reboot system now". You can unplug it, and put its memory
+card back in.
 
   - Samsung's logo still comes first: that part of the tablet isn't touched.
   - Then Tropo OS's own picture. The first start takes 5 to 15 minutes, this once.
