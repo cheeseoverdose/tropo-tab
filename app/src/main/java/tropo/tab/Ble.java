@@ -53,25 +53,25 @@ public final class Ble {
     public static String trouble(Context c) {
         BluetoothAdapter a = adapter(c);
         if (a == null) return "This tablet has no Bluetooth";
-        if (Build.VERSION.SDK_INT >= 31) {
-            if (!may(c, "android.permission.BLUETOOTH_SCAN") || !may(c, "android.permission.BLUETOOTH_CONNECT"))
-                return "Tropo Tab isn't allowed to use Bluetooth";
-        } else if (!may(c, Manifest.permission.ACCESS_FINE_LOCATION)) {
+        // (Android 12 and later: made of BLUETOOTH and BLUETOOTH_ADMIN as the app is installed, see the manifest)
+        if (Build.VERSION.SDK_INT >= 31 && (!may(c, "android.permission.BLUETOOTH_SCAN") || !may(c, "android.permission.BLUETOOTH_CONNECT")))
+            return "Tropo Tab isn't allowed to use Bluetooth";
+        if (!may(c, Manifest.permission.ACCESS_FINE_LOCATION))
             return "Tropo Tab isn't allowed to look for Bluetooth devices (Android calls that Location)";
-        }
         if (!a.isEnabled()) return "Bluetooth is off on the tablet";
-        if (Build.VERSION.SDK_INT < 31) {
-            LocationManager l = (LocationManager) c.getSystemService(Context.LOCATION_SERVICE);
-            boolean on = false;
-            try {
-                on = l != null && (l.isProviderEnabled(LocationManager.GPS_PROVIDER)
-                        || l.isProviderEnabled(LocationManager.NETWORK_PROVIDER));
-            } catch (RuntimeException e) {
-                // no such provider
-            }
-            if (!on) return "Location is off on the tablet: Android finds no Bluetooth devices without it";
+        return locates(c) ? null : "Location is off on the tablet: Android finds no Bluetooth devices without it";
+    }
+
+    /** Android's Location is on */
+    private static boolean locates(Context c) {
+        LocationManager l = (LocationManager) c.getSystemService(Context.LOCATION_SERVICE);
+        if (l == null) return false;
+        if (Build.VERSION.SDK_INT >= 28) return l.isLocationEnabled();
+        try {
+            return l.isProviderEnabled(LocationManager.GPS_PROVIDER) || l.isProviderEnabled(LocationManager.NETWORK_PROVIDER);
+        } catch (RuntimeException e) {          // no such provider
+            return false;
         }
-        return null;
     }
 
     /** A look for devices: next() gives each one heard, until stop() */

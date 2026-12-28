@@ -60,8 +60,7 @@ final class Web extends WebView {
         WHAT.put("microphone", new String[] {Manifest.permission.RECORD_AUDIO});
         WHAT.put("camera", new String[] {Manifest.permission.CAMERA});
         WHAT.put("files", new String[] {Manifest.permission.READ_EXTERNAL_STORAGE, Manifest.permission.WRITE_EXTERNAL_STORAGE});
-        WHAT.put("location", Build.VERSION.SDK_INT >= 31 ? new String[] {"android.permission.BLUETOOTH_SCAN",
-                "android.permission.BLUETOOTH_CONNECT"} : new String[] {Manifest.permission.ACCESS_FINE_LOCATION});
+        WHAT.put("location", new String[] {Manifest.permission.ACCESS_FINE_LOCATION});
     }
 
     private final Activity activity;
@@ -364,11 +363,12 @@ final class Web extends WebView {
             activity.runOnUiThread(() -> Usb.ask(activity));
         }
 
-        /** One of Android's own settings pages: app, bluetooth, location or wifi */
+        /** One of Android's own settings pages: app, bluetooth, location or wifi; all: the first of them */
         @JavascriptInterface
         public void settings(String which) {
             String a = which.equals("bluetooth") ? Settings.ACTION_BLUETOOTH_SETTINGS : which.equals("location")
                     ? Settings.ACTION_LOCATION_SOURCE_SETTINGS : which.equals("wifi") ? Settings.ACTION_WIFI_SETTINGS
+                    : which.equals("all") ? Settings.ACTION_SETTINGS
                     : Settings.ACTION_APPLICATION_DETAILS_SETTINGS;
             Intent i = new Intent(a);
             if (a.equals(Settings.ACTION_APPLICATION_DETAILS_SETTINGS))

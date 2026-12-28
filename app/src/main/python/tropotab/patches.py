@@ -3,6 +3,7 @@
 
 import os
 import secrets
+import time
 
 from . import droid, paths
 
@@ -30,6 +31,20 @@ def stores():
     import packet_store
     for m in (packet_store, dmr_store, link_store):
         m.boot_id = boot_id
+
+
+def clock(radio_link):
+    """The time from the radio's GPS, for a tablet of Tropo's own that is away from the internet"""
+    def to(t, log):
+        try:
+            took = droid.clock_from_radio(t)
+        except OSError as e:
+            log("Clock:", e)
+            return False
+        if took:
+            log("Clock set from the radio's GPS:", time.strftime("%Y-%m-%d %H:%M:%S %Z"))
+        return took
+    radio_link.set_clock = to
 
 
 def listening(sstv_rx):

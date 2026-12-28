@@ -22,6 +22,7 @@ public final class App extends Application {
     public void onCreate() {
         super.onCreate();
         context = this;
+        if (getPackageName().equals(process())) Owner.starting(this);
         // A debug build's pages can be looked into from a computer (tests/on_device.py)
         if (debug(this) && getPackageName().equals(process())) WebView.setWebContentsDebuggingEnabled(true);
     }

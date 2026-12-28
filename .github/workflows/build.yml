@@ -12,14 +12,22 @@ on:
         type: boolean
         default: true
       only:
-        description: Or only on these (a list as in the job "try")
+        description: Or only on these (a list as in the job "try"); [] for none
         type: string
+      from:
+        description: Build nothing, and try what this earlier run built (its number in the address)
+        type: string
+      rom:
+        description: Tropo OS on the real LineageOS too
+        type: boolean
+        default: true
       print:
         description: Its photographs in the log too
         type: boolean
         default: false
 permissions:
   contents: read
+  actions: read
 concurrency:
   group: build-${{ github.ref }}
   cancel-in-progress: true
@@ -30,6 +38,7 @@ env:
 jobs:
   here:
     name: Its programs, on a computer
+    if: ${{ !inputs.from }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -48,6 +57,10 @@ jobs:
       - run: cmake -S app/src/main/cpp -B build/native && cmake --build build/native -j4
       - run: make -C firmware/tests/host cpsSim navSim
       - run: python tests/test_words.py
+      - name: Tropo OS's installer
+        run: |
+          sudo apt-get install -y -qq heimdall-flash > /dev/null
+          python tests/test_install.py
       - run: python tests/test_tab.py
         env:
           RFOUNDRY_CHECKOUT: ${{ github.workspace }}/firmware
@@ -58,6 +71,7 @@ jobs:
 
   app:
     name: The app
+    if: ${{ !inputs.from }}
     runs-on: ubuntu-latest
     timeout-minutes: 40
     permissions:
@@ -94,6 +108,10 @@ jobs:
         env:
           TAB_CODE: ${{ github.run_number }}
         run: ./gradlew --no-daemon --stacktrace :app:assembleRelease
+      - name: What it asks of an Android that hasn't got it (lint)
+        run: |
+          ./gradlew --no-daemon :app:lintRelease :helper:lintRelease || {
+            cat app/build/reports/lint-results-release.txt os/helper/build/reports/lint-results-release.txt 2> /dev/null | tail -150; exit 1; }
       - name: Build it for emulators
         env:
           TAB_CODE: ${{ github.run_number }}
@@ -102,6 +120,27 @@ jobs:
           mkdir -p out && mv app/build/outputs/apk/debug/app-debug.apk out/emulator.apk
           ./gradlew --no-daemon :app:assembleDebug -Pabis=armeabi-v7a
           mv app/build/outputs/apk/debug/app-debug.apk out/emulator-arm.apk
+          ./gradlew --no-daemon :app:assembleDebug -Pabis=arm64-v8a
+          mv app/build/outputs/apk/debug/app-debug.apk out/emulator-arm64.apk
+      - name: Tropo OS, for the tablet and for an emulator
+        env:
+          TAB_CODE: ${{ github.run_number }}
+        run: |
+          mkdir -p os-out
+          pack() {
+            python os/pack.py "$1" --app "$2" --helper "$3" --overlay "$4" --picture os/bootanimation.zip --version "1.$GITHUB_RUN_NUMBER" "${@:5}"
+          }
+          ./gradlew --no-daemon :helper:assembleRelease :helper:assembleDebug
+          os/overlay.sh os-out/overlay.apk
+          pack out/tropo-os.zip app/build/outputs/apk/release/app-release.apk os/helper/build/outputs/apk/release/helper-release.apk os-out/overlay.apk
+          python tests/check_os.py out/tropo-os.zip app/build/outputs/apk/release/app-release.apk
+          # (all of this one is signed with a key of this machine's: a debug build of the app under its own name, which can be looked into)
+          ./gradlew --no-daemon :app:assembleDebug -Pabis=x86_64 -Pplain
+          mv app/build/outputs/apk/debug/app-debug.apk out/emulator-os.apk
+          find "$HOME" -name debug.keystore 2> /dev/null || true
+          env -u TAB_KEYSTORE os/overlay.sh os-out/overlay-debug.apk
+          pack out/tropo-os-emulator.zip out/emulator-os.apk os/helper/build/outputs/apk/debug/helper-debug.apk os-out/overlay-debug.apk --abi x86_64
+          python tests/check_os.py out/tropo-os-emulator.zip out/emulator-os.apk x86_64
       - name: What it is
         run: |
           cp app/build/outputs/apk/release/app-release.apk out/tropo-tab.apk
@@ -116,23 +155,53 @@ jobs:
           path: out
           retention-days: 7
 
+  rom:
+    name: Tropo OS on the tablet's LineageOS
+    needs: app
+    if: ${{ !cancelled() && (needs.app.result == 'success' || inputs.from) && (github.event_name != 'workflow_dispatch' || inputs.rom) }}
+    # 64-bit ARM, as the tablet: its recovery's own programs run here
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: apk
+          path: apk
+          run-id: ${{ inputs.from || github.run_id }}
+          github-token: ${{ github.token }}
+      - name: LineageOS for it, and its recovery
+        run: |
+          sudo apt-get install -y -qq brotli attr cpio > /dev/null
+          python3 - > want <<'END'
+          import json
+          b = json.load(open("os/base.json"))
+          for n, f in b["files"].items(): print(b["from"] + n, f["sha256"], n)
+          END
+          while read -r at sum name; do curl -fsSL --retry 3 -o "$name" "$at" && echo "$sum  $name" | sha256sum -c; done < want
+      - name: Put Tropo OS on it as the tablet does
+        run: sudo WORK="$RUNNER_TEMP/rom" os/try_recovery.sh lineage-*.zip recovery.img apk/tropo-os.zip
+
   try:
     name: On an emulator
     needs: app
+    if: ${{ !cancelled() && (needs.app.result == 'success' || inputs.from) && inputs.only != '[]' }}
     runs-on: ubuntu-latest
     timeout-minutes: 40
     strategy:
       fail-fast: false
       matrix:
-        # Which Android, which app file, and what tests/on_device.py is told. Every time Android 9, as it is the tablet's
-        # last, and 11 with the tablet's own ARM code and the very file it gets (9's translation of ARM code isn't up to
-        # Python: it lacks a system call). When they are asked for, the tablet's first too (7.1), and one whose browser part
-        # is new enough to draw the page
+        # Which Android, which test, which app file, and what the test is told. Every time Android 9, as it is Samsung's last
+        # for the tablet, and 11 with the tablet's own ARM code and the very file it gets (9's translation of ARM code isn't
+        # up to Python: it lacks a system call); and Tropo OS, on its Android, 17. When they are asked for, the tablet's first
+        # too (7.1), one whose browser part is new enough to draw the page, and Tropo having the tablet without Tropo OS
         android: >-
-          ${{ fromJSON(inputs.only || inputs.more && '["28 x86 emulator.apk",
-          "30 x86 emulator-arm.apk --release apk/tropo-tab.apk", "25 x86 emulator.apk",
-          "34 x86_64 emulator.apk --look --sea3d 45"]' ||
-          '["28 x86 emulator.apk", "30 x86 emulator-arm.apk --release apk/tropo-tab.apk"]') }}
+          ${{ fromJSON(inputs.only || inputs.more && '["28 x86 on_device emulator.apk",
+          "30 x86 on_device emulator-arm.apk --release apk/tropo-tab.apk", "37 x86_64 on_own emulator-os.apk --look --os apk/tropo-os-emulator.zip",
+          "25 x86 on_device emulator.apk", "34 x86_64 on_device emulator.apk --look --sea3d 45", "28 x86 on_own emulator.apk",
+          "37 x86_64 on_own emulator.apk --look", "37 x86_64 on_device emulator-arm64.apk --release apk/tropo-tab.apk"]' ||
+          '["28 x86 on_device emulator.apk", "30 x86 on_device emulator-arm.apk --release apk/tropo-tab.apk",
+          "37 x86_64 on_own emulator-os.apk --look --os apk/tropo-os-emulator.zip"]') }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -149,16 +218,19 @@ jobs:
         with:
           name: apk
           path: apk
+          run-id: ${{ inputs.from || github.run_id }}
+          github-token: ${{ github.token }}
       - name: Try it
         run: |
           pip install --no-deps -r requirements.txt websocket-client
           make -C firmware/tests/host cpsSim navSim
           export PATH="$ANDROID_HOME/platform-tools:$PATH"
           set -- ${{ matrix.android }}
-          tools/emulator.sh "$1" "$2"
-          apk=$3
-          shift 3
-          python tests/on_device.py "apk/$apk" --out shots --firmware firmware --m4a tests/two-seconds.m4a "$@" \
+          case " $* " in *" --os "*) more=-writable-system ;; *) more= ;; esac
+          tools/emulator.sh "$1" "$2" $more
+          test=$3 apk=$4
+          shift 4
+          python "tests/$test.py" "apk/$apk" --out shots --firmware firmware --m4a tests/two-seconds.m4a "$@" \
             ${{ inputs.print && '--print' || '' }}
       - name: What the emulator said
         if: failure()
@@ -173,22 +245,26 @@ jobs:
   release:
     name: The release
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: [here, app, try]
+    needs: [here, app, rom, try]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
           name: apk
           path: apk
       - name: Publish it
-        working-directory: apk
         env:
           GH_TOKEN: ${{ github.token }}
           WHAT: ${{ github.event.head_commit.message }}
         run: |
-          sha256sum tropo-tab.apk > SHA256SUMS
-          gh release create "v$GITHUB_RUN_NUMBER" tropo-tab.apk SHA256SUMS --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
-            --title "Tropo Tab 1.$GITHUB_RUN_NUMBER" --notes "$WHAT"
+          python3 os/stamp.py apk/tropo-os-install.py apk/tropo-os.zip \
+            "https://github.com/$GITHUB_REPOSITORY/releases/download/v$GITHUB_RUN_NUMBER/tropo-os.zip"
+          cd apk
+          python3 -m py_compile tropo-os-install.py
+          sha256sum tropo-tab.apk tropo-os.zip tropo-os-install.py > SHA256SUMS
+          gh release create "v$GITHUB_RUN_NUMBER" tropo-tab.apk tropo-os.zip tropo-os-install.py SHA256SUMS \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Tropo Tab 1.$GITHUB_RUN_NUMBER" --notes "$WHAT"

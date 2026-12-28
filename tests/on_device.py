@@ -27,12 +27,15 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 APP = "io.github.cheeseoverdose.tropotab.debug"
 PORT = 18088
+# What it asks for as it needs it; on an Android older than WRITE_EXTERNAL_STORAGE's end, that too
+USES = ("ACCESS_FINE_LOCATION", "RECORD_AUDIO", "CAMERA", "READ_EXTERNAL_STORAGE", "WRITE_EXTERNAL_STORAGE")
 
 
 def adb(*a, check=True, timeout=180, raw=False):
     p = subprocess.run(["adb", *a], capture_output=True, timeout=timeout)
     if check and p.returncode:
-        raise RuntimeError("adb %s: %s" % (" ".join(a[:3]), (p.stdout + p.stderr).decode("utf-8", "replace")[-600:]))
+        said = (p.stdout + p.stderr).decode("utf-8", "replace")
+        raise RuntimeError("adb %s: %s" % (" ".join(a[:3]), said if len(said) < 1300 else said[:700] + " [...] " + said[-500:]))
     return p.stdout if raw else p.stdout.decode("utf-8", "replace")
 
 
@@ -63,11 +66,10 @@ class Device:
                 print("PICTURE %02d-%s %s" % (self.n, name, s[i:i + 4000]))
             sys.stdout.flush()
 
-    def install(self):
+    def install(self, allow=True):
         adb("uninstall", APP, check=False)
         adb("install", "-r", "-t", self.a.apk, timeout=600)
-        for p in ("ACCESS_FINE_LOCATION", "RECORD_AUDIO", "CAMERA", "READ_EXTERNAL_STORAGE", "WRITE_EXTERNAL_STORAGE",
-                  "BLUETOOTH_SCAN", "BLUETOOTH_CONNECT"):
+        for p in USES if allow else ():
             sh("pm grant %s android.permission.%s" % (APP, p), check=False)
         sh("settings put global window_animation_scale 0; settings put global transition_animation_scale 0", check=False)
 
@@ -360,7 +362,9 @@ def hands(d, g):
     g.run("document.querySelector('a[href=\"/gps/all.gpx\"]').click()")
     got = d.until(saved, lambda n: any(x.endswith(".gpx") for x in n), 30, "the GPX in Downloads")
     print("Saved in Downloads: %s" % " ".join(got), flush=True)
-    # A PDF: its pages in a window over the page, and its file kept by that window's Save
+    # A PDF: its pages in a window over the page, and its file kept by that window's Save. (NZART's own files first: when the
+    # last of them has come, what isn't on its list goes from that folder, and this test's PDF isn't)
+    d.until(lambda: d.ask("/api/nzart"), lambda v: v["fetched"] or v["error"], 240, "NZART's files")
     adb_put(pdf(), "files/data/nzart/files/Plan-2026.pdf")
     g.run("void window.open('/tab/pdf/Plan-2026.pdf', '_blank')")
     p = Page("/tab/pdf/Plan-2026.pdf")

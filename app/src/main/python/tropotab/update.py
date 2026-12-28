@@ -96,6 +96,16 @@ class Updates:
             self.get = {"running": True, "done": 0, "total": self.new["bytes"], "error": None, "file": None}
         threading.Thread(target=self._go, args=(self.new,), daemon=True, name="update").start()
 
+    @staticmethod
+    def put(name):
+        """One that was fetched, put in: where Tropo has the tablet to itself"""
+        if not re.fullmatch(r"tropo-tab-\d+\.apk", str(name)) or not os.path.isfile(os.path.join(droid.out_dir(), name)):
+            raise ValueError("There's no such update here")
+        try:
+            droid.install(name)
+        except OSError as e:
+            raise UpdateError(str(e))
+
     def _go(self, n):
         name = "tropo-tab-%d.apk" % n["code"]
         path = os.path.join(droid.out_dir(), name)
@@ -118,6 +128,8 @@ class Updates:
             if h.hexdigest() != n["sha256"]:
                 raise UpdateError("The download came damaged: try again")
             os.replace(path + ".part", path)
-            self.get = dict(self.get, running=False, file=name)         # the page hands it to Android's installer
+            self.get = dict(self.get, running=False, file=name)         # the page hands it to Android's installer...
+            if droid.owner():                                           # ... but where Tropo has the tablet nobody asks
+                self.put(name)
         except (UpdateError, OSError) as e:
             self.get = dict(self.get, running=False, error=str(e))

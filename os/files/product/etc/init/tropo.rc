@@ -1,0 +1,11 @@
+# Tropo OS: once Android is up it sees that Tropo has the tablet (own.sh). As the user, and within the bounds, that a
+# computer has at the end of adb: Android takes this from nobody less, and root isn't needed for it.
+service tropo_own /system/bin/sh /product/etc/tropo/own.sh
+    user shell
+    group shell log readproc
+    seclabel u:r:shell:s0
+    disabled
+    oneshot
+
+on property:sys.boot_completed=1
+    start tropo_own

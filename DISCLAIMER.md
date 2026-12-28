@@ -9,8 +9,8 @@ You use it **entirely at your own risk**.
 
 To the fullest extent the law allows, the authors and contributors accept **no responsibility or liability** for how
 it is used or misused, or for any loss, damage, injury, fine, penalty, legal action or other harm that comes from
-using it or not being able to use it. That includes damage to radios, computers or other equipment, a radio left
-unusable by a firmware update or a codeplug write, lost data or mail, harmful interference, and breaches of licence
+using it or not being able to use it. That includes damage to radios, computers, tablets or other equipment, a radio left
+unusable by a firmware update or a codeplug write, a tablet left unusable or without its warranty by Tropo OS, lost data or mail, harmful interference, and breaches of licence
 conditions or of any law. If you don't accept this, don't use it.
 
 ## The law where you are

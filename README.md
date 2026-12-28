@@ -11,6 +11,9 @@ Android from 7.0 with a USB port that takes devices.
 
 **It hasn't been on a real tablet with a real radio yet.** What has been tried, and on what, is [below](#what-has-been-tried).
 
+**[Tropo OS](os/README.md)** makes a whole operating system of it, for the SM-T380 alone: Samsung's Android wiped, LineageOS in its
+place, and the tablet starts straight into Tropo.
+
 ## What you need
 
 - **The tablet**, with Chrome up to date in the Play Store: on Android 7 to 9 Chrome is also the part of Android that draws the
@@ -70,6 +73,20 @@ It keeps running with the screen off while the radio is plugged in, with a notic
 minutes after you leave it with nothing plugged in and nothing to do. **Stop** on the notice, or under The tablet, stops it at
 once. It says so when the battery is down to 15 % with the radio plugged in.
 
+## The tablet to itself
+
+An Android tablet can be handed over to one app. Tropo Tab then is its home screen, there from the moment it starts, with nothing
+else to get to; it has pages of its own for the Wi-Fi, the screen and sound, the clock and the power (under More), and puts its
+updates in without asking. [Tropo OS](os/README.md) does this by itself. On another tablet, with Tropo Tab installed and every account
+taken off it, a computer does it:
+
+```
+adb shell dpm set-device-owner io.github.cheeseoverdose.tropotab/tropo.tab.Owner
+```
+
+**More > The tablet > Give the tablet back** undoes it. If Tropo can't start three times running, the tablet's own home screen comes
+back by itself.
+
 ## How it works
 
 `tropo-pi` is a submodule, and its Python runs as it is, unchanged, on [Chaquopy](https://chaquo.com/chaquopy/)'s CPython 3.11.
@@ -120,17 +137,22 @@ python3 tests/run_here.py --firmware ../tropo      # the page, at the address it
 | `tests/pi_suite.py` | Tropo Pi's own tests, on the stand-ins |
 | `tests/test_words.py` | that nothing on the page still says "the Pi" |
 | `tests/on_device.py` | the app itself, on an emulator |
+| `tests/on_own.py` | Tropo with the tablet to itself, on an emulator; with `--os`, Tropo OS from its first start |
+| `tests/test_install.py` | Tropo OS's installer, against a pretend tablet |
+| `tests/check_os.py`, `os/try_recovery.sh` | Tropo OS's package; put on the real LineageOS by its own recovery's programs |
 
 ## What has been tried
 
 - **On a computer**: Tropo Pi's own tests on the stand-ins, and the app's own, with a pretend tablet and RadioFoundry's simulated
   radio on the cable: the radio's GPS copied, a codeplug backed up, edited and written, firmware installed, a picture sent out
   of the headset jack and received back, maps loaded from a T-Deck's card, an update of the app.
-- **The app itself on Android emulators** with the tablet's screen (7.1, 9, 11 and 14; on 11 the same ARM code that the tablet
-  runs), with the simulated radio over the network in the cable's place: all of that again but the headset jack and the update,
-  with Tropo's newest build fetched from GitHub and installed on the simulated radio, and every page photographed in Android's
-  own browser part, the 3D sea floor too. `Build` does Android 9 and 11 for every version, and starts there the very file that goes to the tablet; the
-  others when it is started by hand.
+- **The app itself on Android emulators** with the tablet's screen (7.1, 9, 11, 14 and 17; on 11 and 17 the same ARM code that the
+  tablet runs), with the simulated radio over the network in the cable's place: all of that again but the headset jack and the
+  update, with Tropo's newest build fetched from GitHub and installed on the simulated radio, and every page photographed in
+  Android's own browser part, the 3D sea floor too. `Build` does Android 9 and 11 for every version, and starts there the very
+  file that goes to the tablet; the others when it is started by hand.
+- **Tropo with the tablet to itself**, on emulators with Android 9 and 17: taken, held against every button and other apps, its own
+  pages, its own updates, restarted, ended over and over, and given back. [Tropo OS](os/README.md#what-has-been-tried) has its own list.
 
 **Not yet**: a real tablet, a real cable (Android's USB side of it), a real radio, the headset jack, a Kestrel, the tablet's own
 camera, and how smooth the 3D sea floor is on a Tab A. Until the cable has proved itself, look at the GPS and back the codeplug
