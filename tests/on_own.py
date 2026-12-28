@@ -231,7 +231,7 @@ def rescued(d):
 def given_back(d):
     its(d, {"give_back": True})
     d.until(in_front, lambda w: o.APP not in w and "u0" in w, 40, "the tablet's own home screen")
-    assert not held() and not owner(), sh("dumpsys device_policy", check=False)[:600]
+    d.until(lambda: (held(), owner()), lambda v: v == (False, False), 30, "held, and its owner")
     press("home")
     assert o.APP not in in_front(), in_front()
     d.until(lambda: d.ask("/api/tab")["own"]["has"], lambda h: h is False, 20, "whether it has the tablet")
@@ -252,6 +252,15 @@ def taken(d):
     step("adb gave it the tablet: " + said.strip().splitlines()[0])
 
 
+def location(off=False):
+    """Whether Android's Location is on; Android 9 keeps that as a list of what tells it where it is"""
+    old = sdk() < 29
+    if off:
+        sh("for p in gps network; do settings put secure location_providers_allowed -$p; done" if old else "settings put secure location_mode 0")
+    v = sh("settings get secure " + ("location_providers_allowed" if old else "location_mode")).strip()
+    return v not in ("", "0", "null")
+
+
 def allowed(d):
     """It may use all it needs, though nobody was asked and this test allowed nothing"""
     d.until(lambda: d.ask("/api/tab")["now"]["may"], lambda m: all(m.values()), 40, "what Android lets it use")
@@ -260,7 +269,7 @@ def allowed(d):
     want |= {"BLUETOOTH_SCAN", "BLUETOOTH_CONNECT"} if sdk() >= 31 else set()
     want |= {"POST_NOTIFICATIONS"} if sdk() >= 33 else set()
     assert all(has.get(p) for p in want), {p: has.get(p) for p in want}
-    d.until(lambda: sh("settings get secure location_mode").strip(), lambda m: m not in ("0", "null", ""), 20, "Android's Location")
+    d.until(location, bool, 20, "Android's Location")
     said = d.until(lambda: d.ask("/api/tab")["now"]["bluetooth"], lambda b: "allowed" not in (b or "") and "Location" not in (b or ""),
                    40, "Bluetooth")
     step("Android lets it use everything it needs (%s); Bluetooth: %s" % (", ".join(sorted(want)), said or "ready"))
@@ -408,7 +417,7 @@ def main():
             d.start()
             assert d.ask("/api/tab")["own"] == {"has": False, "os": None}
             its(d, {"set": {"bright": 10}}, code=400)
-            sh("settings put secure location_mode 0")       # (it has to switch this on, for the Wi-Fi's names and the Kestrel)
+            assert not location(off=True)       # (it has to switch this on, for the Wi-Fi's names and the Kestrel)
             taken(d)
         allowed(d)
         time.sleep(5)
