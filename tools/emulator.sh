@@ -43,7 +43,9 @@ cat >> "$ANDROID_AVD_HOME/tab.avd/config.ini" <<-END
 END
 # (Tropo OS has a start-up picture of its own: that is to be seen)
 case " $* " in *" -writable-system "*) ;; *) set -- "$@" -no-boot-anim ;; esac
-nohup "$ANDROID_HOME/emulator/emulator" -avd tab -no-window -no-snapshot -gpu swiftshader_indirect \
+gpu=swiftshader_indirect        # (this one makes the emulator itself fall over on the 3D sea floor, which only the newer Androids draw)
+[ "$api" -lt 31 ] || gpu=swangle_indirect
+nohup "$ANDROID_HOME/emulator/emulator" -avd tab -no-window -no-snapshot -gpu $gpu \
 	-camera-back $camera -camera-front $camera "$@" > "${RUNNER_TEMP:-/tmp}/emulator.log" 2>&1 &
 pid=$!
 n=0
