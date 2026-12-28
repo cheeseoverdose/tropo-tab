@@ -185,6 +185,35 @@ class Installer(unittest.TestCase):
             self.assertIn("Nothing has been changed", said)
             self.assertEqual(self.tablet()["did"], [])
 
+    def test_only_to_look(self):
+        """--check: what it is, and no more. The installation begins at its beginning afterwards"""
+        self.tablet(props=dict(GOOD["props"], **{"ro.bootloader": "T380DXU2BRK2", "ro.build.version.release": "8.1.0", "ro.csc.sales_code": "XNZ"}))
+        code, said = self.go([], "--check")
+        self.assertEqual(code, 1)
+        for x in ("Android 8.1.0", "T380DXU2BRK2", "one after another", "XNZ", "Nothing has been changed"):
+            self.assertIn(x, said)
+        self.assertRegex(said, r"Board revision +5 +ok")
+        self.tablet(props=GOOD["props"])
+        code, said = self.go([], "--check")
+        self.assertEqual(code, 0, said)
+        self.assertIn("This is the tablet that Tropo OS is for.", said)
+        self.assertEqual(self.tablet()["did"], [])
+        self.assertEqual(os.listdir(self.at("here", "tropo-os")), [])
+        code, said = self.go([("tablet erased", None, "stop")])
+        self.assertIn("Step 1 of 11", said)
+
+    def test_begun_further_on_the_files_come_first(self):
+        """Never a tablet that is erased, or waits in Download Mode, and then a file that isn't here"""
+        code, said = self.go(self.all_well()[1:], "--step", "3")
+        self.assertEqual(code, 0, said[-2000:])
+        self.assertLess(said.index("All of them are here"), said.index("Step 4 of 11"))
+        self.assertEqual(said.count("All of them are here"), 1)
+        os.remove(self.at("here", "tropo-os", ROM))
+        self.tablet(mode="recovery", did=[])
+        code, said = self.go(self.all_well()[6:], "--step", "8")
+        self.assertEqual(code, 0, said[-2000:])
+        self.assertLess(said.index("All of them are here"), said.index("Step 8 of 11"))
+
     def test_storage_laid_out_in_another_way(self):
         self.tablet(table=dict(GOOD["table"], SYSTEM=6000000))
         code, said = self.go(self.all_well()[:4])

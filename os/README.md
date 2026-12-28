@@ -38,10 +38,23 @@ The installer checks all of this before it writes anything:
 | | Has to be | Where it says so |
 |---|---|---|
 | Model | **SM-T380** | Settings > About tablet |
-| Bootloader | **T380DXS4CUD3** | the end of the build number, Settings > About tablet > Software information. An older one: take Samsung's updates |
+| Bootloader | **T380DXS4CUD3** | the end of the build number, Settings > About tablet > Software information. [An older one](#an-older-version-of-samsungs-software) can be brought up to it |
 | Android | 9 | the same page |
 | Board revision | 5 | only a computer can ask it |
 | Storage | 16 GB | |
+
+To have only that looked at, with nothing changed on the tablet, start the installer (below) with `--check` at the end.
+
+### An older version of Samsung's software
+
+Samsung's own updates bring it up to T380DXS4CUD3: **Settings > Software update > Download and install**, one after another, until the
+build number ends in that. If the tablet says that it is up to date before that, Samsung's
+[Smart Switch](https://www.samsung.com/nz/apps/smart-switch/) on a Windows or Mac computer can update it too. There's no going back to an
+older version afterwards; Tropo Tab, the app by itself, runs on all of them.
+
+Where the tablet was sold decides where its updates end ([SamFrew's list](https://samfrew.com/devices/galaxy-tab-a-8-0-2017/sm-t380)).
+T380DXS4CUD3 is the last one in New Zealand, Australia, North America, Singapore, Hong Kong and most of Europe. In Germany, Switzerland
+and Luxembourg they end at Android 8.1, and in Latin America and South Korea at a newer version, which this LineageOS wasn't made for.
 
 ## Putting it on
 
@@ -56,8 +69,11 @@ drivers and Samsung's own Odin. Where the computer has black USB ports and blue 
 
 ```
 curl -fLO https://github.com/cheeseoverdose/tropo-tab/releases/latest/download/tropo-os-install.py
+sudo python3 tropo-os-install.py --check
 sudo python3 tropo-os-install.py
 ```
+
+The first of the two only looks at the tablet, and the second puts Tropo OS on it.
 
 **On Windows**, with [Python](https://www.python.org/downloads/) there: fetch `tropo-os-install.py` from the newest
 [release](../../../releases), open a command window in the folder it is in, and `python tropo-os-install.py`. Windows also needs

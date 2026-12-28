@@ -5,6 +5,7 @@
 #
 #   On a Raspberry Pi or another Linux computer:   sudo python3 tropo-os-install.py
 #   On Windows:                                    python tropo-os-install.py
+#   Only to see whether the tablet is the right one, with nothing changed on it: the same, with --check at the end
 #
 # It keeps its files and where it was in a folder "tropo-os" beside you: started again, it goes on from there.
 
@@ -85,13 +86,15 @@ class Tools:
         p = shutil.which(name)
         return p if p and os.path.dirname(os.path.abspath(p)) != os.getcwd() else None
 
-    def ready(self):
+    def ready(self, look=False):
+        """adb, and Heimdall where something is to be written; only to look at the tablet, adb is enough"""
         self.adb = self.find("adb")
         self.heimdall = self.find("heimdall")
-        if sys.platform.startswith("linux") and (not self.adb or not self.heimdall) and shutil.which("apt-get"):
-            say("  This needs two small programs from the system's own packages: adb and heimdall-flash.")
-            wait_for("yes", "  Install them?")
-            subprocess.run(["apt-get", "install", "-y", "adb", "heimdall-flash"], check=False)
+        need = [p for p, has in (("adb", self.adb), ("heimdall-flash", self.heimdall or look)) if not has]
+        if sys.platform.startswith("linux") and need and shutil.which("apt-get"):
+            say("  This needs %s from the system's own packages." % " and ".join(need))
+            wait_for("yes", "  Install %s?" % ("it" if len(need) == 1 else "them"))
+            subprocess.run(["apt-get", "install", "-y", *need], check=False)
             self.adb, self.heimdall = self.find("adb"), self.find("heimdall")
         if not self.adb and (WINDOWS or sys.platform == "darwin" or platform.machine() in ("x86_64", "AMD64")):
             exe = os.path.join(self.folder, "platform-tools", "adb.exe" if WINDOWS else "adb")
@@ -105,6 +108,8 @@ class Tools:
             self.adb = exe
         if not self.adb:
             raise Stop("There's no adb here. Install it (Debian, Ubuntu, Raspberry Pi OS: apt install adb heimdall-flash) and start again.")
+        if look:
+            return
         if not self.heimdall and not WINDOWS:
             raise Stop("There's no heimdall here. Install it (Debian, Ubuntu, Raspberry Pi OS: apt install heimdall-flash) and start again.")
         say("  adb: %s" % self.adb)
@@ -192,6 +197,7 @@ class Install:
         self.folder = os.path.abspath(a.folder)
         os.makedirs(self.folder, exist_ok=True)
         self.t = Tools(self.folder)
+        self.whole = False          # the files are here, and were looked at in this go
         self.kept = {"step": 1}
         try:
             with open(os.path.join(self.folder, "state.json")) as f:
@@ -227,6 +233,10 @@ class Install:
                 i = int(n)
         while i <= len(self.steps):
             name, does = self.steps[i - 1]
+            if i > 3 and not self.whole:        # (begun further on: what the tablet is sent has to be here before it waits for it)
+                say()
+                say("The files first:")
+                self.files()
             say()
             say("=== Step %d of %d: %s" % (i, len(self.steps), name))
             self.keep(step=i)
@@ -234,6 +244,12 @@ class Install:
                 self.t.ready()
             i = does() or i + 1             # (a step gives the number of an earlier one, where it has to go back to that)
         self.keep(step=1)
+
+    def look(self):
+        """--check: only whether it is the right tablet. Nothing is kept of it, so the installation itself begins at its beginning"""
+        self.t.ready(look=True)
+        self.check()
+        say("  Nothing has been changed on it.")
 
     def what(self):
         say("""
@@ -267,6 +283,7 @@ it has both: Download Mode is choosy), and about half an hour.""" % (self.wants[
         # For Odin, which takes only a tar
         with tarfile.open(self.at("recovery.tar"), "w", format=tarfile.USTAR_FORMAT) as t:
             t.add(self.at("recovery.img"), "recovery.img", filter=self._plain)
+        self.whole = True
         say("  All of them are here, and are what they should be.")
 
     @staticmethod
@@ -299,7 +316,7 @@ On the tablet, in Samsung's Android:
   1. Settings > About tablet > Software information: tap "Build number" seven times.
   2. Back in Settings, open "Developer options" (at the bottom) and switch on "USB debugging".
   3. Plug the tablet into this computer. When it asks "Allow USB debugging?", tap Allow.""")
-        serial, _ = self.plugged("device", hint="Try another cable (many carry only power), or another USB port." + (
+        self.plugged("device", hint="Try another cable (many carry only power), or another USB port." + (
             " On Windows it needs Samsung's USB driver: developer.samsung.com/android-usb-driver" if WINDOWS else ""))
         t, bad = self.t, []
 
@@ -307,11 +324,13 @@ On the tablet, in Samsung's Android:
             say("  %-22s %-22s %s" % (what, is_ or "?", "ok" if right else "NOT RIGHT"))
             if not right:
                 bad.append(why)
-        model, boot, rev, android = (t.prop(p) for p in ("ro.product.model", "ro.bootloader", "ro.boot.revision", "ro.build.version.release"))
+        model, boot, rev, android, where = (t.prop(p) for p in ("ro.product.model", "ro.bootloader", "ro.boot.revision", "ro.build.version.release",
+                                                                "ro.csc.sales_code"))
         line("Model", model, model == MODEL, "It is a %s. This is for the SM-T380 alone: anything else could be left unable to start." % (model or "tablet that doesn't say what it is"))
-        line("Android", android, android == "9", "It has Android %s. Take Samsung's own updates first (Settings > Software update), up to Android 9." % android)
+        line("Android", android, android == "9", "It has Android %s, and this needs Samsung's Android 9 on it first." % android)
         line("Bootloader", boot, boot == BOOTLOADER, "Its bootloader is %s, and the LineageOS for it was made for %s. An older one: take Samsung's own updates (Settings > "
-             "Software update), then start again. A newer one: nobody has tried it." % (boot, BOOTLOADER))
+             "Software update > Download and install), one after another, until the build number ends in %s. If the tablet says that it is up to date before that, see "
+             "%s#an-older-version-of-samsungs-software. A newer one: nobody has tried it." % (boot, BOOTLOADER, BOOTLOADER, GUIDE))
         line("Board revision", rev, rev == REVISION, "Its board is revision %s, and the LineageOS for it was made for revision 5." % rev)
         level = re.search(r"(?m)^\s*level: (\d+)", t.run("-d", "shell", "dumpsys", "battery")[1])
         level = int(level.group(1)) if level else 0
@@ -319,9 +338,10 @@ On the tablet, in Samsung's Android:
         m = re.fullmatch(r"(\d+):(\d+)", t.run("-d", "shell", "stat", "-f", "-c", "%b:%S", "/data")[1])
         gb = int(m.group(1)) * int(m.group(2)) / 2 ** 30 if m else 0
         line("Storage for apps", "%.1f GB" % gb, 9 <= gb <= 11, "Its storage isn't the 16 GB model's (it has %.1f GB for apps and files, and that one has about 10)." % gb)
+        if where:
+            say("  %-22s %-22s (whose software Samsung's own is, for the way back)" % ("Samsung's region", where))
         if bad:
             raise Stop("Nothing has been changed on the tablet, and nothing will be:\n  - " + "\n  - ".join(bad))
-        self.keep(serial=serial)
         say("  This is the tablet that Tropo OS is for.")
 
     def unlock(self):
@@ -523,6 +543,7 @@ Power + Home + Volume Up for the recovery, and send both packages again (this sc
 
 def main():
     ap = argparse.ArgumentParser(description="Puts Tropo OS on a Samsung Galaxy Tab A 8.0 (SM-T380), step by step")
+    ap.add_argument("--check", action="store_true", help="only look whether the tablet is the right one: nothing is changed on it")
     ap.add_argument("--step", type=int, choices=range(1, 12), metavar="N", help="begin at this step")
     ap.add_argument("--folder", default=FOLDER, help="where its files are kept")
     a = ap.parse_args()
@@ -531,7 +552,7 @@ def main():
     if sys.platform.startswith("linux") and os.geteuid() != 0 and not os.environ.get("TROPO_OS_TRY"):
         sys.exit("Start it with sudo: talking to a tablet over USB needs it.")
     try:
-        Install(a).go()
+        Install(a).look() if a.check else Install(a).go()
     except Stop as e:
         say()
         say(str(e))
