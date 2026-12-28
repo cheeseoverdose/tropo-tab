@@ -82,6 +82,7 @@ is different here:
 | A programming cable in a USB socket | The same cable through the adapter |
 | The radio's GPS, over the cable | The same: the tablet's own location isn't used |
 | A USB sound card and an APRS-K1 cable | The headset jack, with an APRS-K1 cable (four-pole plug): pictures and voice memos out through any radio with VOX, and SSTV in |
+| **Messages > Tropo Chat**: one message board for every Tropo device on the same Wi-Fi | The same, with or without a radio. With the screen off it rests, but for while the tablet is on its charger, and catches up once it is looked at |
 | Bluetooth for the Kestrel DROP | The tablet's own |
 | A USB or Pi camera | The tablet's own, back or front; what it sees is on the Camera page for as long as that is open |
 | Maps loaded from the T-Deck's card in a reader | The T-Deck's card in the tablet's slot: the sea-floor map whole, and the aerial photos up to zoom 13, for an overview (about 15 m to a pixel): what is closer in is left on the card |
@@ -171,7 +172,7 @@ python3 tests/run_here.py --firmware ../tropo      # the page, at the address it
 | `tests/test_tab.py` | all of the app's Python running as on the tablet, with a pretend tablet and the simulated radio |
 | `tests/pi_suite.py` | Tropo Pi's own tests, on the stand-ins |
 | `tests/test_words.py` | that nothing on the page still says "the Pi" |
-| `tests/test_page.py` | the page in Chrome, as a finger uses it: the bar, a T-Deck's card loaded and both its maps then on the map, the 3D sea floor against the Pi's picture of it, its reading in C against the Pi's |
+| `tests/test_page.py` | the page in Chrome, as a finger uses it: the bar, the camera, Tropo Chat with a pretend P4, a T-Deck's card loaded and both its maps then on the map, the 3D sea floor against the Pi's picture of it, its reading in C against the Pi's |
 | `tests/test_unit.py` | the switch between the radios, in Chrome: each one's pages and no other's, plugged in, swapped and unplugged, and a T-Beam Supreme's settings and messages through the page |
 | `tests/on_device.py` | the app itself, on an emulator |
 | `tests/on_own.py` | Tropo with the tablet to itself, on an emulator; with `--os`, Tropo OS from its first start |

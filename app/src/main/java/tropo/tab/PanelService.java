@@ -50,8 +50,10 @@ public final class PanelService extends Service {
     private static volatile String line = "";
 
     private final Handler main = new Handler(Looper.getMainLooper());
+    private static volatile PanelService it;
     private PowerManager.WakeLock awake;
     private WifiManager.WifiLock wifi;
+    private WifiManager.MulticastLock everybody;    // with it Android lets in what is sent to everybody on the Wi-Fi (Tropo Chat)
     private long idleFrom;
     private boolean warned;
 
@@ -64,6 +66,13 @@ public final class PanelService extends Service {
 
     static boolean on() {
         return on;
+    }
+
+    /** The page has come on the screen, or gone from it */
+    static void seen(boolean yes) {
+        visible = yes;
+        PanelService s = it;
+        if (s != null) s.main.postDelayed(s.now, yes ? 0 : 3000);
     }
 
     // --- What Python says (tropotab/panel.py) ---------------------------------------------------------------------------
@@ -103,6 +112,9 @@ public final class PanelService extends Service {
         WifiManager w = (WifiManager) getApplicationContext().getSystemService(WIFI_SERVICE);
         wifi = w == null ? null : w.createWifiLock(WifiManager.WIFI_MODE_FULL, "tropotab:page");
         if (wifi != null) wifi.setReferenceCounted(false);
+        everybody = w == null ? null : w.createMulticastLock("tropotab:chat");
+        if (everybody != null) everybody.setReferenceCounted(false);
+        it = this;
         IntentFilter f = new IntentFilter(UsbManager.ACTION_USB_DEVICE_ATTACHED);
         f.addAction(UsbManager.ACTION_USB_DEVICE_DETACHED);
         f.addAction(Intent.ACTION_BATTERY_CHANGED);
@@ -160,10 +172,12 @@ public final class PanelService extends Service {
     @Override
     public void onDestroy() {
         on = false;
+        it = null;
         main.removeCallbacks(look);
         unregisterReceiver(news);
         awake.release();
         if (wifi != null) wifi.release();
+        if (everybody != null) everybody.release();
         super.onDestroy();
     }
 
@@ -198,6 +212,10 @@ public final class PanelService extends Service {
         if (wifi != null) {
             if (busy || stay) wifi.acquire();
             else wifi.release();
+        }
+        if (everybody != null) {        // (off the charger and with the screen off it would only wake the tablet, again and again)
+            if (visible || Tablet.charging(this)) everybody.acquire();
+            else everybody.release();
         }
         if (cable || busy || stay || visible || address == null || Owner.has(this)) idleFrom = SystemClock.elapsedRealtime();
         else if (SystemClock.elapsedRealtime() - idleFrom > IDLE_MS) {

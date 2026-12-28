@@ -251,6 +251,13 @@ def works(d, radio):
         up()
     step("closed and opened again: the page was there after %.0f s, and all as it was" % (time.monotonic() - t))
 
+    # Tropo Chat: Android lets it have its port, and says where a packet for everybody goes. (Nobody else is on an emulator's network)
+    d.ask("/api/chat", {"text": "Kia ora \u2615", "who": "Nathan"})
+    j = d.ask("/api/chat")
+    assert j["why"] is None and [(p["who"], p["what"], p["text"], p["mine"]) for p in j["posts"]] == [("Nathan", "tablet", "Kia ora \u2615", True)], j
+    locks = re.findall(r"tropotab:chat", sh("dumpsys wifi", check=False, timeout=120))
+    step("Tropo Chat: written and read%s" % (", and Android lets in what is sent to everybody" if locks else ""))
+
     # The camera, last: the emulator's pretend one has been seen to take the whole emulator with it
     for side in ("back", "front") if d.ask("/api/camera?again=1")["camera"]["kind"] else ():
         step(camera(d, side))

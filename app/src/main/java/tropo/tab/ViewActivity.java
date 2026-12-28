@@ -127,7 +127,7 @@ public final class ViewActivity extends Activity {
     protected void onStart() {
         super.onStart();
         inFront++;
-        PanelService.visible = true;
+        PanelService.seen(true);
     }
 
     @Override

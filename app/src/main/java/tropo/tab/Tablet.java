@@ -31,6 +31,7 @@ import org.json.JSONObject;
 import java.io.File;
 import java.net.Inet4Address;
 import java.net.InetAddress;
+import java.net.InterfaceAddress;
 import java.net.NetworkInterface;
 import java.net.SocketException;
 import java.util.ArrayList;
@@ -94,6 +95,21 @@ public final class Tablet {
         } catch (JSONException | PackageManager.NameNotFoundException e) {
             throw new IllegalStateException(e);
         }
+    }
+
+    /** Where a packet for everybody on a network goes: each network's own address for that (Tropo Chat) */
+    public static String everybody() {
+        JSONArray a = new JSONArray();
+        try {
+            for (NetworkInterface i : Collections.list(NetworkInterface.getNetworkInterfaces())) {
+                if (!i.isUp() || i.isLoopback() || i.isPointToPoint()) continue;
+                for (InterfaceAddress x : i.getInterfaceAddresses())
+                    if (x.getBroadcast() != null) a.put(x.getBroadcast().getHostAddress());
+            }
+        } catch (SocketException | NullPointerException e) {
+            // no network
+        }
+        return a.toString();
     }
 
     /** The tablet's addresses on the Wi-Fi it is on (or on a cable's network) */

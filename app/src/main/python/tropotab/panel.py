@@ -147,6 +147,8 @@ class Panel:
         radio_panel.tool = jobs.tool(radio_panel)
         from . import camera as own
         own.install(camera, tp.CAM)
+        import chat
+        tp.CHAT.kind, tp.CHAT.device, tp.CHAT.ways, tp.CHAT.sure = chat.TABLET, lambda: "", droid.everybody, lambda: True
         # The aerial photos: whoever loads them, only their overview comes
         begin, lines = tp.AERIAL.start, tp.AERIAL.lines
         tp.AERIAL.start = lambda files: begin(cards.overview(files))
@@ -471,7 +473,7 @@ def main():
         p.others()
     except ValueError as e:
         print(e, flush=True)
-    for name, f in (("camera", p.tp.cam_loop), ("mail", p.mailbox), ("fetch", p.fetches), ("tells", p.tells)):
+    for name, f in (("camera", p.tp.cam_loop), ("mail", p.mailbox), ("fetch", p.fetches), ("tells", p.tells), ("chat", p.tp.CHAT.run)):
         threading.Thread(target=f, daemon=True, name=name).start()
     droid.panel_ready(at, p.door.key)
     print(time.strftime("%H:%M:%S"), "Tropo Tab %s at %s after %.1f s" % (p.tablet.about.get("version"), at,

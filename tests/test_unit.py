@@ -52,7 +52,7 @@ class TestUnit(unittest.TestCase):
         self.assertEqual(o["bare"], 0, "a heading with nothing under it: %s" % o)
         return o
 
-    def its(self, o, more, title, messages=("APRS", "Mail"), photo=("Over the", "In an email"), pictures=("Camera", "BY RADIO")):
+    def its(self, o, more, title, messages=("APRS", "Mail", "Tropo Chat"), photo=("Over the", "In an email"), pictures=("Camera", "BY RADIO")):
         """Those pages, and only those"""
         self.assertEqual(sorted(o["more"]), sorted(more + [title]))
         self.assertEqual((o["title"], o["messages"]), (title, list(messages)))
@@ -91,9 +91,9 @@ class TestUnit(unittest.TestCase):
         self.assertEqual(pg.inner_text("#ttl"), "T-Display P4")
         pg.evaluate("go('s-sum')")
         self.pick(pg, "DM-32UV")
-        self.its(self.seen(pg), ANY + NO_RADIO + OWN, "70 cm link", ("APRS", "Mail", "Voice"), self.ALL_WAYS, self.SSTV)
+        self.its(self.seen(pg), ANY + NO_RADIO + OWN, "70 cm link", ("APRS", "Mail", "Voice", "Tropo Chat"), self.ALL_WAYS, self.SSTV)
         self.pick(pg, "All")
-        self.its(self.seen(pg), ANY + NO_RADIO + OWN + ["LilyGO radio"], "Radio link", ("APRS", "Mail", "Voice"), self.ALL_WAYS, self.SSTV + ("By radio",))
+        self.its(self.seen(pg), ANY + NO_RADIO + OWN + ["LilyGO radio"], "Radio link", ("APRS", "Mail", "Voice", "Tropo Chat"), self.ALL_WAYS, self.SSTV + ("By radio",))
         # Kept, for the next time it is opened
         pg.reload()
         self.until(pg, "document.querySelector('#tab-unit button.on') && document.querySelector('#tab-unit button.on b').innerText === 'All'")
@@ -155,7 +155,7 @@ class TestUnit(unittest.TestCase):
         h = self.tablet(usb=[{"name": dm.port}])
         pg, bad = self.page(h, "/")
         self.note(pg, "The DM-32UV is on the cable")
-        self.its(self.seen(pg), ANY + NO_RADIO + OWN, "70 cm link", ("APRS", "Mail", "Voice"), self.ALL_WAYS, self.SSTV)
+        self.its(self.seen(pg), ANY + NO_RADIO + OWN, "70 cm link", ("APRS", "Mail", "Voice", "Tropo Chat"), self.ALL_WAYS, self.SSTV)
         pg.evaluate("go('s-fw')")
         r, usb = self.lily()
         h.given(usb=[usb])
@@ -165,7 +165,7 @@ class TestUnit(unittest.TestCase):
         # One picked by hand stays, whatever is on the cable, and it says which that is
         self.pick(pg, "DM-32UV")
         self.note(pg, "The T-Beam Supreme is the one on the cable")
-        self.its(self.seen(pg), ANY + NO_RADIO + OWN, "70 cm link", ("APRS", "Mail", "Voice"), self.ALL_WAYS, self.SSTV)
+        self.its(self.seen(pg), ANY + NO_RADIO + OWN, "70 cm link", ("APRS", "Mail", "Voice", "Tropo Chat"), self.ALL_WAYS, self.SSTV)
         self.assertEqual(bad, [])
 
 

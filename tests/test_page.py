@@ -257,6 +257,66 @@ class TestPage(unittest.TestCase):
         self.until(pg, sees + " === 'front' && document.getElementById('cam-live-err').hidden", 15)
         self.assertEqual([b for b in bad if "400" not in b], [])
 
+    def test_tropo_chat(self):
+        """The board that every Tropo device on the Wi-Fi has, under Messages: there with no radio on the cable, says what it is, and
+        what is written on the page is on the others, and what they write on the page, its badge and the Summary"""
+        import threading
+        import chat
+        port, both = 20000 + os.getpid() % 9000, ["127.0.9.1", "127.0.9.2"]
+        with mock.patch.dict(os.environ, TROPO_CHAT_PORT=str(port), TROPO_CHAT_AT=both[0]):
+            h = self.tablet(everybody=both)
+        p4 = chat.Chat(os.path.join(self.tmp.name, "p4"), chat.P4, lambda: "", ways=lambda: both, port=port, at=both[1])
+        self.addCleanup(p4.close)
+        threading.Thread(target=p4.run, daemon=True).start()
+        p4.post("Kia ora from the boat.\nBack at 4", who="Sam")
+        pg, bad = self.page(h, "/")
+        self.until(pg, "typeof tropoTab !== 'undefined' && !!S && S.unread.chat === 1", 30)
+        self.until(pg, "[...document.querySelectorAll('#u-new a')].some(a => a.innerText.includes('Tropo Chat · Kia ora'))", 15)
+        self.assertEqual(pg.evaluate("document.getElementById('n-msg').textContent"), "1")
+        self.assertEqual(pg.evaluate("document.querySelector('#tab-unit [aria-checked=true] b').textContent"), "Auto")     # (and nothing on the cable)
+        pg.locator("nav button[data-s=s-msg]").tap()
+        pg.locator("#m-seg [data-m=chat]").tap()
+        self.until(pg, "document.querySelectorAll('#ct-list .bub').length === 1")
+        said = pg.locator("#m-chat .card").first.inner_text()
+        self.assertIn("A message board shared by every Tropo device on the same Wi-Fi", said)
+        self.until(pg, "document.getElementById('ct-here').textContent === 'On this Wi-Fi now: T-Display P4, and this tablet.'", 10)
+        self.assertEqual(pg.evaluate("document.querySelector('#ct-list b').textContent"), "Sam")
+        self.assertIn("on T-Display P4", pg.evaluate("document.querySelector('#ct-list small').textContent"))
+        self.until(pg, "S.unread.chat === 0 && document.getElementById('n-msg').hidden", 15)
+        pg.locator("#ct-name").fill("Nathan")
+        pg.locator("#ct-text").fill("Bring bait <b>please</b> \U0001f41f")
+        pg.locator("#ct-send").tap()
+        self.until(pg, "document.querySelectorAll('#ct-list .bub.out').length === 1")
+        end = time.monotonic() + 5
+        while len(p4.state()["posts"]) < 2 and time.monotonic() < end:
+            time.sleep(0.05)
+        p = p4.state()["posts"][-1]
+        self.assertEqual((p["who"], p["what"], p["text"]), ("Nathan", "tablet", "Bring bait <b>please</b> \U0001f41f"))
+        self.assertEqual(pg.evaluate("[document.getElementById('ct-text').value, document.querySelector('#ct-list .out span').textContent]"), ["", p["text"]])
+        pg.locator("#ct-text").fill("not sent yet")
+        for k in range(34):                             # the newest is at the top, and the older ones are asked for
+            p4.post("Line %d of what the P4 has to say, which goes over more than one line on a small screen" % k, who="Sam" if k % 3 else "")
+        self.until(pg, "document.querySelector('#ct-list .bub span').textContent.startsWith('Line 33 ')", 10)
+        self.assertEqual(pg.evaluate("[document.querySelectorAll('#ct-list .bub').length, document.getElementById('ct-more').textContent, document.getElementById('ct-text').value]"),
+                         [30, "Show the older 6", "not sent yet"])
+        self.assertTrue(pg.evaluate("document.getElementById('ct-send').getBoundingClientRect().bottom < innerHeight - 100"))    # (without scrolling)
+        if os.environ.get("KEEP"):
+            pg.screenshot(path=os.path.join(os.environ["KEEP"], "chat-upright.png"))
+            for name, size in (("sideways", (962, 532)), ("phone", (360, 720)), ("pc", (1400, 850))):
+                q, _ = self.page(h, "/#msg", size=size, app=name == "sideways")
+                self.until(q, "typeof tropoTab !== 'undefined' && !!S")
+                q.evaluate("mSeg('chat')")
+                self.until(q, "document.querySelectorAll('#ct-list .bub').length === 30", 10)
+                q.screenshot(path=os.path.join(os.environ["KEEP"], "chat-%s.png" % name))
+        pg.locator("#ct-more").tap()
+        self.assertEqual(pg.evaluate("document.querySelectorAll('#ct-list .bub').length"), 36)
+        # Its own, taken down again: gone from the others too
+        pg.locator("#ct-list .out a.del").tap()
+        pg.locator("#ask-ok").tap()
+        self.until(pg, "document.querySelectorAll('#ct-list .bub.out').length === 0", 10)
+        self.assertNotIn("Nathan", [p["who"] for p in p4.state()["posts"]])
+        self.assertEqual(bad, [])
+
     def test_the_kestrel_that_isnt_there(self):
         """While it is looked for, the Weather page says what the tablet hears, and why one that was found didn't connect"""
         h = self.tablet(drop=False, ble_heard=4)

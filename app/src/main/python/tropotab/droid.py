@@ -211,6 +211,11 @@ def _debug():
     return _is["debug"]
 
 
+def everybody():
+    """Where a packet for everybody on the Wi-Fi goes: [address]"""
+    return json.loads(str(_call(_j("Tablet").everybody)))
+
+
 def network():
     """{"online", "free", "wifi"}"""
     return json.loads(str(_call(_j("Tablet").network, _ctx())))

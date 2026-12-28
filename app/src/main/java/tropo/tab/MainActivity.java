@@ -293,7 +293,7 @@ public final class MainActivity extends Activity {
     @Override
     protected void onStart() {
         super.onStart();
-        PanelService.visible = true;
+        PanelService.seen(true);
         if (!PanelService.on()) {               // it had stopped by itself, with nothing to do
             again();
         } else if (here) {
@@ -305,7 +305,7 @@ public final class MainActivity extends Activity {
 
     @Override
     protected void onStop() {
-        PanelService.visible = ViewActivity.visible();
+        PanelService.seen(ViewActivity.visible());
         if (here) web.js("tropoTab.shown(false)");
         super.onStop();
     }

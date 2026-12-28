@@ -16,6 +16,8 @@
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
     <!-- Its own Wi-Fi page, where Tropo has the tablet to itself (Owner): only then does Android let it -->
     <uses-permission android:name="android.permission.CHANGE_WIFI_STATE" />
+    <!-- Tropo Chat: what is sent to everybody on the Wi-Fi -->
+    <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
     <!-- It goes on with the screen off, for as long as the radio's cable is in -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />

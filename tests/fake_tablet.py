@@ -257,6 +257,10 @@ def pdf_page(path, page, dpi, most, png):
     os.replace(png + ".x.png", png)
 
 
+def everybody():
+    return _given().get("everybody", [])
+
+
 def cam_find(front):
     return {False: 0, True: 1}[front] if _given().get("camera", True) else -1
 
