@@ -22,6 +22,8 @@ BRIDGE_RUN = os.path.join(RUN, "bridge")
 PANEL_RUN = os.path.join(RUN, "panel")
 SSTV_RUN = os.path.join(RUN, "sstv")
 STARTED = os.path.join(RUN, "started")
+KESTREL = os.path.join(BRIDGE_RUN, "kestrel.json")          # how the look for the DROP goes (bleak/)
+KESTREL_WATCH = os.path.join(BRIDGE_RUN, "kestrel-watch")   # touched for as long as its page is looked at
 WEB = os.path.join(os.path.dirname(os.path.abspath(__file__)), "web")
 PACK = "assets/pi.zip"
 

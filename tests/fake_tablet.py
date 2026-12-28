@@ -138,11 +138,16 @@ class _Scan:
             return None
         return {"address": "AA:BB:CC:DD:EE:FF", "name": "D3 - 1234567", "local": "D3 - 1234567", "services": [], "rssi": -60}
 
+    def count(self):
+        return int(_given().get("ble_heard", 4)) + bool(_given().get("drop", True))
+
     def stop(self):
         pass
 
 
-def ble_scan(service):
+def ble_scan(service, closely):
+    with open(os.path.join(_FILES, "ble_looks"), "a") as f:
+        f.write("c" if closely else "-")
     return _Scan()
 
 
@@ -160,6 +165,8 @@ class _Link:
 
 
 def ble_link(address, ms):
+    if _given().get("ble_refuses"):
+        raise OSError(_given()["ble_refuses"])
     return _Link()
 
 
@@ -257,6 +264,11 @@ def cam_find(front):
 class _Cam:
     def __init__(self, number, live, still):
         self.number, self.size, self.big, self.n = number, (live, live * 3 // 4), (still * 5 // 4, still * 15 // 16), 0
+        self._did("open")
+
+    def _did(self, what):
+        with open(os.path.join(_FILES, "camera_did"), "a") as f:
+            f.write("%s %d\n" % (what, self.number))
 
     def _picture(self, size, turn=None):
         from PIL import Image, ImageDraw
@@ -280,10 +292,11 @@ class _Cam:
 
     def photo(self):
         time.sleep(0.2)
+        self._did("photo")
         return self._picture(self.big, _given().get("exif"))
 
     def close(self):
-        pass
+        self._did("close")
 
 
 def cam_open(number, live, still):

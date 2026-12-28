@@ -58,13 +58,17 @@ class Device:
         with open(os.path.join(self.a.out, "%02d-%s.png" % (self.n, name)), "wb") as f:
             f.write(png)
         if self.a.print:
-            from PIL import Image
-            b = io.BytesIO()
-            Image.open(io.BytesIO(png)).convert("RGB").save(b, "JPEG", quality=72)
-            s = base64.b64encode(b.getvalue()).decode()
-            for i in range(0, len(s), 4000):
-                print("PICTURE %02d-%s %s" % (self.n, name, s[i:i + 4000]))
-            sys.stdout.flush()
+            self.said(name, png)
+
+    def said(self, name, data):
+        """A picture in what this prints, for who has only that"""
+        from PIL import Image
+        b = io.BytesIO()
+        Image.open(io.BytesIO(data)).convert("RGB").save(b, "JPEG", quality=72)
+        s = base64.b64encode(b.getvalue()).decode()
+        for i in range(0, len(s), 4000):
+            print("PICTURE %02d-%s %s" % (self.n, name, s[i:i + 4000]))
+        sys.stdout.flush()
 
     def install(self, allow=True):
         adb("uninstall", APP, check=False)
@@ -248,20 +252,65 @@ def works(d, radio):
     step("closed and opened again: the page was there after %.0f s, and all as it was" % (time.monotonic() - t))
 
     # The camera, last: the emulator's pretend one has been seen to take the whole emulator with it
-    cam = d.ask("/api/camera?again=1")["camera"]
-    if cam["kind"]:
-        cid = d.ask("/api/camera/take", {})["id"]
-        im = Image.open(io.BytesIO(d.ask("/camera/%s.jpg" % cid, raw=True)))
+    for side in ("back", "front") if d.ask("/api/camera?again=1")["camera"]["kind"] else ():
+        step(camera(d, side))
+    if not d.ask("/api/camera")["camera"]["kind"]:
+        step("no camera here: " + d.ask("/api/camera")["camera"]["why"])
 
-        def live():
-            q = urllib.request.Request("http://127.0.0.1:%d/camera/live.jpg?after=0" % PORT, headers={"X-Tropo": "1", "Cookie": "tab=" + d.key})
+
+def way_round(live, photo):
+    """Which of the eight ways round the live picture is likest the photo: (how far it is to be turned to the right, whether it
+    is left for right), and how like that is, 1 at most"""
+    import numpy as np
+
+    def small(im):
+        v = np.asarray(im.convert("L").resize((40, 40)), float)
+        return (v - v.mean()) / (v.std() + 1e-6)
+    a, b = small(photo), small(live)
+    like = {(90 * k, m): float((np.rot90(b[:, ::-1] if m else b, -k) * a).mean()) for k in range(4) for m in (False, True)}
+    best = max(like, key=like.get)
+    return best, like[best]
+
+
+def camera(d, side):
+    """What one of the cameras sees, picture after picture, and a photo with the live view on: both the same way up"""
+    from PIL import Image
+    d.ask("/api/tab/set", {"camera": side})
+    cam = d.ask("/api/camera")["camera"]
+    at = ["0"]
+
+    def live():
+        q = urllib.request.Request("http://127.0.0.1:%d/camera/live.jpg?after=%s" % (PORT, at[0]), headers={"X-Tropo": "1", "Cookie": "tab=" + d.key})
+        try:
             with urllib.request.urlopen(q, timeout=60) as r:
-                return [r.status, r.headers.get("X-Live"), len(r.read())]
-        got = d.until(live, lambda r: r[0] == 200, 30, "the live view")
-        step("%s: a photo of %d x %d, and the live view (%d KB a picture)" % (cam["name"], *im.size, got[2] // 1024))
-        d.until(live, lambda r: True, 1)
-    else:
-        step("no camera here: " + cam["why"])
+                data = r.read()
+                at[0] = r.headers.get("X-Live") if r.status == 200 else at[0]
+                return data if r.status == 200 else None
+        except urllib.error.HTTPError as e:
+            raise AssertionError("the live view: %s" % e.read()[:400])
+    t = time.monotonic()
+    first = d.until(live, bool, 30, "the live view of " + cam["name"])
+    opened, t, n = time.monotonic() - t, time.monotonic(), 0
+    while n < 20 and time.monotonic() - t < 20:
+        first = live() or first
+        n += 1
+    each = (time.monotonic() - t) / n
+    seen = Image.open(io.BytesIO(first))
+    t = time.monotonic()
+    cid = d.ask("/api/camera/take", {})["id"]
+    took = time.monotonic() - t
+    data = d.ask("/camera/%s.jpg" % cid, raw=True)
+    photo = Image.open(io.BytesIO(data))
+    d.until(live, bool, 20, "the live view after a photo")
+    way, like = way_round(seen, photo)
+    if d.a.print:
+        d.said(side + "-live", first)
+        d.said(side + "-photo", data)
+    # (the front one's as one sees oneself in a mirror; its photo isn't. A scene that says too little of its way up proves nothing)
+    assert like < 0.6 or way == (0, side == "front"), (side, way, like)
+    assert (seen.width > seen.height) == (photo.width > photo.height), (seen.size, photo.size)
+    return "%s: open in %.1f s, a picture of %d x %d each %.0f ms (%d KB), a photo of %d x %d in %.1f s; the live view to it: %s, like %.2f" % (
+        cam["name"], opened, *seen.size, each * 1000, len(first) // 1024, *photo.size, took, way, like)
 
 
 def pdf():

@@ -29,7 +29,9 @@ import org.json.JSONObject;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 
@@ -39,6 +41,16 @@ import java.util.concurrent.TimeUnit;
  */
 public final class Ble {
     private Ble() {}
+
+    // Each device as the look for it gave it. One with an address it made up for itself (many small ones) is only connected to
+    // as that: by the address alone Android takes it for a registered one, which is another
+    private static final Map<String, BluetoothDevice> HEARD = new ConcurrentHashMap<>();
+    // The one last connected to: with the screen off that is looked for by its address too
+    private static final String LAST = "last";
+
+    private static android.content.SharedPreferences kept(Context c) {
+        return c.getSharedPreferences("bluetooth", Context.MODE_PRIVATE);
+    }
 
     private static BluetoothAdapter adapter(Context c) {
         BluetoothManager m = (BluetoothManager) c.getSystemService(Context.BLUETOOTH_SERVICE);
@@ -74,13 +86,17 @@ public final class Ble {
         }
     }
 
-    /** A look for devices: next() gives each one heard, until stop() */
+    /** A look for devices: next() gives each one heard, once for all that it says of itself, until stop() */
     public static final class Scan extends ScanCallback {
         private final LinkedBlockingQueue<Object> heard = new LinkedBlockingQueue<>(500);
+        private final Map<String, String> told = new ConcurrentHashMap<>();
         private BluetoothLeScanner scanner;
 
-        /** service: with the screen off Android wants to be told what for, and gives only what offers this */
-        public Scan(Context c, String service) throws IOException {
+        /**
+         * service: with the screen off Android wants to be told what for, and gives only what offers this. closely: it listens all
+         * the time, not for a quarter of it, so that one which says seldom that it is there is found in seconds
+         */
+        public Scan(Context c, String service, boolean closely) throws IOException {
             BluetoothAdapter a = adapter(c);
             scanner = a == null ? null : a.getBluetoothLeScanner();
             if (scanner == null) throw new IOException("Bluetooth is off on the tablet");
@@ -89,8 +105,11 @@ public final class Ble {
             if (p != null && !p.isInteractive()) {
                 filters = new ArrayList<>();
                 filters.add(new ScanFilter.Builder().setServiceUuid(new ParcelUuid(UUID.fromString(service))).build());
+                String last = kept(c).getString(LAST, null);
+                if (last != null) filters.add(new ScanFilter.Builder().setDeviceAddress(last).build());
             }
-            ScanSettings s = new ScanSettings.Builder().setScanMode(ScanSettings.SCAN_MODE_BALANCED).build();
+            ScanSettings s = new ScanSettings.Builder().setScanMode(closely ? ScanSettings.SCAN_MODE_LOW_LATENCY
+                    : ScanSettings.SCAN_MODE_BALANCED).build();
             try {
                 scanner.startScan(filters, s, this);
             } catch (RuntimeException e) {      // no permission, or the adapter just went off
@@ -100,12 +119,20 @@ public final class Ble {
 
         @Override
         public void onScanResult(int type, ScanResult r) {
-            heard.offer(r);
+            // (each says so several times a second: only what is new goes on)
+            ScanRecord rec = r.getScanRecord();
+            String says = rec == null ? "" : rec.getDeviceName() + " " + rec.getServiceUuids();
+            if (!says.equals(told.put(r.getDevice().getAddress(), says))) heard.offer(r);
         }
 
         @Override
         public void onBatchScanResults(List<ScanResult> all) {
-            for (ScanResult r : all) heard.offer(r);
+            for (ScanResult r : all) onScanResult(0, r);
+        }
+
+        /** How many different devices so far */
+        public int count() {
+            return told.size();
         }
 
         @Override
@@ -124,6 +151,8 @@ public final class Ble {
             if (o == null) return null;
             if (o instanceof String) throw new IOException((String) o);
             ScanResult r = (ScanResult) o;
+            if (HEARD.size() > 500) HEARD.clear();
+            HEARD.put(r.getDevice().getAddress(), r.getDevice());
             ScanRecord rec = r.getScanRecord();
             JSONArray services = new JSONArray();
             if (rec != null && rec.getServiceUuids() != null)
@@ -166,7 +195,8 @@ public final class Ble {
         public Link(Context c, String address, int ms) throws IOException {
             BluetoothAdapter a = adapter(c);
             if (a == null || !a.isEnabled()) throw new IOException("Bluetooth is off on the tablet");
-            BluetoothDevice d = a.getRemoteDevice(address.toUpperCase(java.util.Locale.ROOT));
+            BluetoothDevice d = HEARD.get(address.toUpperCase(java.util.Locale.ROOT));
+            if (d == null) d = a.getRemoteDevice(address.toUpperCase(java.util.Locale.ROOT));
             try {
                 gatt = Build.VERSION.SDK_INT >= 23 ? d.connectGatt(c, false, this, BluetoothDevice.TRANSPORT_LE)
                         : d.connectGatt(c, false, this);
@@ -177,7 +207,10 @@ public final class Ble {
             long end = System.nanoTime() + ms * 1000000L;
             synchronized (lock) {
                 while (!ready && status == 0) if (!await(end)) break;
-                if (ready) return;
+                if (ready) {
+                    kept(c).edit().putString(LAST, d.getAddress()).apply();
+                    return;
+                }
             }
             close();
             throw new IOException(status == 0 ? "No connection in " + ms / 1000 + " s" : "The connection failed (" + status + ")");

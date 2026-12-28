@@ -158,14 +158,14 @@
     for (const k of ["screen", "stay"]) $("tab-" + k).checked = j.set[k];
     $("tab-boot").checked = j.boot;
     if (window.tropoOwn) tropoOwn.tab(j);
-    drawUp(); drawMaps(); drawBle(); drawSide();
+    drawUp(); drawMaps(); drawBle(); drawDrop(); drawSide();
   }
   // Asked for often on the pages that show it, seldom otherwise
   async function look(now) {
     clearTimeout(tabT);
     if (loading) { tabT = setTimeout(look, 500); return; }
     loading = true;
-    try { draw(await api("/api/tab")); } catch (e) { /* the status line says so */ }
+    try { draw(await api("/api/tab" + (cur === "s-wx" && !document.hidden ? "?on=wx" : ""))); } catch (e) { /* the status line says so */ }
     loading = false;
     const l = T && T.maps.load, fast = l && l.running || T && T.update.get.running;
     tabT = setTimeout(look, document.hidden ? 15000 : fast ? 700 : ["s-pi", "s-gps", "s-wx", "s-cam", "s-msg"].includes(cur) ? 3000 : 10000);
@@ -247,15 +247,39 @@
     b.onclick = () => may ? APP.settings(/^Location/.test(why) ? "location" : "bluetooth") : allow("location");
   }
 
+  // While it looks: what it hears, so that nobody waits for a DROP that something else has, or whose battery is empty
+  const drop = make("<p class='note' id='tab-drop' style='margin:10px 0 0' hidden></p>");
+  $("w-drop").parentElement.after(drop);
+  function drawDrop() {
+    const k = T.kestrel, b = S && S.bridge;
+    hid(drop, !k || !b || b.service !== "active" || !!T.now.bluetooth || k.doing === "connected" || k.doing === "looking" && !k.why && k.heard === null);
+    if (drop.hidden) return;
+    txt(drop, k.doing === "connecting" ? "Found it: connecting…" : k.why ? "It was found, but didn't connect: " + k.why + ". Trying again." :
+      !k.heard ? "The tablet hears no Bluetooth devices at all yet." :
+      "The tablet hears " + k.heard + " other Bluetooth device" + (k.heard > 1 ? "s" : "") + ", but no DROP. A DROP talks to one thing at a time: a phone, " +
+      "a Pi, a T-Deck or a P4 may have it. Press its button: a green light means its battery is good.");
+  }
+
   // --- The Camera page: which of the tablet's cameras, and Android's leave to use them ---
   const side = make("<div class='seg' style='margin:12px 0 0'><button data-c='back'>Back camera</button><button data-c='front'>Front camera</button></div>");
   $("cam-take").parentElement.before(side);
   for (const b of side.children) b.onclick = async () => { await set({ camera: b.dataset.c }); cmLoad(true).catch(() => {}); };
   function drawSide() { for (const b of side.children) b.classList.toggle("on", b.dataset.c === T.set.camera); }
-  for (const id of ["cam-take", "cam-live-b"]) {
-    const b = $(id), does = b.onclick;
-    b.onclick = e => { if (APP && T && !(T.now.may || {}).camera) allow("camera", () => does.call(b, e)); else return does.call(b, e); };
+  const take = $("cam-take"), takes = take.onclick;
+  take.onclick = e => { if (APP && T && !(T.now.may || {}).camera) allow("camera", () => takes.call(take, e)); else return takes.call(take, e); };
+  // What the camera sees is there for as long as this page is: no button for it. One that didn't start is tried again, with why
+  // it didn't left standing till it does (lv, lvSet and CM are the page's own: its live view)
+  hid($("cam-live-b"), true);
+  const camErr = $("cam-live-err"); let camAt = 0, camAsked = false;
+  function camLive() {
+    if (cur !== "s-cam" || document.hidden) { camAsked = camAsked && cur === "s-cam"; return; }
+    if (lv) { if (!camErr.hidden && $("cam-live-c").width && !$("cam-live-t").textContent) hid(camErr, true); return; }
+    if (!T || !CM || !CM.camera.kind || Date.now() - camAt < 4000) return;
+    if (APP && !(T.now.may || {}).camera) { if (!camAsked) { camAsked = true; allow("camera", () => { camAt = 0; look(true); }); } return; }
+    camAt = Date.now(); const why = camErr.hidden ? "" : camErr.textContent, up = innerHeight > innerWidth;
+    lvSet(true); lvTurned(up ? 480 : 640, up ? 640 : 480); if (why) hid(camErr, false);
   }
+  setInterval(camLive, 500);
   // The same for listening through the headset jack
   const rxOn = $("rx-on"), listens = rxOn.onchange || rxOn.onclick;
   if (APP && rxOn.onchange) rxOn.onchange = e => {
@@ -310,7 +334,7 @@
   };
 
   const went = window.go;
-  window.go = (id, quiet) => { went(id, quiet); if (T) look(true); if (R && cur !== "s-msg") R.end(false); };
+  window.go = (id, quiet) => { went(id, quiet); if (T) look(true); camAt = 0; camLive(); if (R && cur !== "s-msg") R.end(false); };
   document.addEventListener("visibilitychange", () => { if (!document.hidden) look(true); else if (R) R.end(); });
   look(true); poll();
 })();
