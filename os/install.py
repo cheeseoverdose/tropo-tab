@@ -301,6 +301,8 @@ class Install:
         i = self.a.step or self.kept["step"]
         if i > 1 and not self.a.step:
             say("You were at step %d of %d: %s." % (i, len(self.steps), self.steps[i - 1][0]))
+            if i in (9, 10):
+                say('(Does the tablet say "Install completed with status 0" by now? Then type %d: what was being sent got there.)' % (i + 1))
             n = ask("Enter to go on from there, or the number of the step to begin at:")
             if n.isdigit() and 1 <= int(n) <= len(self.steps):
                 i = int(n)
@@ -399,7 +401,10 @@ else is on its USB and can be spared: it all shares the Pi's power.""" % (self.w
             d = self.t.devices()
             if len(d) == 1 and d[0][1] in modes:
                 return d[0]
+            # (at a menu of its recovery the tablet is there for adb too, as one that hasn't allowed it. It asks nobody, there)
             now = "more than one device is plugged in: leave only the tablet" if len(d) > 1 else \
+                'the tablet is at a menu: the arrow at its top left, until the first menu is there, then "Apply update", then "Apply from ADB"' \
+                if d and "sideload" in modes and d[0][1] in ("unauthorized", "recovery", "device") else \
                 'the tablet asks "Allow USB debugging?": tap Allow' if d and d[0][1] == "unauthorized" else \
                 "the tablet is there, but in another mode (%s)" % d[0][1] if d else "waiting for the tablet..."
             if now != told:
@@ -605,15 +610,20 @@ Wait until it says that it is done, and go back to the first menu (the arrow at 
 
     def send(self, name, what):
         say("""
-On the tablet: "Apply update", then "Apply from ADB". It says "Now send the package you want to apply".""")
+On the tablet, from the first menu of its recovery (the arrow at the top left goes back to it):
+"Apply update", then "Apply from ADB". It says "Now send the package you want to apply", and this goes on by itself.""")
         self.plugged("sideload", hint='On the tablet it has to be "Apply update" > "Apply from ADB".' + (
             " On Windows it needs Google's USB driver, for the device 18D1:D001: developer.android.com/studio/run/win-usb" if WINDOWS else ""))
         say("  Sending %s. The per cent here may stop at about 47 while the tablet goes on: that is as it should be." % what)
-        p = subprocess.Popen([self.t.adb, "-d", "sideload", self.at(name)])
+        # (in a session of its own: where the window is lost half way, a phone's SSH say, it still gets there)
+        p = subprocess.Popen([self.t.adb, "-d", "sideload", self.at(name)], start_new_session=True)
         try:
             p.wait(3600)
         except subprocess.TimeoutExpired:
             p.kill()
+        except KeyboardInterrupt:
+            p.kill()
+            raise
         say()
 
     def lineage(self):

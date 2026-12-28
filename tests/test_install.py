@@ -18,6 +18,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 import unittest
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 
@@ -50,11 +51,14 @@ if os.path.basename(sys.argv[0]) == "adb":
         print("List of devices attached")
         if m == "android": print("5200abcdef\t" + ("device" if s["allowed"] else "unauthorized"))
         if m == "sideload": print("5200abcdef\tsideload")
+        if m == "recovery": print("5200abcdef\tunauthorized")      # (as the real one is, at its menus)
         s["allowed"] = True; keep(); sys.exit(0)
     assert a[0] == "-d", a
     a = a[1:]
     if a[0] == "sideload":
         if s["mode"] != "sideload": end("adb: sideload connection failed", 1)
+        import time
+        time.sleep(s.get("slow", 0))
         s["did"].append("sideload " + os.path.basename(a[1])); s["mode"] = "recovery"; keep(); end("serving: 47%")
     if s["mode"] != "android": end("error: no devices/emulators found", 1)
     if a == ["reboot", "download"]: s["mode"] = "download"; s["did"].append("download"); keep(); end()
@@ -291,6 +295,44 @@ class Installer(unittest.TestCase):
         p.stdin.close()
         p.wait(30)
         self.assertEqual(self.tablet()["services"], {"tropo-bridge.service": True, "ModemManager.service": True})
+
+    def test_the_tablet_is_left_at_a_menu(self):
+        """Erased, and not gone back to the first menu: adb has a tablet there that "asks", and it asks nobody"""
+        way = self.all_well()
+        way[6] = ("What did it say", lambda: threading.Timer(4, self.sideloads).start(), "1")
+        code, said = self.go(way)
+        self.assertEqual(code, 0, said[-2000:])
+        after = said[said.index("Step 9 of 11"):]
+        self.assertIn("the tablet is at a menu", after)
+        self.assertNotIn("Allow USB debugging", after)
+
+    @unittest.skipUnless(hasattr(signal, "SIGHUP") and sys.platform.startswith("linux"), "Linux's")
+    def test_the_window_is_lost_while_it_sends(self):
+        """What is being sent gets there all the same, and started again it can be gone on from the next step"""
+        self.tablet(mode="sideload", slow=4, allowed=True)
+        env = dict(os.environ, PATH=self.at("bin") + os.pathsep + os.environ["PATH"], TROPO_OS_TRY="1", PYTHONUNBUFFERED="1")
+        p = subprocess.Popen([sys.executable, self.script, "--step", "9"], cwd=self.at("here"), env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                             stderr=subprocess.DEVNULL, start_new_session=True)
+        out = b""
+        while b"Sending LineageOS" not in out:
+            b = os.read(p.stdout.fileno(), 4096)
+            self.assertTrue(b, out)
+            out += b
+        time.sleep(1.5)
+        os.killpg(p.pid, signal.SIGHUP)
+        p.stdin.close()
+        p.wait(30)
+        self.assertEqual(self.tablet()["did"], [])
+        for _ in range(40):
+            time.sleep(0.25)
+            if self.tablet()["did"]:
+                break
+        self.assertEqual(self.tablet()["did"], ["sideload " + ROM])
+        p.stdout.close()
+        self.tablet(slow=0)
+        code, said = self.go([("Then type 10", self.sideloads, "10"), ("What does the tablet say", None, "1")])
+        self.assertEqual(code, 0, said[-2000:])
+        self.assertEqual(self.tablet()["did"], ["sideload " + ROM, "sideload tropo-os.zip"])
 
     def test_storage_laid_out_in_another_way(self):
         self.tablet(table=dict(GOOD["table"], SYSTEM=6000000))
