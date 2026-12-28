@@ -44,9 +44,10 @@ public final class PanelService extends Service {
     static volatile String doing = "Starting";
     static volatile String failed;
     private static volatile boolean on;
-    /** Whether the page is on the screen; whether Python has something under way; whether the user wants it kept running */
+    /** Whether the page is on the screen; whether Python has something under way; whether the user wants it kept running;
+     *  whether what answers on the cable is a LilyGO radio, on a USB cable and not a programming cable */
     static volatile boolean visible;
-    private static volatile boolean busy, stay;
+    private static volatile boolean busy, stay, lily;
     private static volatile String line = "";
 
     private final Handler main = new Handler(Looper.getMainLooper());
@@ -87,11 +88,13 @@ public final class PanelService extends Service {
         doing = what;
     }
 
-    /** What the notification says (the cable, the radio), whether something is under way, whether it is to stay on */
-    public static void state(String says, boolean isBusy, boolean toStay) {
+    /** What the notification says (the cable, the radio), whether something is under way, whether it is to stay on, whether a
+     *  LilyGO radio is what is on the cable */
+    public static void state(String says, boolean isBusy, boolean toStay, boolean isLily) {
         line = says == null ? "" : says;
         busy = isBusy;
         stay = toStay;
+        lily = isLily;
     }
 
     // --- The service ------------------------------------------------------------------------------------------------------
@@ -102,7 +105,7 @@ public final class PanelService extends Service {
         on = true;
         address = pass = failed = null;
         doing = "Starting";
-        busy = stay = false;
+        busy = stay = lily = false;
         line = "";
         channels();
         startForeground(NOTE, note());
@@ -232,7 +235,7 @@ public final class PanelService extends Service {
      */
     private void battery() {
         int p = Tablet.percent(this);
-        boolean low = p >= 0 && p <= LOW_PERCENT && !Tablet.charging(this) && Usb.keys(this);
+        boolean low = p >= 0 && p <= LOW_PERCENT && !Tablet.charging(this) && Usb.keys(this) && !lily;
         NotificationManager m = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
         if (low && !warned) {
             m.notify(LOW, builder(WARNINGS).setSmallIcon(R.drawable.ic_note).setColor(Color.rgb(255, 167, 38))

@@ -21,7 +21,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /** The USB serial cables plugged into the tablet: a programming cable's chip (CH340, CP210x, FTDI, PL2303, CDC), or a LilyGO
- *  radio on an ordinary one (the ESP32-S3's own port, CDC too) */
+ *  radio on an ordinary one (the ESP32-S3's own port, or the CH343P in a T-Display P4: CDC too) */
 public final class Usb {
     static final String ALLOWED = "tropo.tab.USB_ALLOWED";
 
@@ -91,7 +91,8 @@ public final class Usb {
     }
 
     /** Whether one of them can hold a radio on the air once it has no power: a programming cable can, on the radio's PTT. A
-     *  LilyGO radio's own USB port (Espressif's) isn't one */
+     *  LilyGO radio's own USB port (Espressif's) isn't one. A T-Display P4's chip is in programming cables too, so of that one
+     *  only what answers on it says which it is (PanelService.state) */
     static boolean keys(Context c) {
         UsbManager m = manager(c);
         if (m == null) return false;

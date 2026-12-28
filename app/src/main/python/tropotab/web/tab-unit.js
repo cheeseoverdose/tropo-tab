@@ -6,14 +6,15 @@
 (() => {
   const make = html => { const t = document.createElement("template"); t.innerHTML = html.trim(); return t.content.firstChild; };
   // lily: one of LilyGO's, that runs the link by itself (its band is the link's name). soon: its firmware doesn't answer
-  // on USB yet, so its pages are here and it isn't
+  // on USB yet, so its pages are here and it isn't. how: what is said of it while it isn't on the cable
   const soon = n => "The " + n + "'s firmware doesn't answer over USB yet: until it does, its settings are changed on the radio itself.";
   const UNITS = [
     { id: "auto", name: "Auto" },
     { id: "dm32", name: "DM-32UV", radio: "2 m + 70 cm, FM and DMR", lily: false },
     { id: "tbeam", name: "T-Beam Supreme", radio: "SX1262, 865 MHz", lily: true, board: "T-BEAM-SUPREME", link: "865 MHz link" },
     { id: "tdeck", name: "T-Deck", radio: "SX1262, 865 MHz", lily: true, board: "T-DECK", link: "865 MHz link", soon: soon("T-Deck") },
-    { id: "p4", name: "T-Display P4", radio: "SX1262, 433 MHz", lily: true, board: "T-DISPLAY-P4", link: "70 cm link", soon: soon("T-Display P4") },
+    { id: "p4", name: "T-Display P4", radio: "SX1262, 433 MHz", lily: true, board: "T-DISPLAY-P4", link: "70 cm link",
+      how: " Its cable goes into the USB-C socket farther from its headphone socket." },
     { id: "all", name: "All", radio: "every page and setting" },
   ];
   const of = id => UNITS.find(u => u.id === id);
@@ -77,7 +78,7 @@
     const other = on && u && on.id !== u.id ? " The " + on.name + " is the one on the cable, and what you send goes through it." : "";
     txt($("tab-unit-note"), unit === "auto" ? on ? "The " + on.name + " is on the cable: these are its pages." : "Nothing is on the cable: only what works without a radio, or with any of them." :
       unit === "all" ? "Everything, whichever radio it is for." : u.soon ? u.soon + other : other ? "Showing the " + u.name + "'s pages." + other :
-      on ? "On the cable." : "Not on the cable. What needs it waits, or is grey.");
+      on ? "On the cable." : "Not on the cable. What needs it waits, or is grey." + (u.how || ""));
   };
 
   const pageOf = e => PAGES[e.dataset.go || e.dataset.s];

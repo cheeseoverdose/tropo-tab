@@ -106,23 +106,29 @@ class _Port:
     def unsent(self):
         return 0
 
-    def set(self, baud, bits, stop, parity):
-        pass
+    def set(self, baud, bits, stop, parity):        # (a pseudo-terminal keeps the speed: a radio that has one goes by it)
+        a = termios.tcgetattr(self.fd)
+        a[4] = a[5] = getattr(termios, "B%d" % baud, termios.B38400)
+        termios.tcsetattr(self.fd, termios.TCSANOW, a)
 
-    def lines(self, dtr, rts):
-        pass
+    def lines(self, dtr, rts):                      # every way they have been, for the tests
+        with open(os.path.join(_FILES, "lines.txt"), "a") as f:
+            f.write("%s %d %d\n" % (self.name, dtr, rts))
 
     def close(self):
         os.close(self.fd)
 
 
-def usb_open(name, baud, bits, stop, parity):
+def usb_open(name, baud, bits, stop, parity, dtr=True, rts=True):
     if not any(u["name"] == name and u["allowed"] for u in usb_list()):
         raise OSError("The cable isn't plugged in")
     if name.startswith("tcp:"):
         from tropotab import standin
         return standin.Port(name)
-    return _Port(name)
+    p = _Port(name)
+    p.set(baud, bits, stop, parity)
+    p.lines(dtr, rts)
+    return p
 
 
 # --- Bluetooth: a DROP that reads 21.34 degrees, 56.78 %, 12.40 and 1013.2 hPa ---------------------------------------------------------
@@ -383,8 +389,8 @@ def panel_doing(text):
     _tell("doing.json", text)
 
 
-def panel_state(text, busy, stay):
-    _tell("state.json", {"text": text, "busy": busy, "stay": stay})
+def panel_state(text, busy, stay, lily=False):
+    _tell("state.json", {"text": text, "busy": busy, "stay": stay, "lily": lily})
 
 
 def at_boot(yes=None):

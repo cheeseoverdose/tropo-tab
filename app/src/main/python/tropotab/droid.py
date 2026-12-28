@@ -105,12 +105,12 @@ def usb_list():
     return json.loads(str(_call(_j("Usb").list, _ctx()))) + standin.ports(files_dir(), _debug())
 
 
-def usb_open(name, baud, bits, stop, parity):
-    """The cable open: .read(n, ms), .write(bytes, ms), .waiting(), .forget(), .drain(), .unsent(), .set(baud, bits, stop,
-    parity), .lines(dtr, rts), .close()"""
+def usb_open(name, baud, bits, stop, parity, dtr=True, rts=True):
+    """The cable open, its two control lines as they are to be: .read(n, ms), .write(bytes, ms), .waiting(), .forget(), .drain(),
+    .unsent(), .set(baud, bits, stop, parity), .lines(dtr, rts), .close()"""
     if name.startswith("tcp:"):
         return standin.Port(name)
-    return _Wrap(_call(_j("UsbPort").open, _ctx(), name, baud, bits, stop, parity))
+    return _Wrap(_call(_j("UsbPort").open, _ctx(), name, baud, bits, stop, parity, bool(dtr), bool(rts)))
 
 
 # --- Bluetooth --------------------------------------------------------------------------------------------------------------
@@ -258,8 +258,10 @@ def panel_doing(text):
     _call(_j("PanelService").doing, text)
 
 
-def panel_state(text, busy, stay):
-    _call(_j("PanelService").state, text, bool(busy), bool(stay))
+def panel_state(text, busy, stay, lily=False):
+    """What the notification says; whether something is under way; whether the app is to stay on; whether it is a LilyGO radio
+    that is on the cable, which nothing on that cable can key"""
+    _call(_j("PanelService").state, text, bool(busy), bool(stay), bool(lily))
 
 
 def at_boot(yes=None):

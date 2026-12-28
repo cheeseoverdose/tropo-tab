@@ -31,8 +31,10 @@ public final class UsbPort {
         this.port = port;
     }
 
-    /** The port a name of Usb.list() stands for, opened. IOException says why it can't be */
-    public static UsbPort open(Context context, String name, int baud, int bits, int stop, int parity) throws IOException {
+    /** The port a name of Usb.list() stands for, opened, and its two control lines as they are to be. IOException says why it
+     *  can't be */
+    public static UsbPort open(Context context, String name, int baud, int bits, int stop, int parity, boolean dtr, boolean rts)
+            throws IOException {
         UsbSerialPort p = Usb.find(context, name);
         if (p == null) throw new IOException("The cable isn't plugged in");
         UsbManager manager = (UsbManager) context.getSystemService(Context.USB_SERVICE);
@@ -46,7 +48,8 @@ public final class UsbPort {
             // An FTDI chip keeps what came up to 16 ms before it hands it on: 1 ms, as each request waits for its answer
             if (p instanceof FtdiSerialDriver.FtdiSerialPort) ((FtdiSerialDriver.FtdiSerialPort) p).setLatencyTimer(1);
             u.set(baud, bits, stop, parity);
-            u.lines(true, true);                // as Linux does when a serial port is opened
+            // Both on, as Linux has them when a serial port is opened; both off for a T-Display P4 (tropotab/serialport.py)
+            u.lines(dtr, rts);
         } catch (IOException | RuntimeException e) {
             u.close();
             throw e instanceof IOException ? (IOException) e : new IOException(e.toString());

@@ -14,14 +14,22 @@ from . import droid
 PARITY = {serialutil.PARITY_NONE: 0, serialutil.PARITY_ODD: 1, serialutil.PARITY_EVEN: 2, serialutil.PARITY_MARK: 3,
           serialutil.PARITY_SPACE: 4}
 STOP = {serialutil.STOPBITS_ONE: 1, serialutil.STOPBITS_ONE_POINT_FIVE: 3, serialutil.STOPBITS_TWO: 2}
+BARE = (0x1A86, 0x55D3)     # a CH343P: what a T-Display P4 has before its processor, and some programming cables have in them
 _open = {}                  # the ports open in this process, by name (a radio job that takes too long has its port taken away)
 _lock = threading.Lock()
+
+
+def bare_lines(port):
+    """On a T-Display P4 the port's two control lines go straight to its processor, with nothing between: RTS holds it in reset,
+    DTR has its BOOT button pressed. So neither is ever put on, whatever the program that opens it would have (they all have
+    both on unless they are told). A programming cable does without them"""
+    return any(p["name"] == port and (p.get("vid"), p.get("pid")) == BARE for p in droid.usb_list())
 
 
 class Serial(serialutil.SerialBase):
     """The cable, as serial.Serial is on Linux"""
 
-    _p = None
+    _p, _bare = None, False
 
     def open(self):
         if self._port is None:
@@ -29,7 +37,8 @@ class Serial(serialutil.SerialBase):
         if self.is_open:
             raise serialutil.SerialException("Port is already open.")
         try:
-            self._p = droid.usb_open(self._port, *self._set())
+            self._bare = bare_lines(self._port)
+            self._p = droid.usb_open(self._port, *self._set(), *self._lines())
         except OSError as e:
             raise serialutil.SerialException("could not open port %s: %s" % (self._port, e))
         self.is_open = True
@@ -110,8 +119,11 @@ class Serial(serialutil.SerialBase):
     def reset_output_buffer(self):
         self._ready()
 
+    def _lines(self):
+        return (False, False) if self._bare else (self._dtr_state, self._rts_state)
+
     def _update_dtr_state(self):
-        self._do(self._ready().lines, self._dtr_state, self._rts_state)
+        self._do(self._ready().lines, *self._lines())
 
     _update_rts_state = _update_dtr_state
 

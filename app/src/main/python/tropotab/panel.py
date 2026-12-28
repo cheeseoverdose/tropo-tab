@@ -541,7 +541,7 @@ class Panel:
         import radio_panel
         while True:
             try:
-                st = self.tp.bridge_status().get("gps") or {}
+                st, lily = self.tp.bridge_status().get("gps") or {}, False
                 cables = droid.usb_list()
                 job = radio_panel.jobs.job
                 if job is not None and job.finished is None:
@@ -549,12 +549,12 @@ class Panel:
                 elif cables and not any(c["allowed"] for c in cables):
                     line = "A cable is in: open Tropo Tab to allow it"
                 elif st.get("state") in ("connected", "copying", "up to date"):
-                    line = "The radio is on the cable"
+                    line, lily = "The radio is on the cable", bool((st.get("radio") or {}).get("lily"))
                 elif cables:
                     line = "The cable is in: no answer from the radio"
                 else:
                     line = "No cable"
-                droid.panel_state(line, self.busy(), settings.get("stay"))
+                droid.panel_state(line, self.busy(), settings.get("stay"), lily)
             except Exception:
                 traceback.print_exc()
             time.sleep(4)

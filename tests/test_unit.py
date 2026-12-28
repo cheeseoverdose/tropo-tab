@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
 # test_unit.py - the switch at the top of the Summary (web/tab-unit.js), as a finger uses it: a button for each unit with the
 # radio that is inside it; Auto going by what is plugged into the tablet; each unit's own pages and settings, and no other's; and
-# a T-Beam Supreme's settings, link and messages through the page. The T-Beam is Tropo Pi's stand-in for one (its
-# tests/fake_lily.py), the DM-32UV RadioFoundry's simulated one where a Tropo checkout has it built (RFOUNDRY_CHECKOUT).
+# a T-Beam Supreme's settings, link and messages through the page, and a T-Display P4's, whose port is another kind. Those two are
+# Tropo Pi's stand-ins for them (its tests/fake_lily.py), the DM-32UV RadioFoundry's simulated one where a Tropo checkout has it
+# built (RFOUNDRY_CHECKOUT).
 #
 # Needs what test_page.py needs. KEEP=folder keeps the pictures.
 
+import json
 import os
 import time
 import unittest
@@ -40,6 +42,16 @@ class TestUnit(unittest.TestCase):
         r = fake_lily.FakeLily(**kw)
         self.addCleanup(r.close)
         return r, {"name": r.port, "vid": 0x303A, "pid": 0x1001, "chip": "CdcAcm", "product": "USB JTAG/serial debug unit"}
+
+    def p4(self, **kw):
+        r = fake_lily.FakeP4(**kw)
+        self.addCleanup(r.close)
+        return r, {"name": r.port, "vid": 0x1A86, "pid": 0x55D3, "chip": "CdcAcm", "product": "USB Single Serial"}
+
+    def lines(self, h, port):
+        """How the port's two control lines have been: every (DTR, RTS)"""
+        with open(os.path.join(h.files, "lines.txt")) as f:
+            return {tuple(x.split()[1:]) for x in f if x.split()[0] == port}
 
     def note(self, pg, says, s=40):
         self.until(pg, "document.getElementById('tab-unit-note').innerText.includes(%r)" % says, s)
@@ -85,12 +97,15 @@ class TestUnit(unittest.TestCase):
             self.pick(pg, name)
             self.its(self.seen(pg), ANY + [name], link)
             self.assertEqual(h.ask("/api/tab")[1]["set"]["unit"], {"T-Beam Supreme": "tbeam", "T-Deck": "tdeck", "T-Display P4": "p4"}[name])
+        self.note(pg, "Its cable goes into the USB-C socket farther from its headphone socket")
+        for name, says in (("T-Display P4", "the one farther from its headphone socket: its settings are read from it"), ("T-Deck", "doesn't answer over USB yet")):
+            self.pick(pg, name)
+            pg.evaluate("go('s-lily')")             # its own page: no form with nothing to fill it, and it says why
+            self.until(pg, "document.getElementById('ly-note').innerText.includes(%r)" % says)
+            self.assertFalse(pg.is_visible("#ly-set"))
+            self.assertEqual(pg.inner_text("#ttl"), name)
+            pg.evaluate("go('s-sum')")
         self.note(pg, "doesn't answer over USB yet")
-        pg.evaluate("go('s-lily')")                 # its own page: no form with nothing to fill it, and it says why
-        self.until(pg, "document.getElementById('ly-note').innerText.includes(\"doesn't answer over USB yet\")")
-        self.assertFalse(pg.is_visible("#ly-set"))
-        self.assertEqual(pg.inner_text("#ttl"), "T-Display P4")
-        pg.evaluate("go('s-sum')")
         self.pick(pg, "DM-32UV")
         self.its(self.seen(pg), ANY + NO_RADIO + OWN, "70 cm link", ("APRS", "Mail", "Voice", "Tropo Chat"), self.ALL_WAYS, self.SSTV)
         self.pick(pg, "All")
@@ -146,6 +161,58 @@ class TestUnit(unittest.TestCase):
         self.until(pg, "cur === 's-sum'", 40)
         self.note(pg, "Nothing is on the cable")
         self.assertEqual(bad, [])
+
+    def test_a_p4_plugged_in(self):
+        """Its port's two control lines are never put on (they are its reset and its BOOT button), its speed goes up, and its page
+        has what only it has"""
+        h = self.tablet()
+        pg, bad = self.page(h, "/")
+        self.note(pg, "Nothing is on the cable")
+        r, usb = self.p4()
+        h.given(usb=[usb])
+        self.note(pg, "The T-Display P4 is on the cable")
+        self.its(self.seen(pg), ANY + ["T-Display P4"], "70 cm link")
+        self.assertEqual(pg.evaluate("[...document.querySelectorAll('#tab-unit button.there b')].map(b => b.innerText)"), ["T-Display P4"])
+        self.assertEqual((r.bauds, r.host), ([921600], 1))
+        self.assertEqual(self.lines(h, r.port), {("0", "0")})
+        end = time.monotonic() + 20                 # and nothing on this cable can key it: no word of that when the tablet runs low
+        while not self.told(h).get("lily") and time.monotonic() < end:
+            time.sleep(0.1)
+        self.assertEqual((self.told(h)["lily"], self.told(h)["text"]), (True, "The radio is on the cable"))
+        pg.evaluate("go('s-lily')")
+        self.until(pg, "!document.getElementById('ly-set').disabled && document.getElementById('ly-call').value === 'ZL0TST' && document.getElementById('lo-night')")
+        self.assertIn("Tropo P4", pg.inner_text("#ly-now"))
+        self.assertFalse(pg.is_visible("#ly-contrast"))
+        pg.locator("#lo-night").tap()
+        pg.select_option("#lo-sleep_s", "0")
+        pg.locator("#ly-save").tap()
+        self.until(pg, "document.getElementById('ly-save').disabled && document.getElementById('ly-save').innerText === 'Save on the radio'")
+        self.assertEqual(r.puts, [{"night": True, "sleep_s": 0}])
+        if os.environ.get("KEEP"):
+            pg.locator("#ly-own").screenshot(path=os.path.join(os.environ["KEEP"], "unit-p4-own.png"))
+        pg.evaluate("go('s-tlk')")
+        self.until(pg, "document.getElementById('t-state').innerText === 'On, 432.650 MHz'")
+        pg.fill("#t-to", "ZL2XYZ-9")
+        pg.fill("#t-text", "On my way up")
+        pg.locator("#t-send").tap()
+        end = time.monotonic() + 20
+        while not r.got and time.monotonic() < end:
+            time.sleep(0.1)
+        self.assertEqual([(g[0], g[4]) for g in r.got], [("ZL2XYZ-9", b"On my way up")])
+        # A T-Beam in its place: that one's port has both lines on, as any other has
+        t, usb = self.lily()
+        h.given(usb=[usb])
+        self.note(pg, "The T-Beam Supreme is on the cable")
+        self.assertEqual((self.lines(h, t.port), self.lines(h, r.port)), ({("1", "1")}, {("0", "0")}))
+        self.assertEqual(bad, [])
+
+    def told(self, h):
+        """What the app's service was last told"""
+        try:
+            with open(os.path.join(h.files, "state.json")) as f:
+                return json.load(f)
+        except (OSError, ValueError):
+            return {}
 
     @unittest.skipUnless(DM32, "needs a Tropo checkout with cpsSim and navSim built (RFOUNDRY_CHECKOUT)")
     def test_one_for_the_other(self):
