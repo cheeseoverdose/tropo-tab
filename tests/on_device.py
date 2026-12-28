@@ -370,7 +370,12 @@ def hands(d, g):
     time.sleep(3)
     d.shot("pdf")
     tap("Save")
-    d.until(saved, lambda n: "Plan-2026.pdf" in n, 20, "the PDF in Downloads")
+    try:
+        d.until(saved, lambda n: "Plan-2026.pdf" in n, 20, "the PDF in Downloads")
+    except AssertionError:
+        print(sh("ls -la /sdcard/Download; cat /sdcard/u.xml | tr '>' '\n' | grep -i 'save\|back'; logcat -d -t 1500 | "
+                 "grep -iE 'tropo|InputDispatcher|ANR|touch|download' | grep -v avc | tail -60", check=False), flush=True)
+        raise
     assert sh("head -c 4 /sdcard/Download/Plan-2026.pdf") == "%PDF"
     sh("input keyevent 4")
     d.until(in_front, lambda w: "MainActivity" in w, 20, "back from the PDF")
