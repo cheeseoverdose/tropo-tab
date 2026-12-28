@@ -376,9 +376,11 @@ def put_in(package, browser=None):
     sh("chmod 644 /product/etc/tropo/* /product/etc/init/tropo.rc /product/etc/sysconfig/tropo.xml /product/etc/permissions/privapp-permissions-tropo.xml")
     if browser:
         for n in browsers():
-            for at in re.findall(r"package:(/(?:system|product|system_ext|vendor)/\S+)/[^/]+\.apk", sh("pm path " + n, check=False)):
-                print("out: %s" % at, flush=True)
-                sh("rm -rf " + at)
+            # (Chrome is packed in the emulator's system, and unpacked into /data at its first start)
+            at = re.findall(r"package:(/(?:system|product|system_ext|vendor)/\S+)/[^/]+\.apk", sh("pm path " + n, check=False))
+            at += ["/product/app/Chrome", "/product/app/Chrome-Stub"] if n == "com.android.chrome" else []
+            print("out: %s: %s" % (n, " ".join(at)), flush=True)
+            sh("rm -rf " + " ".join(at))
         sh("mkdir -p /product/app/Jelly && chmod 755 /product/app/Jelly")
         adb("push", browser, "/product/app/Jelly/Jelly.apk", timeout=300)
         sh("chmod 644 /product/app/Jelly/Jelly.apk; restorecon -R /product/app/Jelly")
