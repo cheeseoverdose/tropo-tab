@@ -275,6 +275,7 @@ jobs:
           make -C firmware/tests/host cpsSim navSim
           export PATH="$ANDROID_HOME/platform-tools:$PATH"
           set -- ${{ matrix.android }}
+          case " $* " in *" --kestrel "*) pip install -q "bumble[android]==0.0.236" ;; esac
           case " $* " in *" --os "*) more=-writable-system ;; *) more= ;; esac
           tools/emulator.sh "$1" "$2" $more
           test=$3 apk=$4

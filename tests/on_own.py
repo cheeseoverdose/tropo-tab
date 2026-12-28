@@ -3,8 +3,9 @@
 # there against every button, its own pages for the Wi-Fi and the rest, restarted, given back, and what happens when it can't
 # start. With --os, Tropo OS: its files put in the emulator's own system (os/pack.py made them for its processor), the
 # emulator started as a new tablet. With --browser, LineageOS's web browser (the file from its system) in place of the emulator's.
+# With --kestrel, a Kestrel DROP that isn't there on the emulator's own air (pretend_drop.py, which says what that needs).
 #
-#   python3 tests/on_own.py APK --out OUT [--look] [--os tropo-os-emulator.zip [--browser Jelly.apk]]
+#   python3 tests/on_own.py APK --out OUT [--look] [--os tropo-os-emulator.zip [--browser Jelly.apk]] [--kestrel too|only]
 
 import argparse
 import http.client
@@ -307,6 +308,55 @@ def allowed(d):
     step("Android lets it use everything it needs (%s); Bluetooth: %s" % (", ".join(sorted(want)), said or "ready"))
 
 
+def kestrel(d):
+    """A Kestrel DROP by Android's own Bluetooth: found, connected to, read; gone, and found again; the same with the screen off"""
+    at = os.path.join(d.a.out, "drop.log")
+    there = []
+
+    def drop(*more):
+        with open(at, "ab") as f:
+            there.append(subprocess.Popen([sys.executable, os.path.join(HERE, "pretend_drop.py"), *more], stdout=f, stderr=subprocess.STDOUT))
+
+    def gone():
+        p = there.pop()
+        p.kill()
+        p.wait()
+
+    def bridge():
+        return d.ask("/api/status")["bridge"]
+
+    def reads(temp, s):
+        t = time.monotonic()
+        d.until(bridge, lambda b: b["state"] == "connected" and (b.get("reading") or {}).get("temp_c") == temp, s, "the Kestrel read")
+        return time.monotonic() - t
+
+    print("Bluetooth: %s" % sh("settings get global bluetooth_on; cmd bluetooth_manager enable; cmd bluetooth_manager wait-for-state:STATE_ON; "
+                              "dumpsys bluetooth_manager | head -12", check=False).strip(), flush=True)
+    try:
+        drop("--others", "2")
+        s = reads(21.34, 150)
+        b = bridge()
+        r = b["reading"]
+        assert b["drop"] == "D3 - 1234567" and (r["rh"], r["dew_c"], round(r["press_hpa"], 1)) == (56.78, 12.40, 1013.2), b
+        step("a pretend Kestrel DROP found and read %.0f s after it was there: %s" % (s, r))
+        gone()
+        d.until(bridge, lambda b: b["state"] == "looking", 60, "that it has gone")
+        drop("--temp", "-3.45")
+        step("gone, and found and read again in %.0f s" % reads(-3.45, 150))
+        gone()
+        d.until(bridge, lambda b: b["state"] == "looking", 60, "that it has gone again")
+        press("power")
+        drop("--public", "--temp", "9.87")
+        step("found and read with the screen off, in %.0f s" % reads(9.87, 240))
+        press("power")
+    finally:
+        while there:
+            gone()
+        with open(at) as f:
+            print("The pretend DROP: " + " / ".join(f.read().split("\n")[-60:]), flush=True)
+        print(o.mine("tail -30 files/run/bridge.log", check=False), flush=True)
+
+
 def page(d, radio=None):
     """The window's page, with the tablet its own"""
     time.sleep(4)
@@ -444,6 +494,7 @@ def main():
     ap.add_argument("--look", action="store_true", help="its pages too: Android's browser part has to be new enough")
     ap.add_argument("--os", help="Tropo OS's package, made for the emulator's processor: into its system")
     ap.add_argument("--browser", help="LineageOS's web browser, into the emulator's system with it")
+    ap.add_argument("--kestrel", choices=("too", "only"), help="a pretend Kestrel DROP too, or nothing but that")
     ap.add_argument("--print", action="store_true")
     ap.add_argument("--firmware")
     ap.add_argument("--m4a")
@@ -463,6 +514,10 @@ def main():
             assert not location(off=True)       # (it has to switch this on, for the Wi-Fi's names and the Kestrel)
             taken(d)
         allowed(d)
+        if a.kestrel:
+            kestrel(d)
+        if a.kestrel == "only":
+            return
         time.sleep(5)
         d.shot("held")
         held_there(d)

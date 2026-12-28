@@ -43,6 +43,8 @@ cat >> "$ANDROID_AVD_HOME/tab.avd/config.ini" <<-END
 END
 # (Tropo OS has a start-up picture of its own: that is to be seen)
 case " $* " in *" -writable-system "*) ;; *) set -- "$@" -no-boot-anim ;; esac
+# (the newer Androids' Bluetooth: the emulator's own pretend air, which tests/pretend_drop.py is on too)
+[ "$api" -lt 33 ] || set -- "$@" -packet-streamer-endpoint default
 gpu=swiftshader_indirect        # (this one makes the emulator itself fall over on the 3D sea floor, which only the newer Androids draw)
 [ "$api" -lt 31 ] || gpu=swangle_indirect
 nohup "$ANDROID_HOME/emulator/emulator" -avd tab -no-window -no-snapshot -gpu $gpu \
