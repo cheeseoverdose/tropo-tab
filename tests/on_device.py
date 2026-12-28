@@ -149,12 +149,16 @@ def works(d, radio):
         now = d.until(lambda: d.ask("/api/gps/now"), lambda n: n["live"], 30, "where the radio is")
         step("where the radio is: %.5f, %.5f" % (now["fix"]["lat"], now["fix"]["lon"]))
         d.ask("/api/bridge/stop", {})
-        assert d.ask("/api/status")["bridge"] == {"service": "inactive"}
+        b = d.ask("/api/status")["bridge"]
+        assert b.pop("service") == "inactive" and not set(b) - {"gps"} and "radio" not in b.get("gps", {}), b       # (gps: the tablet's own)
         assert ":radio" not in sh("ps -A | grep tropotab", check=False)
         d.ask("/api/bridge/start", {})
         up = lambda: d.until(lambda: d.ask("/api/status"), lambda s: (s["bridge"].get("gps") or {}).get("state") == "up to date", 120, "the radio again")
         up()
         step("the bridge stopped, its process gone, and started again")
+    own_gps(d, radio)
+    step("where the tablet's own GPS says it is, put before the radio's and after it again")
+    if radio:
         # Tropo's newest build, which the app fetched from GitHub by itself, and that onto the (simulated) radio: its codeplug
         # backed up first, the loader into its memory, every sector of the flash that differs
         d.ask("/api/firmware/check", {})
@@ -263,6 +267,29 @@ def works(d, radio):
         step(camera(d, side))
     if not d.ask("/api/camera")["camera"]["kind"]:
         step("no camera here: " + d.ask("/api/camera")["camera"]["why"])
+
+
+def own_gps(d, radio):
+    """The tablet's own satellite receiver, which on an emulator is told where it is: off the Mercury Islands"""
+    sh("cmd location set-location-enabled true; settings put secure location_mode 3", check=False)
+    d.ask("/api/tab/position", {"first": "tablet"})
+
+    def look():
+        adb("emu", "geo", "fix", "175.9021", "-36.7712", "5", "9")
+        d.ask("/api/status")                    # (it is on while somebody looks)
+        return d.ask("/api/tab/position")
+    v = d.until(look, lambda v: v["uses"] == "tablet", 90, "the tablet's own position")
+    assert v["uses"] == "tablet" and v["tablet"]["has"] and v["tablet"]["on"], v
+    f = d.ask("/api/gps/now")
+    assert f["live"] and abs(f["fix"]["lat"] + 36.7712) < 1e-4 and abs(f["fix"]["lon"] - 175.9021) < 1e-4, f
+    print("The tablet's own GPS: %s" % {k: v["tablet"][k] for k in ("chip", "seen", "used", "acc", "ran_s")}, flush=True)
+    d.ask("/api/tab/position", {"first": "radio"})
+    if radio:
+        v = d.until(lambda: d.ask("/api/tab/position"), lambda v: v["uses"] == "radio", 40, "the radio's again")
+        assert v["uses"] == "radio", v
+        time.sleep(12)                          # and nobody needs it now: it goes off by itself
+        v = d.ask("/api/tab/position")
+        assert not v["tablet"]["running"], v
 
 
 def way_round(live, photo):

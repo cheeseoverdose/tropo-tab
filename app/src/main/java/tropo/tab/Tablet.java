@@ -10,8 +10,10 @@ import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
 import android.location.LocationManager;
 import android.net.ConnectivityManager;
+import android.net.LinkProperties;
 import android.net.Network;
 import android.net.NetworkCapabilities;
+import android.net.RouteInfo;
 import android.net.Uri;
 import android.net.wifi.WifiInfo;
 import android.net.wifi.WifiManager;
@@ -127,14 +129,18 @@ public final class Tablet {
         return out;
     }
 
-    /** {"online", "free" (no charge by the megabyte: a home's Wi-Fi), "wifi" (its name, where Android tells)} */
+    /** {"online", "free" (no charge by the megabyte: a home's Wi-Fi), "wifi" (its name, where Android tells), "gateway" (who
+     * the network goes through: a phone, on its hotspot)} */
     public static String network(Context c) {
         try {
-            JSONObject o = new JSONObject().put("online", false).put("free", false).put("wifi", JSONObject.NULL);
+            JSONObject o = new JSONObject().put("online", false).put("free", false).put("wifi", JSONObject.NULL).put("gateway", JSONObject.NULL);
             ConnectivityManager m = (ConnectivityManager) c.getSystemService(Context.CONNECTIVITY_SERVICE);
             Network n = m == null ? null : m.getActiveNetwork();
             NetworkCapabilities k = n == null ? null : m.getNetworkCapabilities(n);
             if (k == null) return o.toString();
+            LinkProperties links = m.getLinkProperties(n);
+            if (links != null) for (RouteInfo r : links.getRoutes())
+                if (r.isDefaultRoute() && r.getGateway() instanceof Inet4Address) o.put("gateway", r.getGateway().getHostAddress());
             o.put("online", k.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
                     && k.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED));
             o.put("free", k.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED));

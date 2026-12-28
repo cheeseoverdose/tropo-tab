@@ -485,6 +485,66 @@ class TestPage(unittest.TestCase):
         self.until(pg, "document.getElementById('td-name').textContent !== '–'", 5)
         self.assertEqual(bad, [])
 
+    def test_your_position(self):
+        """Where you are with no radio: said on the GPS page, the Summary and The tablet, as the tablet's own GPS hears more and more;
+        the map and the tides go by it; and a phone's in its place"""
+        import socket
+        h = self.tablet(gps={"has": False}, addresses=["192.168.1.40"])
+        pg, bad = self.page(h, "/")
+        self.until(pg, "typeof tropoTab !== 'undefined' && !!S")
+        own = "document.querySelectorAll('#gp-rows small')[1].textContent"
+        pg.locator("nav button[data-s=s-gps]").tap()
+        pg.locator("#gp > summary").tap()
+        self.until(pg, own + " === 'This tablet has no GPS of its own'", 10)
+        self.assertEqual(pg.evaluate("document.getElementById('gp-v').textContent"), "None yet")
+        h.given(gps={"has": True, "may": False})
+        self.until(pg, own + ".startsWith(\"Android hasn't been told\")", 10)
+        pg.locator("#gp-rows button").tap()
+        self.assertIn("allow", pg.evaluate("asked"))
+        h.given(gps={"has": True, "seen": 0})
+        self.until(pg, own + ".startsWith('Listening for satellites')", 10)
+        h.given(gps={"has": True, "seen": 0, "ran_s": 400})
+        self.until(pg, own + " === 'Has heard no satellite in 7 minutes. If that is so outside too, there is no receiver in this tablet'", 10)
+        h.given(gps={"has": True, "seen": 1})
+        self.until(pg, own + ".startsWith('Hears 1 satellite, no position yet')", 10)
+        h.given(gps={"has": True, "seen": 14, "used": 9, "fix": {"lat": -36.7712, "lon": 175.9021, "alt": 3, "kmh": 22.4, "course": 48, "acc": 4.2}})
+        self.until(pg, own + " === 'Using 9 of the 14 satellites it hears, to within 4 m'", 10)
+        self.until(pg, "document.getElementById('gp-v').textContent === 'This tablet, to within 4 m' && gfix && gfix.lat === -36.7712", 10)
+        self.assertEqual(pg.evaluate("['gp-ll', 'gp-alt', 'gp-kmh', 'g-pos', 'g-pl-here'].map(i => document.getElementById(i).textContent)"),
+                         ["-36.77120, 175.90210", "3 m", "22 km/h (12.1 knots)", "–", "Add where you are"])
+        if os.environ.get("KEEP"):
+            pg.screenshot(path=os.path.join(os.environ["KEEP"], "position.png"), full_page=True)
+        now = h.ask("/api/gps/now")[1]                          # (what the 3D sea floor goes by)
+        self.assertEqual((now["state"], now["live"], now["fix"]["lat"], now["fix"]["sats"]), ("connected", True, -36.7712, 9))
+        # ... the screen stays on for the map that follows it, and only for that
+        pg.evaluate("window.lit = null; TropoTab.keepOn = on => { lit = on; }; go('s-sum')")
+        self.until(pg, "document.getElementById('u-gps').textContent === 'Fix, by this tablet' && lit === false", 10)
+        pg.evaluate("go('s-gps')")
+        self.until(pg, "lit === true", 10)
+        pg.evaluate("go('s-pi')")
+        self.until(pg, "document.getElementById('tab-gps').textContent === 'Using 9 of the 14 satellites it hears, to within 4 m'", 10)
+        pg.evaluate("go('s-wx')")
+        pg.locator("#wx-seg [data-p=tide]").tap()
+        self.until(pg, "/^The nearest to you, /.test(document.getElementById('td-where').textContent)", 10)
+        # A phone that sends its own: switched on, and put first
+        pg.evaluate("go('s-gps')")
+        pg.locator("#gp-ph > summary").tap()
+        pg.locator("#gp-pon").tap()
+        self.until(pg, "document.getElementById('gp-to').textContent === '192.168.1.40' && document.getElementById('gp-port').textContent === '10110'", 10)
+        pg.locator("#gp-first").select_option("phone")
+        s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        self.addCleanup(s.close)
+        end = time.monotonic() + 15
+        while pg.evaluate("document.getElementById('gp-v').textContent") != "A phone" and time.monotonic() < end:
+            s.sendto(b"$GPGGA,031520.00,3700.00000,S,17600.00000,E,1,10,0.8,3.4,M,29.1,M,,\r\n$GPRMC,031520.00,A,3700.00000,S,17600.00000,E,0.0,,291226,,,A\r\n", ("127.0.0.1", 10110))
+            time.sleep(0.4)
+        self.assertEqual(pg.evaluate("[document.getElementById('gp-v').textContent, document.querySelectorAll('#gp-rows small')[2].textContent]"), ["A phone", "From 127.0.0.1, 10 satellites"])
+        self.until(pg, "gfix && gfix.lat === -37 && gfix.lon === 176", 5)
+        pg.locator("#gp-phat").fill("not an address!")
+        pg.locator("#gp-phat").blur()
+        self.until(pg, "document.getElementById('toast').textContent.startsWith('An address like')", 5)
+        self.assertEqual([b for b in bad if "400" not in b], [])
+
     def test_the_kestrel_that_isnt_there(self):
         """While it is looked for, the Weather page says what the tablet hears, and why one that was found didn't connect"""
         h = self.tablet(drop=False, ble_heard=4)

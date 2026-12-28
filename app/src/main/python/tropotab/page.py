@@ -45,6 +45,10 @@ SAYS = {
          "On: the radio's speaker, by the APRS-K1 cable in the headset jack (volume about halfway)"),
         ("Connect the Pi to the internet (Ethernet at home) and tap", "Connect the tablet to the internet and tap"),
         ("none: plug in a USB sound card", "nothing in it"),
+        # Where you are can come from the tablet itself, or a phone, as well as from the radio (web/tab-gps.js)
+        ("Add where the radio is", "Add where you are"),
+        ("While the radio on the cable has a fix, the passes are for where it is.", "While there is a position, the passes are for where you are."),
+        ("Follow the radio's GPS", "Follow the GPS"),
         # What a Pi does by a USB sound card, a tablet does by its headset jack (or by a USB sound card on a hub)
         ("With a second radio on the sound card", "With a second radio on the headset jack"),
         ("(VOX, in More &gt; Sound card)", "(VOX, in More &gt; Headset jack)"),
@@ -95,6 +99,12 @@ SAYS = {
         ("The phone took the picture away to save memory.", "The tablet took the picture away to save memory."),
         ("Try it in Safari or Chrome, up to date.", "Update Chrome and Android System WebView in the Play Store."),
         ("Are you still on the Pi's Wi-Fi? Reload", "Reload"),
+        # (the tablet's own GPS, or a phone's, stands in for the radio's: position.py)
+        ('"no cable": "the radio isn\'t on the cable"', '"no cable": "there is no new position, and no radio on the cable"'),
+        ("The radio's position is rough just now", "The position is rough just now"),
+        ('"Use the radio"', '"Where I am"'),
+        ('["The radio isn\'t on the cable", "Plug its programming cable into the Pi, and this map follows it."]',
+         '["No position yet", "Plug a radio in, or give the tablet a clear view of the sky if it has a GPS of its own, and this map follows you."]'),
         # It opens at Whitianga (until another place has been gone to: that is kept, as on the Pi)
         ("    sites = about.places || [];", '    sites = [["Whitianga", "Mercury Bay", 387600, 5926200, 15000, 0.35, 0.86],\n      '
          '...(about.places || []).filter(p => p[0] !== "Whitianga")];'),
@@ -105,7 +115,7 @@ SAYS = {
 }
 SEVERAL = re.compile(r"\b(the|The|this|This) Pi\b(?!-)")
 HEAD = '<link rel="stylesheet" href="/tab.css">\n<script src="/tab-head.js"></script>\n'
-TAIL = '<script src="/tab.js"></script>\n<script src="/tides.js"></script>\n<script src="/tab-weather.js"></script>\n<script src="/tab-unit.js"></script>\n<script src="/tab-own.js"></script>\n'
+TAIL = '<script src="/tab.js"></script>\n<script src="/tides.js"></script>\n<script src="/tab-weather.js"></script>\n<script src="/tab-gps.js"></script>\n<script src="/tab-unit.js"></script>\n<script src="/tab-own.js"></script>\n'
 
 
 def words(text):

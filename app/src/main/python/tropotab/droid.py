@@ -217,8 +217,18 @@ def everybody():
 
 
 def network():
-    """{"online", "free", "wifi"}"""
+    """{"online", "free", "wifi", "gateway"}"""
     return json.loads(str(_call(_j("Tablet").network, _ctx())))
+
+
+def gps_want(ms):
+    """The tablet's own satellite receiver on for so long from now"""
+    _call(_j("Gps").want, _ctx(), int(ms))
+
+
+def gps_state():
+    """What it hears and says (Gps.java)"""
+    return json.loads(str(_call(_j("Gps").state, _ctx())))
 
 
 def cards():

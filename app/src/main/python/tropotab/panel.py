@@ -12,7 +12,7 @@ import threading
 import time
 import traceback
 
-from . import cards, door, droid, jobs, log, own, page, patches, paths, proc, serialport, settings, update, weather, webp, worker
+from . import cards, door, droid, jobs, log, own, page, patches, paths, position, proc, serialport, settings, update, weather, webp, worker
 
 PORTS = range(8088, 8099)           # the panel's own address on the tablet: the first of these that is free
 OTHERS = 8080                       # ... and on its Wi-Fi, while it is open to other devices
@@ -150,6 +150,9 @@ class Panel:
         own.install(camera, tp.CAM)
         import chat
         tp.CHAT.kind, tp.CHAT.device, tp.CHAT.ways, tp.CHAT.sure = chat.TABLET, lambda: "", droid.everybody, lambda: True
+        # Where you are, when the radio doesn't say: put in where all of the Pi's programs look for the radio's
+        self.position = position.Position(tp.bridge_status, tp.gps_db)
+        tp.bridge_status = radio_panel.bridge_status = self.position.status
         # The aerial photos: whoever loads them, only their overview comes
         begin, lines = tp.AERIAL.start, tp.AERIAL.lines
         tp.AERIAL.start = lambda files: begin(cards.overview(files))
@@ -165,6 +168,12 @@ class Panel:
             finally:
                 self.door.inside.yes = False
         tp.inner = inner
+
+    def _looked(self):
+        """Before each request: somebody looks at the page while it asks how things are"""
+        from flask import request
+        if request.path in ("/api/status", "/api/gps/now"):
+            self.position.looked = time.monotonic()
 
     # --- Its pages ---
 
@@ -182,7 +191,7 @@ class Panel:
         import radio_panel
         tp, V = self.tp, app.view_functions
         first = app.before_request_funcs.setdefault(None, [])
-        first[:] = [self.door.ask] + [f for f in first if f is not tp.captive_portal]
+        first[:] = [self.door.ask, self._looked] + [f for f in first if f is not tp.captive_portal]
 
         def pi(name, kind="text/javascript"):
             return lambda **kw: self._text(self.pages.get(name % kw if kw else name), kind)
@@ -200,6 +209,17 @@ class Panel:
                                         icons=[{"src": "/icon.png", "sizes": "192x192", "type": "image/png"}])
         V["icon"] = lambda: send_file(os.path.join(paths.WEB, "icon.png"), mimetype="image/png")
         V["api_update"] = lambda: jsonify(ok=True, installed=None, newest=None, newest_error="", run={}, read_only=False)
+
+        where = V["api_gps_now"]
+
+        def gps_now():
+            """Where you are, for the 3D sea floor, each second: with no radio to say it, the tablet's own or a phone's"""
+            p = self.position.now()
+            if not p:
+                return where()
+            keys = ("lat", "lon", "speed_kmh", "course", "sats", "hdop", "alt")
+            return jsonify(state="connected", live=True, age=round(time.monotonic() - p["at"], 2), fix={k: p["fix"].get(k) for k in keys})
+        V["api_gps_now"] = gps_now
 
         editor = V["radio.editor_page"]
 
@@ -222,7 +242,7 @@ class Panel:
 
         for name, kind in (("tab.css", "text/css"), ("tab.js", "text/javascript"), ("tab-head.js", "text/javascript"),
                            ("tab-unit.js", "text/javascript"), ("tab-own.js", "text/javascript"), ("tab-save.js", "text/javascript"),
-                           ("tab-weather.js", "text/javascript"), ("tides.js", "text/javascript"), ("tides.json", "application/json"),
+                           ("tab-gps.js", "text/javascript"), ("tab-weather.js", "text/javascript"), ("tides.js", "text/javascript"), ("tides.json", "application/json"),
                            ("wx-coast.json", "application/json"), ("sea3d-light.js", "text/javascript"), ("sea3d-reader.js", "text/javascript"),
                            ("sea3d-wasm.js", "text/javascript")):
             app.add_url_rule("/" + name, "tab_" + name.replace(".", "_").replace("-", "_"),
@@ -281,6 +301,20 @@ class Panel:
             else:
                 raise ValueError("op: look, get or put")
             return ok(update=self.updates.view())
+
+        @app.route("/api/tab/position", methods=["GET", "POST"])
+        def api_tab_position():
+            """Who says where you are; POST {"first": radio, tablet or phone, "track", "phone": on or off, "phone_at"}"""
+            if request.method == "POST":
+                j = request.get_json(force=True) or {}
+                if "first" in j:
+                    if j["first"] not in position.ORDER:
+                        raise ValueError("first: radio, tablet or phone")
+                    settings.put(position=j["first"])
+                if "phone_at" in j and not re.fullmatch(r"(?:[\w.-]{1,50}(?::\d{1,5})?)?", str(j["phone_at"])):
+                    raise ValueError("An address like 192.168.1.23, or 192.168.1.23:11123")
+                settings.put(**{k: j[k] for k in ("track", "phone", "phone_at") if k in j})
+            return ok(addresses=self.tablet.now()["addresses"], **self.position.view())
 
         @app.route("/api/tab/weather/<part>", methods=["GET", "POST"])
         def api_tab_weather(part):
@@ -355,6 +389,7 @@ class Panel:
             "cables": [{k: c[k] for k in ("name", "chip", "product", "allowed")} for c in n["cables"]],
             "maps": self.loader.view(), "set": settings.all(), "boot": droid.at_boot(), "update": self.updates.view(),
             "net": {k: self.tablet.network()[k] for k in ("online", "free")}, "own": self.tablet.own(), "kestrel": self.kestrel(), "sun": self.weather.warning(),
+            "gps": dict(self.position.own_state, live=self.position.tablet(), acc=(self.position.own or {}).get("acc")),
             "others": {"on": others, "addresses": ["http://%s:%d" % (a, OTHERS) for a in n["addresses"]] if others else []}}
         if by == "app":
             v["others"]["code"] = self.door.code
@@ -450,7 +485,7 @@ class Panel:
         import sea3d_store
         return bool(self.tp.sender.busy() or radio_panel.jobs.running() or radio_panel.link.session or self.loader.busy() or
                     self.updates.get["running"] or self.fetching or droid.program_wanted("sstv") or sea3d_store.busy() or
-                    self.guest is not None)
+                    self.guest is not None or self.position.busy())
 
     def tells(self):
         """The app's notification, and what it needs to know to rest or stop"""
@@ -502,7 +537,7 @@ def main():
     except ValueError as e:
         print(e, flush=True)
     for name, f in (("camera", p.tp.cam_loop), ("mail", p.mailbox), ("fetch", p.fetches), ("tells", p.tells), ("chat", p.tp.CHAT.run),
-                    ("weather", p.weather.run)):
+                    ("weather", p.weather.run), ("position", p.position.run), ("phone", p.position.phone.run)):
         threading.Thread(target=f, daemon=True, name=name).start()
     droid.panel_ready(at, p.door.key)
     print(time.strftime("%H:%M:%S"), "Tropo Tab %s at %s after %.1f s" % (p.tablet.about.get("version"), at,

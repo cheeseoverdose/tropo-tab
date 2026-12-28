@@ -71,7 +71,7 @@
         <p class="note" style="margin-bottom:0">and the code it asks for, once:</p><div class="tab-code" id="tab-code"></div></div>
       <p class="note">Whoever has the code can do all this page can, putting your radio on the air too. Off, every device that had it is out.</p></div>`),
     make(`<div class="card"><h2>Running</h2>
-      <div class="check first"><span>Keep the screen on<small>While the radio is on the cable and this page is in front</small></span><input type="checkbox" id="tab-screen"></div>
+      <div class="check first"><span>Keep the screen on<small>While the radio is on the cable, or the map follows the tablet's own GPS, and this page is in front</small></span><input type="checkbox" id="tab-screen"></div>
       <div class="check tab-notown"><span>Keep running<small>Otherwise it stops by itself after 15 minutes with no cable in and nobody looking</small></span><input type="checkbox" id="tab-stay"></div>
       <div class="check tab-notown"><span>Start with the tablet</span><input type="checkbox" id="tab-boot"></div>
       <button class="danger wide tab-notown" id="tab-quit" style="margin-top:12px">Stop Tropo Tab</button></div>`),
@@ -148,7 +148,7 @@
       c.allowed ? "In use" : "", "good", c.allowed || !APP ? "" : "Allow", () => APP.askCable())) :
       [row("No cable", a.has_usb_host === false ? "This tablet's port takes no USB devices" : "", "", "")]);
     // What Android lets the app use: only what is missing has a button
-    const wants = [["location", "Bluetooth", "For the Kestrel DROP. Android calls looking for Bluetooth devices Location: Tropo Tab doesn't ask where you are."],
+    const wants = [["location", "Bluetooth and GPS", "For the Kestrel DROP, and the tablet's own GPS if it has one: Android has both under Location. Where you are stays on the tablet."],
       ["microphone", "Microphone", "To record voice memos, and to hear the radio through the headset jack"],
       ["camera", "Camera", "For the Camera page"], ["files", "Files", "To read maps from the memory card, and to save in Downloads"]];
     hid($("tab-may-card"), !APP || j.own && j.own.has && !n.bluetooth && Object.values(may).every(Boolean));
@@ -164,6 +164,7 @@
     if (window.tropoOwn) tropoOwn.tab(j);
     if (window.tropoUnit) tropoUnit.tab(j.set);
     if (window.tropoWx) tropoWx.tab(j);
+    if (window.tropoGps) tropoGps.tab(j);
     drawUp(); drawMaps(); drawBle(); drawDrop(); drawSide();
   }
   // Asked for often on the pages that show it, seldom otherwise
@@ -189,7 +190,9 @@
     const low = t.battery >= 0 && t.battery <= 15 && !t.charging && t.cables.some(c => c.vid !== LILYGO);
     hid(lowNote, !low); txt(lowNote, "The tablet is at " + t.battery + " %. Take the cable out of the radio before it goes flat: without power the cable can hold the radio on the air.");
     txt($("mo-pi"), t.battery >= 0 ? t.battery + " %" : "");
-    const st = (S.bridge.gps || {}).state, on = !!(T && T.set.screen) && ["connected", "copying", "up to date"].includes(st);
+    // (with no radio, on the map alone: while it follows you, and for a quarter of an hour while the tablet's own GPS looks for its first satellites)
+    const g = S.bridge.gps || {}, own = T && T.gps || {}, on = !!(T && T.set.screen) &&
+      (["connected", "copying", "up to date"].includes(g.state) || cur === "s-gps" && (!!g.from || !!own.running && own.ran_s < 900));
     if (APP && on !== lit) { lit = on; APP.keepOn(on); }
   };
 

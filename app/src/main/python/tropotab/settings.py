@@ -11,9 +11,13 @@ FILE = os.path.join(paths.DATA, "tab.json")
 FIRST = {
     "others": False,        # the panel open to other devices on the tablet's Wi-Fi, to who has the code
     "stay": False,          # running on with nothing plugged in and nobody looking
-    "screen": True,         # the screen stays on while the page is in front and the radio is on the cable
+    "screen": True,         # the screen stays on while the page is in front and the radio is on the cable, or the map follows another GPS
     "camera": "back",       # or "front"
     "ducting": False,       # William Hepburn's ducting maps fetched, twice a day (weather.py)
+    "position": "radio",    # where you are, when more than one knows (position.py): radio, tablet or phone goes first
+    "track": False,         # ... a track kept of it, when it isn't the radio's
+    "phone": False,         # a phone's GPS, or whatever sends NMEA over the Wi-Fi, listened to
+    "phone_at": "",         # its address, when it has to be asked
     "unit": "auto",         # which radio the page is for (web/tab-unit.js): auto, all, or a unit: dm32, tbeam, tdeck, p4
 }
 _lock = threading.Lock()

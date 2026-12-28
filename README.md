@@ -80,7 +80,7 @@ is different here:
 |---|---|
 | You open the Pi's page from your phone over its Wi-Fi | The page is in the app. **More > The tablet > Other devices** lets a phone or a computer on the same Wi-Fi in too, with a code |
 | A programming cable in a USB socket | The same cable through the adapter |
-| The radio's GPS, over the cable | The same: the tablet's own location isn't used |
+| The radio's GPS, over the cable | The same; and while no radio says where you are, the tablet's own GPS, if there is one in it, or a phone's over the Wi-Fi: [below](#where-you-are) |
 | A USB sound card and an APRS-K1 cable | The headset jack, with an APRS-K1 cable (four-pole plug): pictures and voice memos out through any radio with VOX, and SSTV in |
 | **Messages > Tropo Chat**: one message board for every Tropo device on the same Wi-Fi | The same, with or without a radio. With the screen off it rests, but for while the tablet is on its charger, and catches up once it is looked at |
 | Bluetooth for the Kestrel DROP | The tablet's own |
@@ -98,6 +98,22 @@ programs.
 It keeps running with the screen off while the radio is plugged in, with a notice in the bar at the top; it stops by itself 15
 minutes after you leave it with nothing plugged in and nothing to do. **Stop** on the notice, or under The tablet, stops it at
 once. It says so when the battery is down to 15 % with the radio plugged in.
+
+## Where you are
+
+The maps, the 3D sea floor, the tides, the distances and the satellites' passes go by the radio's GPS while the radio on the cable has a
+position. When it hasn't, or none is plugged in, something else stands in for it. **GPS > Your position** says what, and how good it is:
+
+- **The tablet's own GPS**, where there is a receiver in it. Of the SM-T380 some lists say there is and some say there isn't. The page
+  says what it hears, and takes it for one once it has heard a satellite: give it some minutes outside, the first time. It is on only while
+  Tropo is looked at and nothing better says where you are.
+- **A phone's GPS**, over the Wi-Fi, once that is switched on there: from an iPhone with the app GPS2IP, from an Android phone with Share GPS or
+  gpsdRelay, or from anything else that sends NMEA 0183 over a network, as many chartplotters and boat gateways do. Sent to the
+  tablet's port 10110 (UDP or TCP), or fetched from the phone (TCP; on its hotspot it is found by itself).
+
+If more than one has a position the radio's goes first; the same card changes that. It can keep a track of it too, with your days on
+the GPS page. That is off unless you switch it on, as a radio keeps a track of its own and both would be in the same day.
+None of this leaves the tablet, but for what you send by radio yourself.
 
 ## The weather
 
@@ -148,6 +164,7 @@ What Linux gives the Pi, and Android doesn't, has a stand-in in `app/src/main/py
 |---|---|
 | systemd's services | two processes of the app: the panel (with the mail and the timers), and the bridge that has the cable; a third while it listens for SSTV (`Programs.java`, `worker.py`) |
 | `/dev/ttyUSB0` | Android's USB host mode with usb-serial-for-android (`UsbPort.java`, `serialport.py`) |
+| nothing: the radio says where you are | the tablet's receiver, a phone's, and which of them it is (`Gps.java`, `position.py`, `web/tab-gps.js`) |
 | BlueZ, `bleak` | Android's Bluetooth LE behind the same calls (`Ble.java`, `bleak/`) |
 | ALSA, `aplay`, `arecord` | `Sound.java`, `sound.py` |
 | `ffmpeg`, `c2enc`, `c2dec`, `pdftoppm` | Android's decoders and PDF pages, the filters and Codec 2 in C (`Media.java`, `cpp/tropotab.c`, `proc.py`) |
@@ -201,6 +218,7 @@ python3 tests/run_here.py --firmware ../tropo      # the page, at the address it
 | `tests/pi_suite.py` | Tropo Pi's own tests, on the stand-ins |
 | `tests/test_words.py` | that nothing on the page still says "the Pi" |
 | `tests/test_page.py` | the page in Chrome, as a finger uses it: the bar, the camera, Tropo Chat with a pretend P4, a T-Deck's card loaded and both its maps then on the map, the 3D sea floor against the Pi's picture of it, its reading in C against the Pi's |
+| `tests/test_position.py` | where you are when no radio says: the tablet's own receiver, a phone's sentences over a network, and which goes first |
 | `tests/test_weather.py` | the tides against LINZ's own tables, and all that is asked of NOAA, RainViewer, NASA and the DX Info Centre, of pretend ones (`pretend_weather.py`) that answer as those do. `test_page.py` goes through the tab itself with them |
 | `tests/test_unit.py` | the switch between the radios, in Chrome: each one's pages and no other's, plugged in, swapped and unplugged, and a T-Beam Supreme's settings and messages through the page |
 | `tests/on_device.py` | the app itself, on an emulator |

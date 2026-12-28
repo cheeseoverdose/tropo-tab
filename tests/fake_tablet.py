@@ -326,7 +326,29 @@ def about():
 
 def network():
     g = _given()
-    return {"online": g.get("online", False), "free": g.get("free", True), "wifi": None}
+    return {"online": g.get("online", False), "free": g.get("free", True), "wifi": None, "gateway": g.get("gateway")}
+
+
+# Its own satellite receiver: "gps": {"has", "may", "on", "seen", "used", "fix": {"lat", ...}}. On for as long as it is asked for
+_gps = {"until": 0.0, "began": None}
+
+
+def gps_want(ms):
+    now = time.monotonic()
+    if _gps["until"] < now:
+        _gps["began"] = now
+    _gps["until"] = now + ms / 1000
+
+
+def gps_state():
+    g, now = _given().get("gps", {"has": False}), time.monotonic()
+    on = bool(g.get("has") and g.get("may", True) and g.get("on", True) and now < _gps["until"])
+    s = {"has": g.get("has", False), "may": g.get("may", True), "on": g.get("on", True), "running": on,
+         "ran_s": g.get("ran_s", int(now - _gps["began"])) if on else 0, "seen": g.get("seen", 0) if on else 0,
+         "used": g.get("used", 0) if on else 0, "chip": None, "fix": None}
+    if on and g.get("fix"):
+        s.update(fix=dict({"alt": None, "time": int(time.time()), "kmh": 0.0, "course": None, "acc": 5.0, "hdop": 0.9}, **g["fix"]), age_ms=200)
+    return s
 
 
 def cards():
