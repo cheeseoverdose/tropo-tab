@@ -1,13 +1,14 @@
 // sea3d-reader.js - what this tablet's own drawing of the 3D sea floor (sea3d-light.js) has worked out of a square
 // beforehand, on top of what the Pi's reader.js does. Run as a worker in the place of that one, which it loads; and on the
-// page itself in a browser too old for that.
+// page itself in a browser too old for that. All of it is there once more in C (tools/sea3d/reader.c), several times as fast,
+// for the browsers that can run it: quick().
 //
 // Of each quarter of a square, 256 cells wide: the corners of four meshes over it, of 128, 64, 32 and 16 pieces to a side
 // (each corner the mean of the cells round it, as the Pi's page has the graphics chip work out for every picture), with how
 // the ground rises round each, which says how many depth lines there is room for; its lowest and highest; how far each mesh
 // strays from the ground; and whether it has holes. And the heights as they are, in metres from the square's middle one.
 "use strict";
-if (typeof document === "undefined") importScripts("/3d/reader.js");
+if (typeof document === "undefined") importScripts("/3d/reader.js", "/sea3d-wasm.js");
 const SquareLight = (() => {
   const CELLS = 512, EDGE = 6, S = CELLS + 1 + 2 * EDGE, NONE = 65535, QUARTER = CELLS / 2, STEPS = [2, 4, 8, 16];
   const HOLE = -32000; // what a height is where there is none
@@ -100,19 +101,64 @@ const SquareLight = (() => {
     for (let i = 0; i < n; i++) tall[i] = v[i] === NONE ? HOLE : v[i] * step - zero - base;
     return { h: r.h, k: r.k, even: v, lean: r.lean, tall, base, mesh: meshes(v, low, level, step), low, high, off, holes };
   }
-  return { light, STEPS, OFF, PER, HOLE };
+
+  // A grey PNG's rows as they are in its file, unpacked: each with the number of its filter before it (reader.js, bytes())
+  async function rows(buf) {
+    const v = new DataView(buf), u = new Uint8Array(buf), parts = [];
+    let right = false;
+    for (let i = 8; i + 8 <= u.length; i += 12 + v.getUint32(i)) {
+      const n = v.getUint32(i), t = v.getUint32(i + 4);
+      if (t === 0x49484452) right = v.getUint32(i + 8) === S && v.getUint32(i + 12) === 3 * S && u[i + 16] === 8 && u[i + 17] === 0;
+      if (t === 0x49444154) parts.push(u.subarray(i + 8, i + 8 + n));
+    }
+    if (!right) throw new Error("not the kind of picture expected");
+    const out = new Uint8Array(await new Response(new Blob(parts).stream().pipeThrough(new DecompressionStream("deflate"))).arrayBuffer());
+    if (out.length !== 3 * S * (S + 1)) throw new Error("not all there");
+    return out;
+  }
+
+  // The C, from its bytes in base64: {read, again}, or null in a browser that can't run it
+  async function quick(code) {
+    if (typeof WebAssembly === "undefined") return null;
+    const bytes = Uint8Array.from(atob(code), c => c.charCodeAt(0)), n = S * S;
+    if (!WebAssembly.validate(bytes)) return null;
+    const c = (await WebAssembly.instantiate(bytes)).instance.exports, of = c.memory.buffer;
+    const at = (name, T, n) => new T(of, c[name](), n), take = (name, T, n) => at(name, T, n).slice();
+    return {
+      read(raw, level, step, zero) {
+        at("raw", Uint8Array, raw.length).set(raw);
+        c.read(level, step, zero);
+        return { h: take("h", Uint16Array, n), k: take("k", Uint8Array, n), even: take("even", Uint16Array, n), lean: take("lean", Uint8Array, 4 * n),
+          tall: take("tall", Uint16Array, n), base: c.base(), mesh: take("mesh", Uint16Array, 2 * 4 * PER), low: take("low", Uint16Array, 4),
+          high: take("high", Uint16Array, 4), off: take("off", Float32Array, 16), holes: take("holes", Uint8Array, 4) };
+      },
+      again(h, k, level, step, zero) {
+        at("h", Uint16Array, n).set(h);
+        at("k", Uint8Array, n).set(k);
+        c.again(level, step, zero);
+        return { even: take("even", Uint16Array, n), lean: take("lean", Uint8Array, 4 * n) };
+      },
+    };
+  }
+  return { light, rows, quick, STEPS, OFF, PER, HOLE };
 })();
 
 if (typeof document === "undefined" && typeof postMessage === "function") {
+  const quick = SquareLight.quick(SEA3D_WASM).catch(x => { console.warn(x); return null; });
   onmessage = async e => {
     const { id, buf, again, h, k, level, step, zero } = e.data;
     try {
+      const c = await quick, t0 = performance.now();
       let r;
       if (again) { // (the colours it is painted in have changed: what the painting needs, from what the page has kept)
-        const even = SquareReader.even(h, k, level, step, zero);
-        r = { even, lean: SquareReader.leans(h, k, level, step) };
-      } else r = SquareLight.light(SquareReader.heights(await SquareReader.bytes(buf), level, step, zero), level, step, zero);
-      postMessage({ id, r }, Object.values(r).filter(a => a.buffer).map(a => a.buffer));
+        if (c) r = c.again(h, k, level, step, zero);
+        else r = { even: SquareReader.even(h, k, level, step, zero), lean: SquareReader.leans(h, k, level, step) };
+      } else if (c) r = c.read(await SquareLight.rows(buf), level, step, zero);
+      else r = SquareLight.light(SquareReader.heights(await SquareReader.bytes(buf), level, step, zero), level, step, zero);
+      const files = Object.values(r).filter(a => a.buffer).map(a => a.buffer);
+      r.took = performance.now() - t0;
+      r.quick = !!c;
+      postMessage({ id, r }, files);
     } catch (x) {
       postMessage({ id, bad: String(x) });
     }

@@ -121,10 +121,15 @@ ${lines ? `  h += uBase;
     [250, 1, 1, 34000, 64000, 34000, 64000, 0], [1000, 0.9, 0.9, 38000, 68000, 38000, 68000, 0]];
   const FROM = [0, 4600, 7000], LAST = 68000;
 
+  // What it manages here, told at the foot of Layers: milliseconds to a picture, and of the page's own to it; how many
+  // pieces it had and how fine it was; and to read a square
+  const speed = { of: 0, own: 0, pieces: 0, fine: 1, read: 0 };
+
   // --- The squares --------------------------------------------------------------------------------------------------
   Reader = class extends Reader {
     async read(buf, t) {
       const r = await super.read(buf, t);
+      if (r.took) speed.read = speed.read ? speed.read * 0.9 + r.took * 0.1 : r.took;
       return r.mesh ? r : SquareLight.light(r, t.l, t.step, t.zero); // (a browser too old for the workers)
     }
     // What a square is painted from, once more: it was let go when it had been
@@ -505,7 +510,7 @@ ${lines ? `  h += uBase;
       const on = { picture: j.picture, tall: null, corners: null, ways: new Array(16).fill(null), as: j.as };
       if (t.lo < HIGH_WATER || t.holes.some(h => h)) { // (land has no lines to be found by its heights)
         on.tall = this.store(gl.R16F, 1, gl.LINEAR);
-        gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, SIDE, SIDE, gl.RED, gl.FLOAT, t.tall);
+        gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, SIDE, SIDE, gl.RED, t.tall instanceof Uint16Array ? gl.HALF_FLOAT : gl.FLOAT, t.tall);
       }
       on.corners = gl.createBuffer();
       gl.bindVertexArray(null);
@@ -599,7 +604,6 @@ ${lines ? `  h += uBase;
   // --- How fine a moving picture is, and how fast it goes ---------------------------------------------------------
   // (as pace.js, for a tablet: thirty pictures a second is as many as it is asked for, and it takes longer before it
   // changes how fine they are, since each change holds it up)
-  const speed = { of: 0, own: 0, pieces: 0, fine: 1 };
   Pace = class extends Pace {
     constructor(kept) {
       super(kept);
@@ -651,6 +655,6 @@ ${lines ? `  h += uBase;
       panel.append(p);
     }
     p.textContent = `While you move it: ${Math.round(1000 / speed.of)} pictures a second (${speed.pieces} pieces, ${Math.round(speed.own)} ms ` +
-      `of the processor's, ${Math.round(100 * speed.fine)}% fine).`;
+      `of the processor's, ${Math.round(100 * speed.fine)}% fine).` + (speed.read ? ` New ground: ${Math.round(speed.read)} ms a square.` : "");
   };
 }

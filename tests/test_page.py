@@ -13,12 +13,15 @@ import json
 import math
 import os
 import re
+import shutil
 import struct
+import subprocess
 import sys
 import tempfile
 import time
 import unittest
 import zlib
+from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 TOP = os.path.dirname(HERE)
@@ -216,6 +219,45 @@ class TestPage(unittest.TestCase):
         time.sleep(1)
         self.assertEqual(bad, [])
 
+    @unittest.skipUnless(shutil.which("node"), "needs node")
+    def test_a_square_is_read_the_same_in_c(self):
+        """tools/sea3d/reader.c, as it is in web/sea3d-wasm.js, against the JavaScript that it takes the place of"""
+        with open(os.path.join(TOP, "tools", "sea3d", "reader.c"), "rb") as f:
+            made_of = hashlib.sha256(f.read()).hexdigest()
+        with open(os.path.join(TOP, "app", "src", "main", "python", "tropotab", "web", "sea3d-wasm.js")) as f:
+            self.assertIn(made_of, f.read(400), "reader.c has changed: run tools/sea3d/build.sh")
+        made = os.path.join(self.tmp.name, "made")
+        os.makedirs(made)
+        island(made)
+        # What the island hasn't: the shipping lane and the plain map's land and sea, land as a rough shape, nothing at all,
+        # nothing but, and the numbers' two ends
+        rng = np.random.default_rng(7)
+        y, x = np.mgrid[0:js.SIDE, 0:js.SIDE]
+        deep = -20 - x * 0.5 - y * 0.1 + rng.normal(0, 0.3, x.shape)
+        lane = np.where((x > 200) & (x < 420), 254, 11).astype(np.uint8)
+        plain = np.where(x < 100, 251, np.where(x < 200, 252, 1)).astype(np.uint8)
+        gone = deep.copy()
+        gone[rng.random(x.shape) < 0.02] = np.nan
+        gone[:, 300:] = np.nan
+        ends = np.where((x // 40 + y // 40) % 2, -298.9, 356.2)
+        for name, h, k, level in (("3_900_1", deep, lane, 3), ("3_900_2", gone, lane, 3), ("2_900_1", deep * 0.5, plain, 2), ("4_900_1", deep, plain, 4),
+                                  ("7_900_1", deep, np.full(x.shape, 9, np.uint8), 7), ("1_900_1", np.full(x.shape, np.nan), np.zeros(x.shape, np.uint8), 1),
+                                  ("1_900_2", np.full(x.shape, 0.0), np.full(x.shape, 1, np.uint8), 1), ("1_900_3", ends, np.full(x.shape, 60, np.uint8), 1)):
+            with open(os.path.join(made, "t", name + ".png"), "wb") as f, \
+                    mock.patch.multiple(js, STEP=js.STEP + (0.1,) * 6, OFFSET=js.OFFSET + (3000,) * 6):    # (a bigger map's levels too)
+                f.write(js.pack(h, k, level))
+        r = subprocess.run(["node", os.path.join(HERE, "sea3d_same.js"), os.path.join(made, "t")], capture_output=True, text=True, timeout=300)
+        self.assertEqual(r.returncode, 0, r.stderr[-2000:])
+        j = json.loads(r.stdout)
+        print("a square: %.1f ms in C, %.1f ms in JavaScript" % (j["c_ms"], j["js_ms"]))
+        self.assertGreater(j["squares"], 25)
+        for k in ("h", "k", "low", "high", "holes", "again", "base"):
+            self.assertEqual(j["worst"][k], 0, (k, j))
+        for k, most, how_many in (("even", 1, 0.002), ("lean", 1, 0.002), ("corner", 1, 0.002), ("slope", 2, 0.002)):
+            self.assertLessEqual(j["worst"][k], most, (k, j))               # (the last of a number's digits, now and then)
+            self.assertLess(j["off"][k], how_many * j["cells"], (k, j))
+        self.assertEqual(j["off"]["strays"] + j["off"]["tall"], 0, j)
+
     def test_the_3d_map_is_the_same_picture(self):
         made = os.path.join(self.tmp.name, "made")
         os.makedirs(made)
@@ -271,6 +313,7 @@ class TestPage(unittest.TestCase):
                 self.assertGreater(v["drawn"], 4, v)
                 self.assertEqual(len(v["as"]), 1, v)
                 self.assertTrue(v["as"][0].startswith("Bright,"), v)
+                self.assertTrue(pg.evaluate("sea3d.view.land.tiles.filter(t => t.h).every(t => t.quick)"), "not read by the C")
             self.assertEqual(bad, [])
         for colours in ("dark", "bright"):
             a, b = seen["tablet", colours], seen["pi", colours]
