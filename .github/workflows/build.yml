@@ -59,7 +59,7 @@ jobs:
       - run: python tests/test_words.py
       - name: Tropo OS's installer
         run: |
-          sudo apt-get install -y -qq heimdall-flash > /dev/null
+          sudo apt-get install -y -qq heimdall-flash libusb-1.0-0-dev > /dev/null
           python tests/test_install.py
       - run: python tests/test_tab.py
         env:
@@ -68,6 +68,34 @@ jobs:
         run: python tests/pi_suite.py
         env:
           RFOUNDRY_CHECKOUT: ${{ github.workspace }}/firmware
+
+  pi:
+    name: The installer, on a Raspberry Pi's Debian (${{ matrix.debian }})
+    if: ${{ !inputs.from }}
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        debian: [bookworm, trixie]
+    container: debian:${{ matrix.debian }}
+    steps:
+      - run: apt-get update -qq && apt-get install -y -qq --no-install-recommends python3 git ca-certificates adb heimdall-flash > /dev/null
+      - uses: actions/checkout@v4
+      - name: Its Heimdall, or a newer one made here where that is an old one
+        run: |
+          uname -m; python3 --version; adb version; heimdall version
+          mkdir /tmp/tools
+          printf 'yes\nyes\n' | python3 -c "
+          import sys
+          sys.path.insert(0, 'os')
+          import install
+          t = install.Tools('/tmp/tools')
+          t.ready()
+          print(t.here())
+          open('$GITHUB_ENV', 'a').write('HEIMDALL=%s\n' % t.heimdall)"
+      - run: apt-get install -y -qq --no-install-recommends gcc libc6-dev libusb-1.0-0-dev > /dev/null
+      - run: python3 tests/test_install.py
 
   app:
     name: The app
@@ -245,7 +273,7 @@ jobs:
   release:
     name: The release
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: [here, app, rom, try]
+    needs: [here, pi, app, rom, try]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:

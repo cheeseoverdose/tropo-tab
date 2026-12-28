@@ -16,6 +16,7 @@ import os
 import platform
 import re
 import shutil
+import signal
 import subprocess
 import sys
 import tarfile
@@ -28,6 +29,15 @@ import zipfile
 WANTS = r"""@WANTS@"""
 FOLDER = "tropo-os"
 GUIDE = "https://github.com/cheeseoverdose/tropo-tab/tree/main/os"
+# Programs that talk to every serial port they find, again and again. In Download Mode the tablet is one, and has to hear nobody
+# but Heimdall
+NOSY = {"tropo-bridge.service": "Tropo Pi's bridge to the radio", "kestrel-bridge.service": "the bridge to the radio of what Tropo Pi was before",
+        "ModemManager.service": "ModemManager"}
+# A tablet like this has been written to with Heimdall 2.1.0, Debian 13's. The one of 2017 that Debian 12 has (1.4.2) opens a session in
+# an older way, which nobody has tried on it: there, 2.1.0 is made on the spot, from its source as Debian and Ubuntu keep it
+HEIMDALL = (69505, "51276d09acb14cdd7cfca4547ccfa059fa7a4d43fb741afd618c495996a50bfe",
+            ("http://deb.debian.org/debian/pool/main/h/heimdall-flash/heimdall-flash_2.1.0.orig.tar.gz",
+             "http://archive.ubuntu.com/ubuntu/pool/universe/h/heimdall-flash/heimdall-flash_2.1.0.orig.tar.gz"))
 GOOGLE = "https://dl.google.com/android/repository/platform-tools-latest-%s.zip"
 MODEL, BOOTLOADER, REVISION, DEVICE = "SM-T380", "T380DXS4CUD3", "5", "gta2swifi"
 # The storage of this tablet, as the LineageOS for it was made for: the fingerprint of the table that a US one has, and the sizes
@@ -91,10 +101,7 @@ class Tools:
         self.adb = self.find("adb")
         self.heimdall = self.find("heimdall")
         need = [p for p, has in (("adb", self.adb), ("heimdall-flash", self.heimdall or look)) if not has]
-        if sys.platform.startswith("linux") and need and shutil.which("apt-get"):
-            say("  This needs %s from the system's own packages." % " and ".join(need))
-            wait_for("yes", "  Install %s?" % ("it" if len(need) == 1 else "them"))
-            subprocess.run(["apt-get", "install", "-y", *need], check=False)
+        if need and self.install(*need):
             self.adb, self.heimdall = self.find("adb"), self.find("heimdall")
         if not self.adb and (WINDOWS or sys.platform == "darwin" or platform.machine() in ("x86_64", "AMD64")):
             exe = os.path.join(self.folder, "platform-tools", "adb.exe" if WINDOWS else "adb")
@@ -109,11 +116,76 @@ class Tools:
         if not self.adb:
             raise Stop("There's no adb here. Install it (Debian, Ubuntu, Raspberry Pi OS: apt install adb heimdall-flash) and start again.")
         if look:
+            say("  This computer: %s" % self.here())
             return
         if not self.heimdall and not WINDOWS:
             raise Stop("There's no heimdall here. Install it (Debian, Ubuntu, Raspberry Pi OS: apt install heimdall-flash) and start again.")
+        if self.heimdall and self.version() < (2, 0):
+            self.heimdall = self.newer()
         say("  adb: %s" % self.adb)
-        say("  heimdall: %s" % (self.heimdall or "not here. On Windows, Odin does its part: see the step where it is needed"))
+        say("  heimdall: %s" % ("%s (%d.%d)" % (self.heimdall, *self.version()) if self.heimdall else
+                                "not here. On Windows, Odin does its part: see the step where it is needed"))
+
+    def install(self, *what):
+        """From the system's own packages, where it has such and they agree to it"""
+        if not sys.platform.startswith("linux") or not shutil.which("apt-get"):
+            return False
+        say("  This needs %s from the system's own packages." % " and ".join(what))
+        wait_for("yes", "  Install %s?" % ("it" if len(what) == 1 else "them"))
+        return not subprocess.run(["apt-get", "install", "-y", *what], check=False).returncode
+
+    def version(self):
+        m = re.search(r"(\d+)\.(\d+)", self.run("version", tool=self.heimdall)[1])
+        return (int(m.group(1)), int(m.group(2))) if m else (0, 0)
+
+    def here(self):
+        name = "%s %s" % (platform.system(), platform.release())
+        try:
+            with open("/etc/os-release") as f:
+                name = re.search(r'(?m)^PRETTY_NAME="?([^"\n]+)', f.read()).group(1)
+        except (OSError, AttributeError):
+            pass
+        return "%s, %s, %s" % (name, platform.machine(), "Heimdall %d.%d" % self.version() if self.heimdall else "no Heimdall yet")
+
+    def newer(self):
+        """Heimdall 2.1.0, made here"""
+        d = os.path.join(self.folder, "heimdall-2.1.0")
+        exe, tar = os.path.join(d, "bin", "heimdall"), os.path.join(self.folder, "heimdall-2.1.0.tar.gz")
+        if os.path.exists(exe):
+            return exe
+        size, sha, places = HEIMDALL
+        say("  The Heimdall here is an old one (%d.%d), and a tablet like this has been written to with 2.1.0. Making that one here takes a minute or two." % self.version())
+        header = "/usr/include/libusb-1.0/libusb.h"
+        if not (shutil.which("g++") and os.path.exists(header)) and not self.install("g++", "libusb-1.0-0-dev"):
+            raise Stop("This needs Heimdall 2.0 or newer (git.sr.ht/~grimler/Heimdall). Put it here, and start again.")
+        for i, url in enumerate(places, 1):
+            try:
+                fetch(url, tar, size, sha, patience=2 if i < len(places) else 8)
+                break
+            except Stop:
+                if i == len(places):
+                    raise
+        sources = []
+        with tarfile.open(tar) as t:
+            for m in t:
+                name = m.name.split("/", 1)[-1]
+                if m.isfile() and re.fullmatch(r"LICENSE|(heimdall|libpit)/source/\w+\.(cpp|h)", name):
+                    text = t.extractfile(m).read()
+                    if name.endswith("/BridgeManager.cpp"):     # (as Debian's own is: it starts the tablet's side of the USB anew, always)
+                        text = text.replace(b"if (IsUbuntu())", b"if (true)")
+                    path = os.path.join(d, *name.split("/"))
+                    os.makedirs(os.path.dirname(path), exist_ok=True)
+                    with open(path, "wb") as f:
+                        f.write(text)
+                    if name.endswith(".cpp"):
+                        sources.append(path)
+        os.makedirs(os.path.dirname(exe), exist_ok=True)
+        code = subprocess.run(["g++", "-O1", "-std=gnu++11", "-w", "-DOS_LINUX", "-D_FILE_OFFSET_BITS=64", "-I", os.path.join(d, "libpit", "source"),
+                               "-I", os.path.dirname(header), *sorted(sources), "-lusb-1.0", "-o", exe + ".part"], check=False).returncode
+        if code:
+            raise Stop("Heimdall 2.1.0 couldn't be made here: see what it says above.")
+        os.replace(exe + ".part", exe)
+        return exe
 
     def run(self, *a, tool=None, timeout=60):
         try:
@@ -131,7 +203,7 @@ class Tools:
         return self.run("-d", "shell", "getprop", name)[1].strip()
 
 
-def fetch(url, path, size, sha):
+def fetch(url, path, size, sha, patience=8):
     """A file, gone on with where it broke off, and checked"""
     def right():
         if not os.path.exists(path) or (size and os.path.getsize(path) != size):
@@ -166,10 +238,10 @@ def fetch(url, path, size, sha):
                             break
                         f.write(b)
                         done += len(b)
-                        if time.monotonic() - last > 2:
+                        if time.monotonic() - last > 2 and (not size or size >> 20):
                             last = time.monotonic()
                             print("\r  %s: %d MB%s   " % (name, done >> 20, " of %d" % (size >> 20) if size else ""), end="", flush=True)
-            print("\r  %s: %d MB, all of it      " % (name, done >> 20), flush=True)
+            print("\r  %s: %s, all of it      " % (name, "%d MB" % (done >> 20) if done >> 20 else "%d kB" % (done >> 10)), flush=True)
             if size and done < size:
                 raise OSError("it broke off")
             break
@@ -179,7 +251,7 @@ def fetch(url, path, size, sha):
             raise Stop("%s can't be fetched: the server says %d (%s)" % (name, e.code, url))
         except OSError as e:
             tries += 1
-            if tries > 8:
+            if tries > patience:
                 raise Stop("%s can't be fetched: %s. Start again later: it goes on where it was." % (name, e))
             say("\n  It broke off (%s). Again in a moment..." % e)
             time.sleep(min(30, 3 * tries))
@@ -198,6 +270,7 @@ class Install:
         os.makedirs(self.folder, exist_ok=True)
         self.t = Tools(self.folder)
         self.whole = False          # the files are here, and were looked at in this go
+        self.paused = None          # which of NOSY, once that was seen to
         self.kept = {"step": 1}
         try:
             with open(os.path.join(self.folder, "state.json")) as f:
@@ -237,6 +310,8 @@ class Install:
                 say()
                 say("The files first:")
                 self.files()
+            if i > 3:
+                self.hush()
             say()
             say("=== Step %d of %d: %s" % (i, len(self.steps), name))
             self.keep(step=i)
@@ -244,6 +319,29 @@ class Install:
                 self.t.ready()
             i = does() or i + 1             # (a step gives the number of an earlier one, where it has to go back to that)
         self.keep(step=1)
+
+    def hush(self):
+        """What would talk to the tablet in between, on this computer: paused until this ends"""
+        if self.paused is not None:
+            return
+        self.paused = []
+        if not sys.platform.startswith("linux") or not shutil.which("systemctl"):
+            return
+        for unit, what in NOSY.items():
+            if subprocess.run(["systemctl", "is-active", "--quiet", unit], check=False).returncode:
+                continue
+            if subprocess.run(["systemctl", "stop", unit], check=False).returncode:
+                raise Stop("%s runs on this computer and would talk to the tablet in between, and it can't be paused. Stop it yourself (systemctl stop %s) and "
+                           "start this again. Nothing has been changed on the tablet by this." % (what, unit))
+            self.paused.append(unit)
+            say("  Paused on this computer until this ends, as it would talk to the tablet too: %s." % what)
+
+    def unhush(self):
+        units, self.paused = self.paused or [], None
+        for unit in units:          # (all of them before a word is said: where the window is gone, there is nobody to say it to)
+            subprocess.run(["systemctl", "--no-block", "start", unit], check=False, start_new_session=True)
+        for unit in units:
+            say("  Going again: %s." % NOSY[unit])
 
     def look(self):
         """--check: only whether it is the right tablet. Nothing is kept of it, so the installation itself begins at its beginning"""
@@ -267,7 +365,8 @@ This puts Tropo OS on a Samsung Galaxy Tab A 8.0 (2017), model SM-T380 with 16 G
     %s
 
 You need a USB cable that carries data, straight into this computer (into a black USB port rather than a blue one, where
-it has both: Download Mode is choosy), and about half an hour.""" % (self.wants["page"].split("/releases")[0], GUIDE + "#the-way-back"))
+it has both: Download Mode is choosy), and about half an hour, with this window left open. On a Raspberry Pi, unplug what
+else is on its USB and can be spared: it all shares the Pi's power.""" % (self.wants["page"].split("/releases")[0], GUIDE + "#the-way-back"))
         wait_for("erase", "Do you want the tablet erased and Tropo OS put on it?")
 
     def files(self):
@@ -393,8 +492,21 @@ Read the small text. It has to be so:
 
     # The recovery is written while the tablet is in Download Mode: Heimdall does it here, or Odin on Windows
 
+    def there(self, s=600):
+        """Until this computer has the tablet on its USB, in Download Mode. (Asked for the table straight away, Heimdall 2.1.0 would wait for
+        one that isn't there without a word, and for ever)"""
+        end, told = time.monotonic() + s, False
+        while self.t.run("detect", tool=self.t.heimdall)[0]:
+            if not told:
+                say("  This computer doesn't see the tablet yet. Is the cable in at both ends? Then try another USB port (a black one), or another cable. Waiting...")
+                told = True
+            if time.monotonic() > end:
+                raise Stop("The tablet doesn't show up here in Download Mode, and nothing was written. Many cables carry only power: try one that has moved files.")
+            time.sleep(1.5)
+
     def table(self):
         """The tablet's own table of its storage, held against the one that the LineageOS was made for"""
+        self.there()
         pit = self.at("tablet.pit")
         if os.path.exists(pit):
             os.remove(pit)
@@ -551,8 +663,17 @@ def main():
         sys.exit("This needs Python 3.8 or newer.")
     if sys.platform.startswith("linux") and os.geteuid() != 0 and not os.environ.get("TROPO_OS_TRY"):
         sys.exit("Start it with sudo: talking to a tablet over USB needs it.")
+    i = Install(a)
+    ends = [getattr(signal, n) for n in ("SIGTERM", "SIGHUP") if hasattr(signal, n)]
+
+    def leave(*_):          # (a window closed, an SSH broken off: what was paused has to go again all the same, and once is enough)
+        for n in ends:
+            signal.signal(n, signal.SIG_IGN)
+        sys.exit(1)
+    for n in ends:
+        signal.signal(n, leave)
     try:
-        Install(a).look() if a.check else Install(a).go()
+        i.look() if a.check else i.go()
     except Stop as e:
         say()
         say(str(e))
@@ -561,6 +682,8 @@ def main():
         say()
         say("Stopped. Start it again to go on from this step.")
         sys.exit(1)
+    finally:
+        i.unhush()
 
 
 if __name__ == "__main__":

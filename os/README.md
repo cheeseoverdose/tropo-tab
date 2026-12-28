@@ -73,7 +73,10 @@ sudo python3 tropo-os-install.py --check
 sudo python3 tropo-os-install.py
 ```
 
-The first of the two only looks at the tablet, and the second puts Tropo OS on it.
+The first of the two only looks at the tablet, and the second puts Tropo OS on it. The Pi that Tropo Pi runs on will do: its bridge to
+the radio, which talks to every serial port it finds, is paused until the installer ends. Where the system has an old Heimdall
+(Debian 12's and Raspberry Pi OS Bookworm's is one of 2017), the installer makes the newer one that a tablet like this has been
+written to with, and asks before it installs what that takes.
 
 **On Windows**, with [Python](https://www.python.org/downloads/) there: fetch `tropo-os-install.py` from the newest
 [release](../../../releases), open a command window in the folder it is in, and `python tropo-os-install.py`. Windows also needs
@@ -144,7 +147,9 @@ Samsung's Android too.
 ## What has been tried
 
 - **The installer**: every step of it on a computer, with a pretend tablet at the other end of the cable: the right one, wrong
-  ones, one with an older bootloader, and stopped half way and gone on with.
+  ones, one with an older bootloader, and stopped half way and gone on with. The same with the real Heimdall, on both of the Debians that
+  a Raspberry Pi can have, and a pretend Download Mode that answers as Heimdall's source says Samsung's does: what arrives there is
+  the recovery, whole, in the right place and nowhere else. (`tests/test_install.py`)
 - **`tropo-os.zip`**: put on the very LineageOS that the tablet gets, by the very programs of its recovery, with the tablet's system
   partition as a file on a 64-bit ARM computer. All of it lands where it should, with the right labels, and nothing else of
   LineageOS is changed. It is still there after LineageOS's own updating tool has been over it. It refuses another tablet's
@@ -155,6 +160,7 @@ Samsung's Android too.
   straight back; ended over and over, it lets LineageOS's home screen come back; and it gives the tablet back, takes it again, and
   switches it off. (`tests/on_own.py --os`)
 
-**Not yet: a real tablet.** So none of these either: Samsung's Download Mode and the new recovery on it, the radio's cable on this LineageOS,
-the headset jack, a Kestrel, and how quick Android 17 is on a tablet of 2017.
+**Not yet: a real tablet**, but for the installer's look at one from New Zealand (`--check`), which found it right in every point. So none of
+these either: Samsung's Download Mode and the new recovery on it, the radio's cable on this LineageOS, the headset jack, a Kestrel, and
+how quick Android 17 is on a tablet of 2017.
 
