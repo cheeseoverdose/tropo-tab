@@ -463,7 +463,7 @@ def hands(d, g):
     d.until(in_front, lambda w: "MainActivity" in w, 20, "back from the picker")
     # Android's back button: a page under another goes to that, that to the Summary, and from there the app goes to the back,
     # running on; opened again it is where it was
-    g.run("go('s-wx')")
+    g.run("go('s-plan')")
     for want in ("s-more", "s-sum"):
         sh("input keyevent 4")
         d.until(lambda: g.run("cur"), lambda c: c == want, 10, "back to " + want)

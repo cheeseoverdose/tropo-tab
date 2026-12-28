@@ -384,7 +384,7 @@ def page(d, radio=None):
     d.until(in_front, lambda w: "settings" in w.lower(), 20, "Android's Wi-Fi settings")
     press("home")
     tropo_in_front(d, "back from them")
-    g.run("go('s-wx')")
+    g.run("go('s-plan')")
     for want in ("s-more", "s-sum", "s-sum"):
         press("back", 1)
         d.until(lambda: g.run("cur"), lambda c: c == want, 10, "back to " + want)
