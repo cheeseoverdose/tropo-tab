@@ -84,7 +84,8 @@ taken off it, a computer does it:
 adb shell dpm set-device-owner io.github.cheeseoverdose.tropotab/tropo.tab.Owner
 ```
 
-**More > The tablet > Give the tablet back** undoes it. If Tropo can't start three times running, the tablet's own home screen comes
+This is for Android 9 and later: an older one keeps the screen, the sound and the clock to itself. **More > The tablet > Give the
+tablet back** undoes it. If Tropo can't start three times running, the tablet's own home screen comes
 back by itself.
 
 ## How it works
@@ -146,7 +147,7 @@ python3 tests/run_here.py --firmware ../tropo      # the page, at the address it
 - **On a computer**: Tropo Pi's own tests on the stand-ins, and the app's own, with a pretend tablet and RadioFoundry's simulated
   radio on the cable: the radio's GPS copied, a codeplug backed up, edited and written, firmware installed, a picture sent out
   of the headset jack and received back, maps loaded from a T-Deck's card, an update of the app.
-- **The app itself on Android emulators** with the tablet's screen (7.1, 9, 11, 14 and 17; on 11 and 17 the same ARM code that the
+- **The app itself on Android emulators** with the tablet's screen (7.1, 8.1, 9, 11, 14 and 17; on 11 and 17 the same ARM code that the
   tablet runs), with the simulated radio over the network in the cable's place: all of that again but the headset jack and the
   update, with Tropo's newest build fetched from GitHub and installed on the simulated radio, and every page photographed in
   Android's own browser part, the 3D sea floor too. `Build` does Android 9 and 11 for every version, and starts there the very
