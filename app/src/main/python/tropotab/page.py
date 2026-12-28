@@ -51,6 +51,8 @@ SAYS = {
         ("Follow the radio's GPS", "Follow the GPS"),
         # What a Pi does by a USB sound card, a tablet does by its headset jack (or by a USB sound card on a hub)
         ("With a second radio on the sound card", "With a second radio on the headset jack"),
+        # The maps drawn by the graphics chip (or, where a browser can't, as the Pi has them)
+        ('<script src="/map.js"></script>', '<script src="/map.js"></script>\n<script src="/map-fast.js"></script>'),
         ("(VOX, in More &gt; Sound card)", "(VOX, in More &gt; Headset jack)"),
         ('<span class="grow">Sound card</span>', '<span class="grow">Headset jack</span>'),
         ("<span>Sound card</span><small>APRS-K1 cable</small>", "<span>Headset jack</span><small>APRS-K1 cable</small>"),
@@ -72,12 +74,15 @@ SAYS = {
         ("The land from the air", "An overview from the air"),
         # The contour lines from further out than on the Pi, closer together there, and stronger than its brown on near black
         ("const contourEvery = r => r <= 8 ? 20 : r <= 16 ? 50 : r <= 32 ? 100 : r <= 64 ? 200 : 0;",
-         "const contourEvery = r => r <= 8 ? 20 : r <= 16 ? 40 : r <= 64 ? 100 : r <= 128 ? 200 : r <= 256 ? 500 : 0;"),
+         "const contourEvery = r => r <= 8 ? 20 : r <= 16 ? 40 : r <= 64 ? 100 : r <= 128 ? 200 : r <= 256 ? 500 : 0;\n"
+         "const contourLook = (r, c) => r > 8 ? [\"#8a5d2a\", r <= 16 ? 1 : 0.9, \"#cf8f45\", 1.4] : [c.contour, r <= 4 ? 1.1 : 1, c.index, r <= 4 ? 1.6 : 1.4];"),
         ("    ctx.strokeStyle = this.c.contour; ctx.lineWidth = (r <= 4 ? 1.1 : 0.9) * r; ctx.stroke(lines);\n"
          "    ctx.strokeStyle = this.c.index; ctx.lineWidth = (r <= 4 ? 1.6 : 1.3) * r; ctx.stroke(index);",
-         "    const far = r > 8;\n"
-         "    ctx.strokeStyle = far ? \"#8a5d2a\" : this.c.contour; ctx.lineWidth = (r <= 4 ? 1.1 : r <= 16 ? 1 : 0.9) * r; ctx.stroke(lines);\n"
-         "    ctx.strokeStyle = far ? \"#cf8f45\" : this.c.index; ctx.lineWidth = (r <= 4 ? 1.6 : 1.4) * r; ctx.stroke(index);"),
+         "    const look = contourLook(r, this.c);\n"
+         "    ctx.strokeStyle = look[0]; ctx.lineWidth = look[1] * r; ctx.stroke(lines);\n"
+         "    ctx.strokeStyle = look[2]; ctx.lineWidth = look[3] * r; ctx.stroke(index);"),
+        # What the quicker way of drawing it goes by as well (web/map-fast.js, web/map-worker.js)
+        ("TropoMap.lib = { grid,", "TropoMap.lib = { BM, RES0, TILE, ZMAX, SEA_DETAIL, lineClass, contourEvery, contourLook, grid,"),
     ],
     "sea3d/index.html": [
         ("3D sea floor - Tropo Pi", "3D sea floor - Tropo Tab"),

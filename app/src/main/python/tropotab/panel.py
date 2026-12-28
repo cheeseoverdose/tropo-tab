@@ -12,7 +12,7 @@ import threading
 import time
 import traceback
 
-from . import cards, door, droid, jobs, log, own, page, patches, paths, position, proc, serialport, settings, update, weather, webp, worker
+from . import cards, door, droid, jobs, log, own, page, patches, paths, position, proc, serialport, settings, tiles, update, weather, webp, worker
 
 PORTS = range(8088, 8099)           # the panel's own address on the tablet: the first of these that is free
 OTHERS = 8080                       # ... and on its Wi-Fi, while it is open to other devices
@@ -185,7 +185,7 @@ class Panel:
         return r.make_conditional(request)
 
     def _routes(self, app):
-        from flask import abort, jsonify, request, send_file
+        from flask import Response, abort, jsonify, request, send_file
 
         import nzart_store
         import radio_panel
@@ -244,7 +244,8 @@ class Panel:
                            ("tab-unit.js", "text/javascript"), ("tab-own.js", "text/javascript"), ("tab-save.js", "text/javascript"),
                            ("tab-gps.js", "text/javascript"), ("tab-weather.js", "text/javascript"), ("tides.js", "text/javascript"), ("tides.json", "application/json"),
                            ("wx-coast.json", "application/json"), ("sea3d-light.js", "text/javascript"), ("sea3d-reader.js", "text/javascript"),
-                           ("sea3d-wasm.js", "text/javascript")):
+                           ("sea3d-wasm.js", "text/javascript"), ("map-fast.js", "text/javascript"), ("map-worker.js", "text/javascript"),
+                           ("map-wasm.js", "text/javascript")):
             app.add_url_rule("/" + name, "tab_" + name.replace(".", "_").replace("-", "_"),
                              lambda name=name, kind=kind: self._text(page.own(name), kind))
 
@@ -301,6 +302,17 @@ class Panel:
             else:
                 raise ValueError("op: look, get or put")
             return ok(update=self.updates.view())
+
+        @app.route("/tab/tiles/<any(sea, aerial):name>")
+        def tab_tiles(name):
+            """Tiles of the T-Deck's own maps, for the page's worker (web/map-worker.js): ?t=z/x/y,z/x/y,...; without, the sea floor's
+            other colours"""
+            pack = self.tp.AERIAL if name == "aerial" else self.tp.SEA
+            if "t" not in request.args:
+                return ok(colours=tiles.colours(pack) if name == "sea" else None)
+            r = Response(tiles.several(pack.folder, tiles.keys(request.args["t"])), mimetype="application/octet-stream")
+            r.headers["Cache-Control"] = "no-store"
+            return r
 
         @app.route("/api/tab/position", methods=["GET", "POST"])
         def api_tab_position():

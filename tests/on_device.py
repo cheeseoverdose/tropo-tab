@@ -531,6 +531,8 @@ def looks(d, radio):
             time.sleep(12 if name == "gps" else 4)
             wide = g.run("document.documentElement.scrollWidth - innerWidth")
             assert wide <= 0, "%s is %d px wider than the window" % (name, wide)
+            if name == "gps":
+                print("The map: %s" % g.run("JSON.stringify(mapFast.state())"), flush=True)
             d.shot(name + ("-sideways" if way else ""))
     sh(turn % 0)
     time.sleep(3)

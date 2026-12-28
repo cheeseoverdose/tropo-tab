@@ -187,6 +187,14 @@ pictures against each other. What is worked out of a square when it comes in is 
 browser (`tools/sea3d/reader.c`, WebAssembly), which takes a fifth of the time and comes to the same. `tools/sea3d/build.sh` makes
 `web/sea3d-wasm.js` of it; the tests say so when that has been forgotten.
 
+The flat maps, on the GPS and the APRS page, are the Pi's `map.js` with their drawing taken over in the same way. It draws every name, every
+photo and what is new of the ground afresh for each picture, on the page's own thread, and has the browser stroke a square's contour
+lines one by one. `web/map-fast.js` leaves the pictures to the chip, which only lays squares and photos where they go. Two workers
+(`web/map-worker.js`) make those meanwhile: a square in C (`tools/map/map.c`, a tenth of the time), a sea-floor tile as it lies on the
+T-Deck's card made into a picture there and not by the panel in Python, and the names, tracks and pins by the Pi's own code, as one picture
+that moves with the map until the next is there. The nearest come first, and until a square is there the same place from another zoom
+stands in for it. `tests/test_map.py` holds the two maps against each other in every layer; a browser that can't do it has the Pi's.
+
 To take a newer Tropo Pi: `git -C tropo-pi pull origin main`, run the tests, commit.
 
 ### Building
@@ -218,6 +226,7 @@ python3 tests/run_here.py --firmware ../tropo      # the page, at the address it
 | `tests/pi_suite.py` | Tropo Pi's own tests, on the stand-ins |
 | `tests/test_words.py` | that nothing on the page still says "the Pi" |
 | `tests/test_page.py` | the page in Chrome, as a finger uses it: the bar, the camera, Tropo Chat with a pretend P4, a T-Deck's card loaded and both its maps then on the map, the 3D sea floor against the Pi's picture of it, its reading in C against the Pi's |
+| `tests/test_map.py` | the flat maps as the tablet draws them against the Pi's own drawing, near and far in every layer; dragged, pinched, the chip taken away and given back; and the C by itself, against the JavaScript and the Python it takes the place of |
 | `tests/test_position.py` | where you are when no radio says: the tablet's own receiver, a phone's sentences over a network, and which goes first |
 | `tests/test_weather.py` | the tides against LINZ's own tables, and all that is asked of NOAA, RainViewer, NASA and the DX Info Centre, of pretend ones (`pretend_weather.py`) that answer as those do. `test_page.py` goes through the tab itself with them |
 | `tests/test_unit.py` | the switch between the radios, in Chrome: each one's pages and no other's, plugged in, swapped and unplugged, and a T-Beam Supreme's settings and messages through the page |

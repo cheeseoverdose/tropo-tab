@@ -70,6 +70,8 @@ jobs:
         run: |
           pip install playwright
           python tests/test_page.py
+      - name: The flat maps against the Pi's, in Chrome
+        run: python tests/test_map.py
       - name: The switch between the radios, in Chrome
         run: python tests/test_unit.py
         env:

@@ -240,7 +240,7 @@
   // in, that shows instead
   const drawPack = TropoMap.prototype.drawPack, AERIAL = TropoMap.lib.AERIAL;
   TropoMap.prototype.drawPack = function () {
-    if (this.pack === AERIAL && AERIAL.info && this.view.r < 40075016.686 / 256 * 0.79 / Math.pow(2, AERIAL.info.zmax) / 3) { AERIAL.want(this, []); return; }
+    if (this.pack === AERIAL && AERIAL.info && this.view.r < 40075016.686 / 256 * 0.79 / Math.pow(2, AERIAL.info.zmax) / 3) { this.close = true; AERIAL.want(this, []); return; }
     drawPack.call(this);
   };
 

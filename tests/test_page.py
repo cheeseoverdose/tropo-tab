@@ -150,7 +150,8 @@ def its_list(folder):
 
 
 @unittest.skipUnless(sync_playwright or os.environ.get("CI"), "needs playwright")
-class TestPage(unittest.TestCase):
+class Pages(unittest.TestCase):
+    """The page in a browser, for this file's tests and test_map.py's"""
     @classmethod
     def setUpClass(cls):
         cls.pw = sync_playwright().start()
@@ -196,6 +197,8 @@ class TestPage(unittest.TestCase):
             time.sleep(0.2)
         self.fail("never came: %s; it is %r" % (what, pg.evaluate(what)))
 
+
+class TestPage(Pages):
     def test_the_bar(self):
         """The weather and the web browser are on the bar with the pages, upright and sideways; in another device's browser the web isn't"""
         h = self.tablet()
@@ -578,7 +581,7 @@ class TestPage(unittest.TestCase):
             self.until(pg, "[...TropoMap.lib.%s.tiles.values()].some(t => t.img)" % kind.upper())
             for _ in range(40):                         # what is on the glass: the map's own pictures
                 time.sleep(0.25)
-                im = np.asarray(Image.open(io.BytesIO(pg.locator("#g-mapbox canvas").screenshot())).convert("RGB")).astype(int)
+                im = np.asarray(Image.open(io.BytesIO(pg.locator("#g-mapbox").screenshot())).convert("RGB")).astype(int)
                 share = (np.abs(im - np.array(colour)).max(axis=2) < 40).mean()
                 if share > (0.02 if kind == "sea" else 0.3):
                     break
