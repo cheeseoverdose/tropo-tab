@@ -12,7 +12,7 @@ import threading
 import time
 import traceback
 
-from . import cards, door, droid, jobs, log, own, page, patches, paths, position, proc, serialport, settings, tiles, update, weather, webp, worker
+from . import cards, door, droid, fields, jobs, log, own, page, patches, paths, position, proc, serialport, settings, tiles, update, weather, webp, worker
 
 PORTS = range(8088, 8099)           # the panel's own address on the tablet: the first of these that is free
 OTHERS = 8080                       # ... and on its Wi-Fi, while it is open to other devices
@@ -118,7 +118,7 @@ class Panel:
         self.door = door.Door(paths.DATA)
         self.pages = page.Pages(folder)
         self.updates = update.Updates(self.tablet.about)
-        self.weather = weather.Weather()
+        self.weather, self.fields = weather.Weather(), fields.Fields()
         self.fetching = None
         self.guest = None                   # the second server, while the panel is open to other devices
         proc.add(systemctl=self.programs.ctl, journalctl=self._journal,
@@ -243,7 +243,8 @@ class Panel:
         for name, kind in (("tab.css", "text/css"), ("tab.js", "text/javascript"), ("tab-head.js", "text/javascript"),
                            ("tab-unit.js", "text/javascript"), ("tab-own.js", "text/javascript"), ("tab-save.js", "text/javascript"),
                            ("tab-gps.js", "text/javascript"), ("tab-weather.js", "text/javascript"), ("tab-rain.js", "text/javascript"), ("rain-worker.js", "text/javascript"),
-                           ("tab-wind.js", "text/javascript"),
+                           ("tab-field.js", "text/javascript"), ("tab-wind.js", "text/javascript"), ("tab-sea.js", "text/javascript"), ("tab-today.js", "text/javascript"),
+                           ("sunmoon.js", "text/javascript"),
                            ("tides.js", "text/javascript"), ("tides.json", "application/json"),
                            ("wx-coast.json", "application/json"), ("sea3d-light.js", "text/javascript"), ("sea3d-reader.js", "text/javascript"),
                            ("sea3d-wasm.js", "text/javascript"), ("map-fast.js", "text/javascript"), ("map-worker.js", "text/javascript"),
@@ -332,8 +333,8 @@ class Panel:
 
         @app.route("/api/tab/weather/<part>", methods=["GET", "POST"])
         def api_tab_weather(part):
-            """What the Weather tab shows from the internet: sun, radar, rainbow (POST {"key"}), satellite (?kind=ir or day), wind (?map=n, i
-            or z: which forecasts are here, and that one looked at), ducting (POST {"on"})"""
+            """What the Weather tab shows from the internet: sun, radar, rainbow (POST {"key"}), satellite (?kind=ir or day), ducting (POST {"on"});
+            wind, sea and algae (?map=n, i or z: which of their maps are here, and that one looked at); place (?kind=air or sea&lat=&lon=)"""
             w = self.weather
             if part == "sun":
                 return ok(**w.sun_view())
@@ -351,8 +352,13 @@ class Panel:
                 return ok(rainbow=w.bow_view(own))
             if part == "satellite" and request.args.get("kind", "ir") in weather.LAYERS:
                 return ok(**w.satellite(request.args.get("kind", "ir")))
-            if part == "wind" and request.args.get("map", "n") in weather.WIND_MAPS:
-                return ok(**w.wind_view(request.args.get("map", "n")))
+            if part in ("wind", "sea", "algae") and request.args.get("map", "n") in fields.MAPS:
+                return ok(**self.fields.view(part, request.args.get("map", "n")))
+            if part == "place" and request.args.get("kind") in fields.PLACES:
+                lat, lon = (float(request.args.get(k, "nan")) for k in ("lat", "lon"))
+                if not (-60 < lat < -20 and 150 < lon <= 180):
+                    raise ValueError("A place in or about New Zealand")
+                return ok(**self.fields.place(request.args["kind"], lat, lon))
             if part == "ducting":
                 if not own:                             # (his licence: shown to whoever has the tablet, passed on to nobody)
                     return ok(on=False, elsewhere=True)
@@ -376,11 +382,11 @@ class Panel:
         def tab_rainbow(at, step, z, x, y):
             return rain(lambda: self.weather.bow_tile(at, step, z, x, y))
 
-        @app.route("/tab/wind/<name>.json")
-        def tab_wind(name):
-            path = self.weather.wind_file(name)
-            if name not in weather.WIND_MAPS or not os.path.exists(path):
+        @app.route("/tab/map/<kind>-<name>.json")
+        def tab_map(kind, name):
+            if name not in fields.MAPS or kind not in ("wind", "sea", "algae") or not os.path.exists(self.fields.file(kind, name)):
                 abort(404)
+            path = self.fields.file(kind, name)
             return send_file(path, mimetype="application/json", max_age=86400)
 
         @app.route("/tab/ducting/<name>.png")
@@ -586,7 +592,7 @@ def main():
     except ValueError as e:
         print(e, flush=True)
     for name, f in (("camera", p.tp.cam_loop), ("mail", p.mailbox), ("fetch", p.fetches), ("tells", p.tells), ("chat", p.tp.CHAT.run),
-                    ("weather", p.weather.run), ("position", p.position.run), ("phone", p.position.phone.run)):
+                    ("weather", p.weather.run), ("fields", p.fields.run), ("position", p.position.run), ("phone", p.position.phone.run)):
         threading.Thread(target=f, daemon=True, name=name).start()
     droid.panel_ready(at, p.door.key)
     print(time.strftime("%H:%M:%S"), "Tropo Tab %s at %s after %.1f s" % (p.tablet.about.get("version"), at,

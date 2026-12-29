@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # test_weather.py - what the Weather tab stands on: the tides (web/tides.js) against LINZ's own printed tables, and what is asked of
-# NOAA, RainViewer, Rainbow Weather, Open-Meteo, NASA and the DX Info Centre (tropotab/weather.py), of pretend ones on this computer
+# NOAA, RainViewer, Rainbow Weather, NASA and the DX Info Centre (tropotab/weather.py), of pretend ones on this computer
 # (pretend_weather.py); and how the rain radar's pictures are worked on (web/rain-worker.js, in rain_try.js).
 # How it looks and works in a browser is in test_page.py.
 
@@ -8,7 +8,6 @@ import gzip
 import io
 import json
 import os
-import re
 import shutil
 import subprocess
 import sys
@@ -136,8 +135,8 @@ class TestFetched(unittest.TestCase):
     def setUp(self):
         self.sky = pretend_weather.Sky()
         self.addCleanup(self.sky.__exit__)
-        for k, v in self.sky.env.items():
-            p = mock.patch.object(weather, k[9:], v)
+        for k in "SWPC RADAR GIBS DUCTING RAINBOW".split():
+            p = mock.patch.object(weather, k, self.sky.env["TROPOTAB_" + k])
             p.start()
             self.addCleanup(p.stop)
         self.tmp = tempfile.TemporaryDirectory()
@@ -252,109 +251,6 @@ class TestFetched(unittest.TestCase):
         self.assertEqual((w.bow_view(True)["on"], w.bow_view(True)["used"], os.path.exists(folder)), (False, 2, False))
         with open(os.path.join(weather.FOLDER, "rainbow.json")) as f:
             self.assertNotIn("mine", f.read())
-
-    def test_the_wind(self):
-        """The map that is looked at first, and once however often the page asks; the others after it, a minute apart; and all of them there
-        when the app starts again away from the internet. Each place's hours are the ones that Open-Meteo gave for it"""
-        sky, w = self.sky, weather.Weather()
-        v = w.wind_view("n")
-        self.assertEqual((v["maps"], v["error"], v["busy"]), ({}, None, True))
-        self.assertTrue(until(lambda: "n" in w.wind_view("n")["maps"]))
-        for _ in range(5):
-            w.wind_view("n")
-        asked = [a for a in sky.asked if a.startswith("/wind")]
-        self.assertEqual((sky.places, len(asked)), (26 * 17, 3))
-        self.assertTrue(all("&models=ecmwf_ifs&" in a and "&cell_selection=nearest" in a and len(a) < 3000 for a in asked), asked[0])
-        with open(w.wind_file("n")) as f:
-            j = json.load(f)
-        self.assertEqual((j["nx"], j["ny"], j["box"], j["from"] % 3600, 0 <= time.time() - j["from"] < 3700, len(j["speed"])), (26, 17, [174.4, -38.65, 178.8, -35.95], 0, True, 121))
-        for h, row, col in ((0, 0, 0), (0, 16, 25), (30, 3, 20), (120, 9, 1)):
-            s, d, g = pretend_weather.wind((j["from"] + 3600 * h - j["at"]) / 3600, -35.95 - 2.7 * row / 16, 174.4 + 4.4 * col / 25)
-            k = row * 26 + col
-            self.assertAlmostEqual(j["speed"][h][k] / 10, s, delta=0.3)
-            self.assertAlmostEqual(j["gust"][h][k] / 10, g, delta=0.4)
-            self.assertLess(abs((j["way"][h][k] - d + 180) % 360 - 180), 1.5)
-        # The others, a minute apart, for some while after somebody has looked
-        w.due()
-        self.assertFalse(until(lambda: sky.places > 442, 0.4))
-        for name, places in (("i", 442 + 374), ("z", 442 + 374 + 360)):
-            w.wind_asked -= 66
-            w.due()
-            self.assertTrue(until(lambda: name in w.wind_view("n")["maps"]), name)
-            self.assertEqual(sky.places, places)
-        self.assertLess(sum(nx * ny for _, nx, ny in weather.WIND_MAPS.values()) * 4 + 442 * 4, 10000)         # (a day of looking at it, of the 10,000 that are free)
-        w.wind_asked -= 66
-        w.due()
-        self.assertFalse(until(lambda: sky.places > 1176, 0.4))
-        # Older than three hours, the one in sight is asked for again, the others not yet; and none once nobody looks any more
-        w.winds.update(n=w.winds["n"] - 3 * 3600 - 1, i=w.winds["i"] - 3 * 3600 - 1)
-        w.wind_seen -= weather.WIND_SEEN_S
-        w.due()
-        self.assertFalse(until(lambda: sky.places > 1176, 0.4))
-        w.wind_view("n")
-        self.assertTrue(until(lambda: sky.places == 1176 + 442 and not w.going))
-        self.net["online"] = False
-        w = weather.Weather()
-        self.assertEqual((sorted(w.wind_view("z")["maps"]), w.wind_view("z")["busy"]), (["i", "n", "z"], False))
-        os.unlink(w.wind_file("z"))
-        self.assertEqual(sorted(w.wind_view("z")["maps"]), ["i", "n"])
-        # The page has the same three maps
-        for name, (box, _, _) in weather.WIND_MAPS.items():
-            self.assertRegex(page.own("tab-weather.js"), r"\b%s: \{ name: \"[^\"]+\", box: \[%s\]" % (name, re.escape(", ".join("%g" % v for v in box))))
-
-    def test_the_wind_when_it_goes_wrong(self):
-        sky, w = self.sky, weather.Weather()
-        for kind, said, rest in (("Minutely", "a minute", 0.5), ("Hourly", "an hour", 1800), ("Daily", "a day", 21600)):
-            sky.enough = kind
-            with mock.patch.object(weather, "WIND_APART_S", 0.5):
-                w.wind_look("n")
-            self.assertEqual(w.wind_error, "Open-Meteo has given as much as it does in " + said)
-            self.assertAlmostEqual(w.wind_rest - time.monotonic(), rest, delta=1)
-        n = len(sky.asked)
-        self.assertFalse(w.wind_view("n")["busy"])                              # (left alone for as long as that)
-        self.assertEqual((len(sky.asked), w.wind_view("n")["maps"]), (n, {}))
-        sky.enough, sky.models, sky.gusts = None, ("ecmwf_ifs_next", ""), False  # a model that has another name now: the best there is, then
-        with mock.patch("builtins.print") as said:
-            w.wind_look("i")
-        self.assertIn("ecmwf_ifs", str(said.call_args))
-        self.assertEqual((w.wind_error, w.wind_view("i")["best"], list(w.winds)), (None, True, ["model", "i"]))
-        with open(w.wind_file("i")) as f:
-            self.assertIsNone(json.load(f)["gust"])
-        self.assertEqual(len([a for a in sky.asked if "models=" in a]), 2 + 1 + 1 + 1)
-        sky.down = {"wind"}
-        w.wind_look("i")
-        self.assertEqual((w.wind_error, list(w.wind_view("i")["maps"])), ("Open-Meteo doesn't give it now (HTTP 503)", ["i"]))         # what was there stands
-        for bad in (b"[]", b"{}", b"no", b'[{"hourly": {}}]', b'{"hourly": {"time": []}}'):
-            with mock.patch.object(weather, "fetch", lambda *a, bad=bad, **k: (bad, {})), mock.patch("builtins.print"):
-                w.wind_look("i")
-            self.assertIn("answer has changed", w.wind_error)
-
-    def test_two_maps_of_the_wind_in_a_minute(self):
-        """More places than anybody gets in a minute: the rest of the second map comes in the next one"""
-        sky, w = self.sky, weather.Weather()
-        sky.minute = (600, 1.5)
-        w.wind_look("n")
-        with mock.patch.object(weather, "WIND_APART_S", 1.6):
-            w.wind_look("i")
-        self.assertEqual((w.wind_error, sorted(w.winds), sky.places, len([a for a in sky.asked if a.startswith("/wind")])), (None, ["i", "n"], 442 + 374, 3 + 1 + 3))
-
-    def test_what_the_wind_is_read_of(self):
-        def at(t0, speed, way=None, gust=None, unit="km/h", n=None):
-            n = len(speed) if n is None else n
-            return {"hourly_units": {"time": "unixtime", "wind_speed_10m": unit, "wind_direction_10m": "°", "wind_gusts_10m": unit},
-                    "hourly": {"time": [t0 + 3600 * h for h in range(n)], "wind_speed_10m": speed, "wind_direction_10m": way or [359.6] * n, "wind_gusts_10m": gust or [30.04] * n}}
-        t0 = 1798500000 // 3600 * 3600
-        day = [float(h) for h in range(24)]
-        # (the hour changed between two questions: from the later one on, as far as both go; and as far as nothing is missing)
-        t, s, d, g = weather.wind_of([at(t0, day), at(t0 + 3600, day[:20] + [None] * 4)])
-        self.assertEqual((t, len(s), s[0], s[-1], d[0], g[0]), (t0 + 3600, 20, [10, 0], [200, 190], [0, 0], [300, 300]))
-        for wrong in ([], [at(t0, day, unit="mp/h")], [at(t0, day), at(t0 + 60, day)], [at(t0, day[:11])], [at(t0, [None] * 24)]):
-            with self.assertRaises(ValueError):
-                weather.wind_of(wrong)
-        # (an hour that is missing at the start is left out; one gust that is, is the hour's beside it, or the wind; and with most of them gone there are none)
-        t, s, d, g = weather.wind_of([at(t0, [None] + day[1:], gust=[None, None, None, 50.0] + [60.0] * 19 + [None])])
-        self.assertEqual((t, len(s), s[0], [v[0] for v in g[:4]], g[-1]), (t0 + 3600, 23, [10], [10, 500, 500, 600], [600]))
-        self.assertIsNone(weather.wind_of([at(t0, day, gust=[1.0] * 12 + [None] * 12)])[3])
 
     def test_what_comes_packed(self):
         """A packed answer is unpacked, and no more of it than was wanted"""

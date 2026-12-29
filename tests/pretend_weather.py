@@ -1,5 +1,5 @@
 # pretend_weather.py - the services the Weather tab asks (tropotab/weather.py), pretend and on this computer: NOAA's storms, RainViewer's
-# list and tiles, Rainbow Weather's prediction, Open-Meteo's wind, NASA's times and pictures, and the DX Info Centre with maps that anybody
+# list and tiles, Rainbow Weather's prediction, Open-Meteo's wind and sea, CoastWatch's algae, NASA's times and pictures, and the DX Info Centre with maps that anybody
 # can see are not William Hepburn's. The answers have the shape the real ones had in December 2026, or that their makers describe.
 #
 #   with pretend_weather.Sky() as sky: os.environ.update(sky.env)    then .storm, .made, .down change what it gives; .asked is what was asked
@@ -9,12 +9,13 @@ import gzip
 import io
 import json
 import math
+import os
 import random
 import re
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from urllib.parse import parse_qs, urlparse
+from urllib.parse import parse_qs, unquote, urlparse
 
 from PIL import Image, ImageDraw
 
@@ -97,6 +98,32 @@ def wind(when, la, lo):
     return s, (math.degrees(math.atan2(u, w)) + 180) % 360, s * 1.4 + 3
 
 
+def sea(when, la, lo):
+    """What Open-Meteo's marine forecast says there: a swell from the north-east, a chop as the wind makes it, and a current that the tide turns"""
+    s, d, _ = wind(when, la, lo)
+    tide = math.sin(2 * math.pi * when / 12.42)
+    return {"swell_wave_height": 1.5 + 0.6 * math.sin((lo - 170) / 2.5 + when / 20) + 0.4 * math.cos(la * 1.3), "swell_wave_direction": (48 + 7 * (la + 38)) % 360, "swell_wave_period": 10.5 + 2 * math.sin(when / 36),
+            "wind_wave_height": 0.022 * s, "wind_wave_direction": d, "wind_wave_period": 2 + 0.05 * s,
+            "ocean_current_velocity": 0.4 + 1.6 * abs(tide), "ocean_current_direction": (125 + 9 * (la + 37) + (180 if tide < 0 else 0)) % 360, "sea_surface_temperature": 19.5 + 1.2 * (la + 37.5) + 0.2 * (lo - 176)}
+
+
+def air(when, la, lo):
+    """... and its forecast of the air"""
+    s, d, g = wind(when, la, lo)
+    return {"wind_speed_10m": s, "wind_direction_10m": d, "wind_gusts_10m": g, "precipitation": max(0.0, 2.6 * math.sin(when / 9 + 0.6) - 1.3), "cloud_cover": 52 + 44 * math.sin(when / 9 + 0.2),
+            "pressure_msl": 1012.5 + 9 * math.cos((when + 14) / 26), "temperature_2m": 19 + 4 * math.sin(2 * math.pi * (when - 4) / 24)}
+
+
+UNITS = {"wind_speed_10m": "km/h", "wind_direction_10m": "°", "wind_gusts_10m": "km/h", "precipitation": "mm", "cloud_cover": "%", "pressure_msl": "hPa", "temperature_2m": "°C",
+         "swell_wave_height": "m", "swell_wave_direction": "°", "swell_wave_period": "s", "wind_wave_height": "m", "wind_wave_direction": "°", "wind_wave_period": "s",
+         "ocean_current_velocity": "km/h", "ocean_current_direction": "°", "sea_surface_temperature": "°C"}
+
+
+def green(la, lo):
+    """The chlorophyll there, mg in a cubic metre: a bloom off Whitianga, and less the further out"""
+    return 0.15 + 6.5 * math.exp(-((la + 36.6) / 0.35) ** 2 - ((lo - 176.2) / 0.4) ** 2) + 0.5 * math.exp(-((lo - 175.6) / 1.5) ** 2)
+
+
 class Sky:
     def __init__(self):
         self.storm, self.now_g, self.made, self.down = (), "0", "v20261228", set()
@@ -110,6 +137,8 @@ class Sky:
         self.places, self.enough = 0, None      # what was asked of Open-Meteo; and that it has had enough: "Minutely", "Hourly" or "Daily"
         self.lately, self.minute = [], (600, 0.0)               # [(when, how many)]; no more than so many places in so many seconds (0: any)
         self.models, self.gusts = ("ecmwf_ifs", ""), True
+        self.inland = None                      # what is said of a place with no sea near: None, nothing in every hour; or an error for all that were asked
+        self.green_day, self.upside = 2, False  # how old the satellites' newest day is; and whether their rows go from the south up
         self.asked = []
         sky = self
 
@@ -132,7 +161,8 @@ class Sky:
         self.server = ThreadingHTTPServer(("127.0.0.1", 0), Answers)
         self.at = "http://127.0.0.1:%d" % self.server.server_port
         self.env = {"TROPOTAB_SWPC": self.at + "/swpc", "TROPOTAB_RADAR": self.at + "/rain.json", "TROPOTAB_GIBS": self.at + "/gibs",
-                    "TROPOTAB_DUCTING": self.at + "/dx", "TROPOTAB_RAINBOW": self.at + "/bow", "TROPOTAB_WIND": self.at + "/wind"}
+                    "TROPOTAB_DUCTING": self.at + "/dx", "TROPOTAB_RAINBOW": self.at + "/bow", "TROPOTAB_WIND": self.at + "/wind",
+                    "TROPOTAB_SEA": self.at + "/sea", "TROPOTAB_ALGAE": self.at + "/algae/one " + self.at + "/green/two"}
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
 
     def __enter__(self):
@@ -171,8 +201,25 @@ class Sky:
             if (now - t) // 600 in self.gone:
                 im = Image.new("RGBA", (512, 512))
             return r.say(self.file(im), "image/png", **({} if self.foreign else {"Access_Control_Allow_Origin": "https://elsewhere.example"}))
-        if p == "/wind":
-            return self.blows(r, q)
+        if p in ("/wind", "/sea"):
+            return self.blows(r, q, p == "/sea")
+        if p in ("/algae/one.json", "/green/two.json"):
+            m = re.fullmatch(r"chlor_a\[\(last\)\]\[\(0\.0\)\]\[\((-[\d.]+)\):(\d):\((-[\d.]+)\)\]\[\(([\d.]+)\):(\d):\(([\d.]+)\)\]", unquote(u.query))
+            if not m or (float(m[1]) < float(m[3])) != self.upside:
+                return r.say(b"Error { code=404; message=\"Your query produced no matching results\"; }", "text/plain", 404)
+            n, s, w, e = (float(m[k]) for k in ((3, 1, 4, 6) if self.upside else (1, 3, 4, 6)))
+            near = lambda v, a: round((v - a) / 0.0833333) * 0.0833333 + a                                                # noqa: E731
+            y0, x0, k = near(n, 89.95834), near(w, -179.9583), int(m[2])
+            day = time.strftime("%Y-%m-%dT12:00:00Z", time.gmtime(time.time() - 86400 * self.green_day))
+            rows = []
+            for i in range(0, int(round((y0 - near(s, 89.95834)) / 0.0833333)) + 1, k):
+                for j in range(0, int(round((near(e, -179.9583) - x0) / 0.0833333)) + 1, k):
+                    la, lo = y0 - 0.0833333 * i, x0 + 0.0833333 * j
+                    rows.append([day, 0.0, round(la, 5), round(lo, 5), None if self.land(la, lo) else round(green(la, lo), 7)])
+            if self.upside:
+                rows.sort(key=lambda v: (v[2], v[3]))
+            return r.say(json.dumps({"table": {"columnNames": ["time", "altitude", "latitude", "longitude", "chlor_a"], "columnTypes": ["String", "double", "float", "float", "float"],
+                                               "columnUnits": ["UTC", "m", "degrees_north", "degrees_east", "mg m^-3"], "rows": rows}}).encode(), "application/json")
         if p.startswith("/bow/"):
             if r.headers.get("Ocp-Apim-Subscription-Key") != self.key:
                 return r.say(b'{ "statusCode": 401, "message": "Access denied" }', "application/json", 401)
@@ -233,32 +280,55 @@ class Sky:
             return r.say(self.file(im), "image/png", **more)
         return r.say(b"no such page", "text/plain", 404)
 
-    def blows(self, r, q):
-        """Open-Meteo's answer: a place's, or a list of them, each with its hours from this one on"""
+    @staticmethod
+    def land(la, lo):
+        """Whether that is on land: of a picture of it, a hundredth of a degree to a dot"""
+        if not Sky.ground:
+            with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "app", "src", "main", "python", "tropotab", "web", "wx-coast.json"), encoding="utf-8") as f:
+                rings = json.load(f)["land"]
+            im = Image.new("1", (2000, 1800))
+            d = ImageDraw.Draw(im)
+            for r in rings:
+                x = y = 0
+                ring = []
+                for i in range(0, len(r), 2):
+                    x, y = x + r[i], y + r[i + 1]
+                    ring.append(((x / 1000 - 160) * 100, (-30 - y / 1000) * 100))
+                d.polygon(ring, fill=1)
+            Sky.ground = [im.load()]
+        x, y = int((lo - 160) * 100), int((-30 - la) * 100)
+        return bool(0 <= x < 2000 and 0 <= y < 1800 and Sky.ground[0][x, y])
+    ground = []
+
+    def blows(self, r, q, wet):
+        """Open-Meteo's answer: a place's, or a list of them, each with its hours: so many back, and so many from this one on"""
         def no(why, code=400):
             return r.say(json.dumps({"error": True, "reason": why}).encode(), "application/json", code)
         la, lo = [float(v) for v in q["latitude"].split(",")], [float(v) for v in q["longitude"].split(",")]
-        what, n = q["hourly"].split(","), int(q["forecast_hours"])
+        what, back, n = q["hourly"].split(","), int(q.get("past_hours", 0)), int(q["forecast_hours"])
         if len(r.path) > 8000 or not 0 < len(la) == len(lo) <= 1000:
             return no("Parameter 'latitude' and 'longitude' must have the same number of elements")
-        if q.get("models", "") not in self.models:
+        if q.get("models", "") not in (("",) if wet else self.models):
             return no("Data corrupted at path ''. Cannot initialize MultiDomains from invalid String value %s." % q["models"])
-        if set(what) != {"wind_speed_10m", "wind_direction_10m", "wind_gusts_10m"} or q["timeformat"] != "unixtime" or q["cell_selection"] != "nearest":
+        if set(what) - set((sea if wet else air)(0, -37, 177)) or q["timeformat"] != "unixtime" or q.get("cell_selection", "sea") not in ("sea", "nearest"):
             return no("Data corrupted at path ''. Cannot initialize ForecastVariable from invalid String value.")
         now = time.monotonic()
         self.lately = [(t, n_) for t, n_ in self.lately if now - t < self.minute[1]]
         enough = self.enough or sum(n_ for _, n_ in self.lately) >= self.minute[0] and "Minutely"
         if enough:
             return no("%s API request limit exceeded. Please try again %s." % (enough, {"Minutely": "in one minute", "Hourly": "in the next hour", "Daily": "tomorrow"}[enough]), 429)
+        dry = [wet and all(self.land(a + 0.2 * i, o + 0.25 * j) for i, j in ((0, 0), (0, 1), (1, 0), (0, -1), (-1, 0))) for a, o in zip(la, lo)]
+        if self.inland and any(dry):
+            return no(self.inland)
         self.places += len(la)
         self.lately.append((now, len(la)))
-        t0, out = int(time.time() // 3600 * 3600), []
+        t0, out = int(time.time() // 3600 * 3600) - 3600 * back, []
         for i, (a, o) in enumerate(zip(la, lo)):
-            rows = [wind((t0 + 3600 * h - time.time()) / 3600, a, o) for h in range(n)]
+            rows = [(sea if wet else air)((t0 + 3600 * h - time.time()) / 3600, a, o) for h in range(back + n)]
+            hours = {k: [None if dry[i] or k == "wind_gusts_10m" and not self.gusts else round(v[k], 0 if k.endswith("direction") or "direction" in k else 2 if "height" in k else 1) for v in rows] for k in what}
             out.append(dict({"location_id": i} if i else {}, latitude=round(a, 2), longitude=round(o, 2), generationtime_ms=0.1, utc_offset_seconds=0, timezone="GMT",
-                            timezone_abbreviation="GMT", elevation=0.0, hourly_units={"time": "unixtime", "wind_speed_10m": "km/h", "wind_direction_10m": "°", "wind_gusts_10m": "km/h"},
-                            hourly={"time": [t0 + 3600 * h for h in range(n)], "wind_speed_10m": [round(v[0], 1) for v in rows], "wind_direction_10m": [round(v[1]) for v in rows],
-                                    "wind_gusts_10m": [round(v[2], 1) if self.gusts else None for v in rows]}))
+                            timezone_abbreviation="GMT", elevation=0.0, hourly_units=dict({"time": "unixtime"}, **{k: UNITS[k] for k in what}),
+                            hourly=dict({"time": [t0 + 3600 * h for h in range(back + n)]}, **hours)))
         data = json.dumps(out if len(out) > 1 else out[0]).encode()
         if "gzip" in (r.headers.get("Accept-Encoding") or ""):
             return r.say(gzip.compress(data), "application/json", Content_Encoding="gzip")

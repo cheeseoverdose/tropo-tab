@@ -125,17 +125,20 @@ None of this leaves the tablet, but for what you send by radio yourself.
 
 ## The weather
 
-**Weather**, on the bar beside GPS, has seven parts:
+**Weather**, on the bar beside GPS, has seven buttons:
 
 | | What it shows | From |
 |---|---|---|
+| **Today** | all of it for one place at a glance: wind, swell and chop, current, tide, the water, rain and cloud, air pressure, sun and moon, each a button to where there is more of it; the week ahead by three hours, in rows; and a curve of the pressure | the same as below |
+| **Wind** | how strong it blows, in colours with their legend in knots and in km/h, and which way, by arrows all over the map: now, and hour by hour for five days; gusts too | the European weather centre's forecast, by way of [Open-Meteo](https://open-meteo.com/) (CC BY 4.0) |
+| **Sea** | a map of the swell (its height, where it comes from, the interval), of the chop, of the current and where it goes, of the water's temperature: five days of each; and of how much algae is in the water, with how clear it is | Météo-France's and others' forecasts by way of [Open-Meteo](https://open-meteo.com/); the algae from [NOAA CoastWatch](https://coastwatch.noaa.gov/)'s satellites |
+| **Tides** | the next high and low, the sea's height now and through the day ahead (a finger on the curve reads it off), springs or neaps; first and last light, sunrise and sunset, the moon, and the highs and lows of any day | worked out on the tablet with no internet, for 192 places round New Zealand, from LINZ's tide tables: 1.4 minutes and 3.3 cm off them, on the whole; sun and moon to a minute or two. Not for navigation |
+| **Rain** | **Radar**: rain over Coromandel and the Bay of Plenty, the North Island or New Zealand, over a simple map: the last two hours and an hour ahead, moving smoothly. **Satellite**: cloud over the same, the last three hours, every half hour, by day and by night | MetService's radars, by way of [RainViewer](https://www.rainviewer.com/), and the way on from there worked out on the tablet; Japan's Himawari, by NASA's [GIBS](https://www.earthdata.nasa.gov/gibs) |
+| **Radio** | **Ducting**: how far VHF and UHF may carry, in forecast maps for six days and the past week's; a tap on the map is the next one. **Solar**: storms of the sun's, now and for three days ahead, with what they do to GPS and to HF radio | William R. Hepburn's [DX Info Centre](https://www.dxinfocentre.com/tropo_aus.html), only once it is switched on; [NOAA's Space Weather Prediction Center](https://www.swpc.noaa.gov/) |
 | **Kestrel** | the DROP's readings, and the bridge that passes them to the radio | the tablet's Bluetooth |
-| **Tides** | the next high and low where you are, the sea's height now and through the day ahead (a finger on the curve reads it off), and the highs and lows of any day | worked out on the tablet with no internet, for 192 places round New Zealand, from LINZ's tide tables: 1.4 minutes and 3.3 cm off them, on the whole. Not for navigation |
-| **Wind** | how strong it blows, in colours with their legend in km/h and in knots, and which way, by arrows all over the map: now, and hour by hour for five days | the European weather centre's forecast, by way of [Open-Meteo](https://open-meteo.com/) (CC BY 4.0) |
-| **Radar** | rain over Coromandel and the Bay of Plenty, the North Island or New Zealand, over a simple map: the last two hours and an hour ahead, moving smoothly | MetService's radars, by way of [RainViewer](https://www.rainviewer.com/); the way on from there worked out on the tablet |
-| **Satellite** | cloud over the same: the last three hours, every half hour, by day and by night | Japan's Himawari, by NASA's [GIBS](https://www.earthdata.nasa.gov/gibs) |
-| **Ducting** | how far VHF and UHF may carry: forecast maps for six days, and the past week's. A tap on the map is the next one | William R. Hepburn's [DX Info Centre](https://www.dxinfocentre.com/tropo_aus.html), only once it is switched on |
-| **Solar** | storms of the sun's, now and for three days ahead, with what they do to GPS and to HF radio | [NOAA's Space Weather Prediction Center](https://www.swpc.noaa.gov/) |
+
+All of it is for one place. That is where you are, with the tides and the sea of the nearest place on the coast; or one that you pick, on Today or on
+Tides, for before you are there.
 
 A solar storm that GPS may feel, grade 3 of 5 and up, is also said at the top of the Summary, with a mark on the bar, from the time it is
 forecast until it is over. The tablet asks for the forecast every three hours while it is on the internet, and away from it the last
@@ -143,15 +146,20 @@ one stands. It says when that is from.
 
 The radar and the satellite are fetched while they are looked at, and again every few minutes for as long as they are.
 
-**Where you are** is on the wind, the radar and the satellite: a blue dot, as on the other maps, that says "You". It goes by whichever GPS has a
+**Where you are** is on the wind, the sea, the radar and the satellite: a blue dot, as on the other maps, that says "You". It goes by whichever GPS has a
 position ([above](#where-you-are)). When none has one any more it is a ring, where you were last, and the page says how long ago that was.
 
-**The wind is a forecast**, of a model of the whole world that knows the country in squares of 9 km: not what is measured, and behind a hill or in
-a bay it can be quite another. A slider goes through its five days, or it is played. Under the map is what it does where you are, gusts too; a
-tap on the map reads it off there. The tablet has it of 442 places on the near map, one every 17 km or so, of 374 on the North Island's and 360 on
-New Zealand's, and works out what lies between. It is fetched when the page is opened, anew after three hours, the other two maps some minutes
-after the one that is looked at; and stays on the tablet. So open it before a trip: the next five days are there without internet too. Open-Meteo
-is free for what earns no money, up to 10,000 places a day.
+**The wind and the sea are forecasts**, of models of the whole world that know it in squares of 8 or 9 km: not what is measured, and behind a hill, in a
+bay or a channel it can be quite another. A slider goes through the five days, or they are played. Under the map is what there is at your place; a tap
+on the map reads it off there. The tablet has the wind of 442 places on the near map, one every 17 km or so, of 374 on the North Island's and 360 on
+New Zealand's, and the sea of those of them that have some; and works out what lies between. It is fetched when the page is opened, the wind anew after
+three hours and the sea after six, the other two maps some minutes after the one that is looked at; and stays on the tablet. So open them before a trip:
+the days ahead are there without internet too. Open-Meteo is free for what earns no money, up to 10,000 places a day.
+
+**Nobody measures how far you can see under water.** What Today and Sea say of it is worked out from how much algae the satellites see, by a formula for
+the open ocean (Morel and others, 2007): how deep a white disc could be seen. Close in, surf and rivers make it worse, so Today says when there has been
+a swell of 2 m or 25 mm of rain in the last three days. The satellites can't tell a toxic algae from a harmless one either: there is a button to
+[MPI's shellfish warnings](https://www.mpi.govt.nz/fishing-aquaculture/recreational-fishing/where-unsafe-to-collect-shellfish/shellfish-biotoxin-alerts).
 
 **What the radar shows is not all seen by a radar**, and it says so of every moment. MetService's radars look every 7½ minutes, but it
 gives others a free picture only about once an hour. The tablet finds out which of RainViewer's times, one every ten minutes, bring something
@@ -205,7 +213,8 @@ What Linux gives the Pi, and Android doesn't, has a stand-in in `app/src/main/py
 
 The page is the Pi's too: `page.py` puts "the tablet" where it says "the Pi", and `web/tab.js` and `web/tab.css` add the
 tablet's own cards and fit it to the screen. `web/tab-unit.js` is the switch between the radios: whose each page is stands in a table
-at its top, and another radio is a line there. `web/tab-weather.js` is the Weather tab, with `web/tab-wind.js` and `web/tab-rain.js` for its wind and its rain, `weather.py` what it asks of the internet, and
+at its top, and another radio is a line there. `web/tab-weather.js` is the Weather tab, with `web/tab-today.js` for its first page, `web/tab-field.js` for the maps of the wind and the sea
+(`tab-wind.js` and `tab-sea.js` say what is on them) and `web/tab-rain.js` for the radar; `weather.py` and `fields.py` are what it asks of the internet, `web/sunmoon.js` works out the sun and the moon, and
 `web/tides.js` the tides, [Tropo Deck](https://github.com/cheeseoverdose/tropo-deck)'s in JavaScript; `tools/weather_data.js` makes the data
 that comes with them. A change of words over there that `page.py` no longer finds fails
 `tests/test_words.py`.
@@ -260,7 +269,8 @@ python3 tests/run_here.py --firmware ../tropo      # the page, at the address it
 | `tests/test_page.py` | the page in Chrome, as a finger uses it: the bar, the camera, Tropo Chat with a pretend P4, a T-Deck's card loaded and both its maps then on the map, the 3D sea floor against the Pi's picture of it, its reading in C against the Pi's |
 | `tests/test_map.py` | the flat maps as the tablet draws them against the Pi's own drawing, near and far in every layer; dragged, pinched, the chip taken away and given back; and the C by itself, against the JavaScript and the Python it takes the place of |
 | `tests/test_position.py` | where you are when no radio says: the tablet's own receiver, a phone's sentences over a network, and which goes first |
-| `tests/test_weather.py` | the tides against LINZ's own tables, and all that is asked of NOAA, RainViewer, Rainbow Weather, Open-Meteo, NASA and the DX Info Centre, of pretend ones (`pretend_weather.py`) that answer as those do; and in `rain_try.js` how the radar's pictures are worked on. `test_page.py` goes through the tab itself with them: the wind's colours and arrows are held against the wind that was pretended |
+| `tests/test_weather.py` | the tides against LINZ's own tables, and all that is asked of NOAA, RainViewer, Rainbow Weather, NASA and the DX Info Centre, of pretend ones (`pretend_weather.py`) that answer as those do; and in `rain_try.js` how the radar's pictures are worked on |
+| `tests/test_fields.py` | the same for the wind, the sea and the algae; and the sun and the moon against an almanac. `test_page.py` goes through the Weather tab itself with all of them: the colours, the arrows and the numbers are held against the weather that was pretended |
 | `tests/test_unit.py` | the switch between the radios, in Chrome: each one's pages and no other's, plugged in, swapped and unplugged, and a T-Beam Supreme's and a T-Display P4's settings and messages through the page |
 | `tests/on_device.py` | the app itself, on an emulator |
 | `tests/on_own.py` | Tropo with the tablet to itself, on an emulator; with `--os`, Tropo OS from its first start |
@@ -288,7 +298,7 @@ python3 tests/run_here.py --firmware ../tropo      # the page, at the address it
 - **A Kestrel DROP** that isn't there, on the air of an emulator with Android 17 (`tests/pretend_drop.py`): found within seconds, read, lost,
   found again, with the screen off too.
 
-**Not yet**: the Weather tab's wind, satellite and ducting maps from the real services, which can't be reached from where this was written:
+**Not yet**: the Weather tab's wind, sea, algae, satellite and ducting maps from the real services, which can't be reached from where this was written:
 they were built from what those say of themselves, and tried with pretend ones. Nor writing to a real radio (a codeplug, firmware), a real T-Beam Supreme or T-Display P4, the headset jack or a real Kestrel.
 Back the codeplug up before the first one is written, and leave installing firmware to the Pi or RadioFoundry's web page
 until that has been tried.

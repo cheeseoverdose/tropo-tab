@@ -11,12 +11,8 @@
 #   the satellite   itself; the radar's come through here where RainViewer's own aren't for a page to look into
 #   the rain      ahead: Rainbow Weather's prediction (rainbow.ai), with a key that whoever has the tablet got from them. It stays
 #                here: the page gets the prediction's tiles through the tablet, and is never told the key
-#   the wind     Open-Meteo (open-meteo.com, CC BY 4.0; free, with no key, for what earns no money): the European weather centre's
-#                forecast, hour by hour for five days, at so many places across and down each of the page's three maps. Asked while its
-#                page is looked at, the map in sight first and the others after it, a minute apart; and kept, so that all three are
-#                there away from the internet
 #
-# The tides need no internet: web/tides.js.
+# The wind and the sea are fields.py's. The tides, the sun and the moon need no internet: web/tides.js, web/sunmoon.js.
 
 import calendar
 import json
@@ -38,7 +34,6 @@ RADAR = os.environ.get("TROPOTAB_RADAR", "https://api.rainviewer.com/public/weat
 GIBS = os.environ.get("TROPOTAB_GIBS", "https://gibs.earthdata.nasa.gov")
 DUCTING = os.environ.get("TROPOTAB_DUCTING", "https://www.dxinfocentre.com")
 RAINBOW = os.environ.get("TROPOTAB_RAINBOW", "https://api.rainbow.ai/tiles/v1")
-WIND = os.environ.get("TROPOTAB_WIND", "https://api.open-meteo.com/v1/forecast")
 AGENT = "tropo-tab (+https://github.com/cheeseoverdose/tropo-tab)"
 FOLDER = os.path.join(paths.DATA, "weather")
 
@@ -58,14 +53,6 @@ MAP_MOST = 4 << 20
 AHEAD = (0, 1800, 3600, 7200, 10800, 14400)                 # which times of Rainbow Weather's prediction, seconds on from its newest
 AHEAD_S = 1500                                              # one serves for so long: a tile is two calls, and 10,000 a month are free
 RAINBOW_FREE, TILE_CALLS = 10000, 2
-
-# The wind's maps (web/tab-weather.js has the same three): west, south, east, north; and how many places across and down. Open-Meteo gives
-# nobody more than 600 places in a minute and 10,000 in a day: these are 1176, asked anew every 3 hours in sight, every 6 out of it
-WIND_MAPS = {"n": ((174.4, -38.65, 178.8, -35.95), 26, 17), "i": ((171.9, -41.85, 179.1, -34.25), 17, 22), "z": ((160.2, -47.9, 179.9, -30.5), 18, 20)}
-WIND_S, WIND_OTHERS_S, WIND_SEEN_S = 3 * 3600, 6 * 3600, 900
-WIND_APART_S = 65                                           # from one map to the next
-WIND_HOURS, WIND_AT_ONCE = 121, 150                         # how far ahead; so many places in one question
-WIND_MODEL = "ecmwf_ifs"                                    # the European centre's, 9 km fine
 
 
 class WeatherError(Exception):
@@ -190,51 +177,6 @@ def newest_of(text, now):
     return max(ts) if ts else None
 
 
-# --- The wind -------------------------------------------------------------------------------------------------------------------------
-
-def wind_places(name):
-    """[(latitude, longitude)] of a map's places: row by row from its north, each from its west"""
-    (w, s, e, n), nx, ny = WIND_MAPS[name]
-    return [(n - (n - s) * j / (ny - 1), w + (e - w) * i / (nx - 1)) for j in range(ny) for i in range(nx)]
-
-
-def wind_of(places):
-    """Open-Meteo's answers about places, one after another, as rows of whole numbers, an hour each: (the first hour, tenths of km/h, degrees
-    that the wind comes from, tenths of km/h in gusts or None). KeyError, TypeError or ValueError when they aren't what they were"""
-    if not places:
-        raise ValueError("nothing in it")
-    first = max(int(p["hourly"]["time"][0]) for p in places)        # (the hour may have changed from one question to the next)
-
-    def of(p, what):
-        t = p["hourly"]["time"]
-        late = first - int(t[0])
-        if late % 3600 or int(t[-1]) - int(t[0]) != 3600 * (len(t) - 1):
-            raise ValueError("other hours")
-        for k, v in p["hourly"].items():
-            if k.startswith(what):              # (with the model's name after it, when several are asked)
-                if what != "wind_direction" and p["hourly_units"][k] != "km/h":
-                    raise ValueError("another unit")
-                return v[late // 3600:]
-        raise KeyError(what)
-    speed, way = [of(p, "wind_speed") for p in places], [of(p, "wind_direction") for p in places]
-    a, n, most = 0, 0, min(map(len, speed + way))       # from the first hour that every place has, for as long as they do
-    whole = [all(s[h] is not None and d[h] is not None for s, d in zip(speed, way)) for h in range(most)]
-    while a < most and not whole[a]:
-        a += 1
-    while a + n < most and whole[a + n]:
-        n += 1
-    if n < 12:
-        raise ValueError("nothing in it")
-    try:                                        # (where one gust is missing, the hour's beside it, or the wind itself)
-        gust = [of(p, "wind_gusts") for p in places]
-        if sum(g[h] is None for g in gust for h in range(a, a + n)) > n * len(places) // 4:
-            raise KeyError("wind_gusts")
-        gust = [[int(round(next(v for v in (g[h], *g[max(a, h - 1):h], *g[h + 1:a + n][:1], s[h]) if v is not None) * 10)) for g, s in zip(gust, speed)] for h in range(a, a + n)]
-    except (KeyError, IndexError, TypeError):
-        gust = None
-    return first + 3600 * a, [[int(round(s[h] * 10)) for s in speed] for h in range(a, a + n)], [[int(round(d[h])) % 360 for d in way] for h in range(a, a + n)], gust
-
-
 class Weather:
     def __init__(self):
         self.lock = threading.Lock()
@@ -244,8 +186,6 @@ class Weather:
         self.duct_busy, self.duct_tried = None, -1e9
         self.bow = _kept(os.path.join(FOLDER, "rainbow.json"), {})     # {"key", "used": {month: calls}, "at", "say", "rest"}
         self.bow_asked, self.bow_lock = -1e9, threading.Lock()
-        self.winds = _kept(os.path.join(FOLDER, "wind.json"), {})      # {map: when it was fetched}
-        self.wind_on, self.wind_seen, self.wind_asked, self.wind_rest, self.wind_error = "n", -1e9, -1e9, 0.0, None
         self.going = set()                      # what is being fetched now
         self.have = {}                          # {what: (when, answer)}: the radar's and the satellite's, for a minute or so
 
@@ -289,8 +229,6 @@ class Weather:
             self._go("sun", self.sun_look)
         if settings.get("ducting") and self.duct_due(now) and time.monotonic() - self.duct_tried > AGAIN_S:
             self._go("ducting", self.duct_look)
-        if time.monotonic() - self.wind_seen < WIND_SEEN_S:
-            self.wind_go()
 
     # --- The sun ---
 
@@ -466,82 +404,6 @@ class Weather:
             return {"wms": GIBS + "/wms/epsg4326/best/wms.cgi", "layer": layer, "guess": newest is None,
                     "newest": newest or int((now - BEHIND_S) // 600 * 600)}
         return self._for("satellite " + kind, SATELLITE_S, get)
-
-    # --- The wind ---
-
-    @staticmethod
-    def wind_file(name):
-        return os.path.join(FOLDER, "wind", name + ".json")
-
-    def wind_go(self):
-        """The map in sight is fetched when it is due; after it, when nothing has been asked for a minute, one of the others"""
-        now, t = time.time(), time.monotonic()
-        due = [k for k in sorted(WIND_MAPS, key=lambda k: k != self.wind_on)
-               if not 0 <= now - self.winds.get(k, 0) < (WIND_S if k == self.wind_on else WIND_OTHERS_S) or not os.path.exists(self.wind_file(k))]
-        if due and t > self.wind_rest and (due[0] == self.wind_on or t - self.wind_asked > WIND_APART_S):
-            self._go("wind", lambda: self.wind_look(due[0]))
-
-    def _wind_ask(self, places):
-        def ask(model):
-            q = {"latitude": ",".join("%.3f" % la for la, _ in places), "longitude": ",".join("%.3f" % lo for _, lo in places),
-                 "hourly": "wind_speed_10m,wind_direction_10m,wind_gusts_10m", "models": model, "forecast_hours": str(WIND_HOURS),
-                 "wind_speed_unit": "kmh", "timeformat": "unixtime", "cell_selection": "nearest"}
-            url = WIND + "?" + "&".join("%s=%s" % kv for kv in q.items() if kv[1])
-            j = json.loads(fetch(url, "Open-Meteo", 8 << 20, timeout=40, headers={"Accept-Encoding": "gzip"})[0])
-            return j if isinstance(j, list) else [j]
-        try:
-            return ask(self.winds.get("model", WIND_MODEL))
-        except WeatherError as e:
-            if e.code != 400 or not self.winds.get("model", WIND_MODEL):
-                raise
-            # (it has no model of that name any more, say: then whichever it holds for the best there)
-            print("The wind: %s" % e.said, flush=True)
-            got = ask("")
-            self.winds["model"] = ""
-            return got
-
-    def wind_look(self, name):
-        """One map's forecast, fetched and kept"""
-        self.wind_asked, places = time.monotonic(), wind_places(name)
-        try:
-            got = []
-            for k in range(0, len(places), WIND_AT_ONCE):
-                for last in (False, True):
-                    try:
-                        got += self._wind_ask(places[k:k + WIND_AT_ONCE])
-                        break
-                    except WeatherError as e:
-                        if last or e.code != 429 or "inutely" not in e.said:
-                            raise
-                    time.sleep(WIND_APART_S)    # (two maps right after each other were too many places for one minute: the rest in the next)
-            if len(got) != len(places):
-                raise ValueError("%d places of %d" % (len(got), len(places)))
-            t, speed, way, gust = wind_of(got)
-        except WeatherError as e:
-            self.wind_error, rest = str(e), WIND_APART_S
-            if e.code == 429:                   # (it says which: so many in a minute, in an hour, in a day)
-                rest = 6 * 3600 if "aily" in e.said else 1800 if "ourly" in e.said else WIND_APART_S
-                self.wind_error = "Open-Meteo has given as much as it does in " + ("a day" if "aily" in e.said else "an hour" if "ourly" in e.said else "a minute")
-            self.wind_rest = time.monotonic() + rest
-            return
-        except (KeyError, TypeError, ValueError, AttributeError, IndexError) as e:
-            self.wind_error, self.wind_rest = "Open-Meteo's answer has changed: Tropo has to learn to read it again", time.monotonic() + 1800
-            print("The wind: %r" % e, flush=True)
-            return
-        box, nx, ny = WIND_MAPS[name]
-        now = int(time.time())
-        _keep(self.wind_file(name), json.dumps({"at": now, "from": t, "box": box, "nx": nx, "ny": ny, "speed": speed, "way": way, "gust": gust},
-                                               separators=(",", ":")).encode())
-        self.winds[name], self.wind_error = now, None
-        _keep(os.path.join(FOLDER, "wind.json"), json.dumps(self.winds).encode())
-
-    def wind_view(self, name):
-        """{"maps": {map: when the one that is here was fetched}, "busy", "error"}; name: the one that is looked at"""
-        self.wind_on, self.wind_seen = name, time.monotonic()
-        if self.online():
-            self.wind_go()
-        return {"maps": {k: self.winds[k] for k in WIND_MAPS if self.winds.get(k) and os.path.exists(self.wind_file(k))},
-                "busy": "wind" in self.going, "error": self.wind_error, "best": self.winds.get("model") == ""}
 
     # --- The ducting maps ---
 
