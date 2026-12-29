@@ -81,7 +81,8 @@ class Air:
         return {"address": s["air"] or None, "name": s["air_name"] or None, "on": s["air_on"], "trouble": droid.ble_trouble(),
                 "open": by, "there": by and gps.get("state") in ("connected", "copying", "up to date"),
                 "why": b.get("cable_error") if not by else None,
-                "cable": None if cabled is None else {"bt": bool(cabled), "up": bool(cabled.get("up")), "on": bool(cabled.get("on")), "same": bool(cabled) and cabled.get("addr") == s["air"]},
+                "cable": None if cabled is None else {"bt": bool(cabled), "up": bool(cabled.get("up")), "on": bool(cabled.get("on")), "same": bool(cabled) and cabled.get("addr") == s["air"],
+                                                      "crashed": bool(cabled.get("crashed"))},        # (twice in a row with its Bluetooth on: it leaves it off then)
                 "doing": self.doing, "step": self.step, "error": self.error, "looked": self.looked,
                 "heard": sorted(({"address": a, "name": h["name"], "rssi": h["rssi"]} for a, h in self.heard.items()), key=lambda h: -(h["rssi"] or -999))}
 

@@ -80,7 +80,7 @@ charge its battery from it unless its page says so. It is on another band than t
 with the six digits that Menu > *Bluetooth* on the T-Beam shows. From then on they connect by themselves whenever the T-Beam is near and no
 cable is in, and the tablet does all that it does over the cable, but for new firmware and power. What goes between them is encrypted.
 With its screen off the tablet stays awake while it is connected, as it does for a cable; one that is away it looks for every ten
-minutes. The T-Beam needs Tropo Beam 1.61 or later (of 29 December 2026).
+minutes. The T-Beam needs Tropo Beam 1.62 or later (of 29 December 2026).
 
 **The T-Display P4** needs [Tropo P4](https://github.com/cheeseoverdose/tropo-deck/blob/t-display-p4/docs/t-display-p4.md) on it, a
 version from 29 December 2026 or later. It has two USB-C sockets: the cable goes into the one farther from its headphone socket, which

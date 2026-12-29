@@ -34,14 +34,14 @@ concurrency:
 
 env:
   FIRMWARE: bde557246a3ef87bef433a9feeebf401f1edbf49       # cheeseoverdose/tropo: its simulated radio
-  TBEAM: d21795259721d7a35c39bae262e5d4ada792ffd7       # cheeseoverdose/tropo-deck: a T-Beam Supreme's own program, for a computer
+  TBEAM: c8f541c7c87b6a39ef1c6283fe752cf00f1204aa       # cheeseoverdose/tropo-deck: a T-Beam Supreme's own program, for a computer
 
 jobs:
   here:
     name: Its programs, on a computer
     if: ${{ !inputs.from }}
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
         with:
@@ -69,27 +69,46 @@ jobs:
       - run: python tests/test_tab.py
         env:
           RFOUNDRY_CHECKOUT: ${{ github.workspace }}/firmware
-      - name: Its page, in Chrome
-        run: |
-          pip install playwright
-          python tests/test_page.py
-      - name: A T-Beam by Bluetooth, in Chrome
-        run: python tests/test_air.py
       - name: Tropo on a T-Beam, also by the program in the chip's own ROM, in Espressif's emulator
         run: |
+          pip install playwright
           sudo apt-get install -y -qq libslirp0 libpixman-1-0 libsdl2-2.0-0 libgcrypt20 > /dev/null
           curl -sSL -o "$RUNNER_TEMP/q.tar.xz" https://github.com/espressif/qemu/releases/download/esp-develop-9.0.0-20240606/qemu-xtensa-softmmu-esp_develop_9.0.0_20240606-x86_64-linux-gnu.tar.xz
           echo "071d117c44a6e9a1bc8664ab63b592d3e17ceb779119dcb46c59571a4a7a88c9  $RUNNER_TEMP/q.tar.xz" | sha256sum -c -
           tar xf "$RUNNER_TEMP/q.tar.xz" -C "$RUNNER_TEMP"
           TROPOTAB_QEMU="$RUNNER_TEMP/qemu/bin/qemu-system-xtensa" python tests/test_boards.py
-      - name: The flat maps against the Pi's, in Chrome
-        run: python tests/test_map.py
-      - name: The switch between the radios, in Chrome
-        run: python tests/test_unit.py
-        env:
-          RFOUNDRY_CHECKOUT: ${{ github.workspace }}/firmware
       - name: Tropo Pi's own tests
         run: python tests/pi_suite.py
+        env:
+          RFOUNDRY_CHECKOUT: ${{ github.workspace }}/firmware
+
+  page:
+    name: Its page, in Chrome
+    if: ${{ !inputs.from }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: true
+      - uses: actions/checkout@v4
+        with:
+          repository: cheeseoverdose/tropo
+          ref: ${{ env.FIRMWARE }}
+          path: firmware
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install --no-deps -r requirements.txt && pip install playwright
+      - run: cmake -S app/src/main/cpp -B build/native && cmake --build build/native -j4
+      - run: make -C firmware/tests/host cpsSim navSim
+      - run: python tests/test_page.py
+      - name: A T-Beam by Bluetooth
+        run: python tests/test_air.py
+      - name: The flat maps against the Pi's
+        run: python tests/test_map.py
+      - name: The switch between the radios
+        run: python tests/test_unit.py
         env:
           RFOUNDRY_CHECKOUT: ${{ github.workspace }}/firmware
 
@@ -237,7 +256,8 @@ jobs:
   # What the emulator's Bluetooth has on its air: a T-Beam Supreme's own program on its own Bluetooth stack (of ESP-IDF, so much as it takes)
   tbeam:
     name: A T-Beam Supreme, for the emulator's Bluetooth
-    runs-on: ubuntu-latest
+    # The compiler that the T-Beam's own tests are built with
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
@@ -245,12 +265,13 @@ jobs:
           repository: cheeseoverdose/tropo-deck
           ref: ${{ env.TBEAM }}
       - run: |
+          sudo apt-get update -qq
           sudo apt-get install -y -qq gcc-multilib > /dev/null
           git clone -q --depth 1 -b v5.5.7 --filter=blob:none --sparse https://github.com/espressif/esp-idf "$RUNNER_TEMP/idf"
           cd "$RUNNER_TEMP/idf"
           git sparse-checkout set components/bt/common/include components/bt/porting components/bt/host/nimble components/json
           git submodule update -q --init --depth 1 components/bt/host/nimble/nimble components/json/cJSON
-      - run: host/ble/build.sh "$RUNNER_TEMP/idf"
+      - run: SAN= host/ble/build.sh "$RUNNER_TEMP/idf"        # (its own checks of its memory are for the T-Beam's tests)
       - uses: actions/upload-artifact@v4
         with:
           name: tbeam
@@ -324,7 +345,7 @@ jobs:
           export PATH="$ANDROID_HOME/platform-tools:$PATH"
           set -- ${{ matrix.android }}
           case " $* " in *" --kestrel "*) pip install -q "bumble[android]==0.0.236" ;; esac
-          case " $* " in *" --tbeam "*) sudo apt-get install -y -qq lib32asan8 > /dev/null; chmod +x sim/cable-ble-sim ;; esac
+          case " $* " in *" --tbeam "*) sudo apt-get update -qq; sudo apt-get install -y -qq libc6-i386 > /dev/null; chmod +x sim/cable-ble-sim ;; esac
           case " $* " in *" --os "*) more=-writable-system ;; *) more= ;; esac
           tools/emulator.sh "$1" "$2" $more
           test=$3 apk=$4
@@ -344,7 +365,7 @@ jobs:
   release:
     name: The release
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: [here, pi, app, rom, try]
+    needs: [here, page, pi, app, rom, try]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:

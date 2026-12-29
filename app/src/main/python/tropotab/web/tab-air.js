@@ -34,7 +34,8 @@
     hid(d, !a.address); txt($("ar-on"), a.on ? "Turn it off" : "Turn it on"); $("ar-on").className = a.on ? "" : "primary"; $("ar-on").disabled = $("ar-forget").disabled = busy;
     // To pair: down the cable where it is on it, else by its code
     hid($("ar-pair"), a.there && !busy && !a.error); txt($("ar-ph"), a.address ? "Pair another, or this one again" : "Pair it"); hid($("ar-cable"), !c); hid($("ar-air"), !!c);
-    if (c) { txt($("ar-cable").firstChild, c.bt ? "It is on the cable now, so there is nothing to type: the tablet asks it for its code. It takes some seconds." : "Its firmware is from before Bluetooth. Put the newest on it first."); hid($("ar-go"), !c.bt); hid($("ar-fw"), c.bt); $("ar-go").disabled = busy; }
+    if (c) { txt($("ar-cable").firstChild, c.crashed ? "The T-Beam crashed twice with its Bluetooth on, and leaves it off for now. Pairing it turns it on again." :
+      c.bt ? "It is on the cable now, so there is nothing to type: the tablet asks it for its code. It takes some seconds." : "Its firmware is from before Bluetooth. Put the newest on it first."); hid($("ar-go"), !c.bt); hid($("ar-fw"), c.bt); $("ar-go").disabled = busy; }
     $("ar-look").disabled = busy; $("ar-look").className = a.heard.length || a.address ? "" : "primary"; $("ar-go").className = a.address ? "" : "primary"; txt($("ar-look"), a.doing === "looking" ? "Looking\u2026" : a.looked ? "Look again" : "Look for it");
     if (pick && !a.heard.some(h => h.address === pick)) pick = null;
     if (!pick && a.heard.length === 1) pick = a.heard[0].address;
