@@ -12,7 +12,7 @@ import threading
 import time
 import traceback
 
-from . import cards, door, droid, fields, jobs, log, own, page, patches, paths, position, proc, serialport, settings, tiles, update, weather, webp, worker
+from . import boards, cards, door, droid, fields, jobs, log, own, page, patches, paths, position, proc, serialport, settings, tiles, update, weather, webp, worker
 
 PORTS = range(8088, 8099)           # the panel's own address on the tablet: the first of these that is free
 OTHERS = 8080                       # ... and on its Wi-Fi, while it is open to other devices
@@ -146,6 +146,7 @@ class Panel:
         tp.card_read_only = pi_update.read_only = lambda *a: False
         tp.sound_card = lambda: ("tablet", (droid.sound_plugged(False) or {}).get("name"))
         radio_panel.tool = jobs.tool(radio_panel)
+        self.boards = boards.Boards(radio_panel)
         from . import camera as own
         own.install(camera, tp.CAM)
         import chat
@@ -241,7 +242,7 @@ class Panel:
             return r
 
         for name, kind in (("tab.css", "text/css"), ("tab.js", "text/javascript"), ("tab-head.js", "text/javascript"),
-                           ("tab-unit.js", "text/javascript"), ("tab-own.js", "text/javascript"), ("tab-save.js", "text/javascript"),
+                           ("tab-unit.js", "text/javascript"), ("tab-boards.js", "text/javascript"), ("tab-own.js", "text/javascript"), ("tab-save.js", "text/javascript"),
                            ("tab-gps.js", "text/javascript"), ("tab-weather.js", "text/javascript"), ("tab-rain.js", "text/javascript"), ("rain-worker.js", "text/javascript"),
                            ("tab-field.js", "text/javascript"), ("tab-wind.js", "text/javascript"), ("tab-sea.js", "text/javascript"), ("tab-today.js", "text/javascript"),
                            ("sunmoon.js", "text/javascript"),
@@ -305,6 +306,16 @@ class Panel:
             else:
                 raise ValueError("op: look, get or put")
             return ok(update=self.updates.view())
+
+        @app.route("/api/tab/boards", methods=["GET", "POST"])
+        def api_tab_boards():
+            """Tropo on a T-Beam or a T-Deck that is on the cable; POST {"look": true}: for a newer one, {"install": its board, "anyway"}"""
+            j = request.get_json(force=True) or {} if request.method == "POST" else {}
+            if j.get("look"):
+                threading.Thread(target=self.boards.look, daemon=True, name="boards").start()
+            elif j.get("install"):
+                self.boards.install(str(j["install"]), bool(j.get("anyway")))
+            return ok(**self.boards.view())
 
         @app.route("/tab/tiles/<any(sea, aerial):name>")
         def tab_tiles(name):
@@ -516,6 +527,8 @@ class Panel:
                     get()
                 if self.updates.due():
                     self.updates.look()
+                if self.boards.new and self.boards.due():       # (once it has been asked for: there is a LilyGO radio about, then)
+                    self.boards.look()
                 if net["free"]:
                     self.fetching = "the 3D sea floor"
                     sea3d_store.fetch()

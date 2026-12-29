@@ -71,6 +71,13 @@ jobs:
         run: |
           pip install playwright
           python tests/test_page.py
+      - name: Tropo on a T-Beam, also by the program in the chip's own ROM, in Espressif's emulator
+        run: |
+          sudo apt-get install -y -qq libslirp0 libpixman-1-0 libsdl2-2.0-0 libgcrypt20 > /dev/null
+          curl -sSL -o "$RUNNER_TEMP/q.tar.xz" https://github.com/espressif/qemu/releases/download/esp-develop-9.0.0-20240606/qemu-xtensa-softmmu-esp_develop_9.0.0_20240606-x86_64-linux-gnu.tar.xz
+          echo "071d117c44a6e9a1bc8664ab63b592d3e17ceb779119dcb46c59571a4a7a88c9  $RUNNER_TEMP/q.tar.xz" | sha256sum -c -
+          tar xf "$RUNNER_TEMP/q.tar.xz" -C "$RUNNER_TEMP"
+          TROPOTAB_QEMU="$RUNNER_TEMP/qemu/bin/qemu-system-xtensa" python tests/test_boards.py
       - name: The flat maps against the Pi's, in Chrome
         run: python tests/test_map.py
       - name: The switch between the radios, in Chrome

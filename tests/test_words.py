@@ -59,7 +59,7 @@ class TestWords(unittest.TestCase):
         if not node:
             self.skipTest("needs node")
         with tempfile.TemporaryDirectory() as tmp:
-            for name in FILES + ["web/tab.js", "web/tab-unit.js", "web/tab-head.js", "web/tab-save.js", "web/tab-own.js", "web/tides.js", "web/tab-weather.js", "web/sunmoon.js", "web/tab-rain.js", "web/tab-field.js", "web/tab-wind.js", "web/tab-sea.js", "web/tab-today.js", "web/rain-worker.js", "web/tab-gps.js", "web/map-fast.js", "web/map-worker.js", "web/map-wasm.js", "web/sea3d-light.js", "web/sea3d-reader.js", "web/sea3d-wasm.js"]:
+            for name in FILES + ["web/tab.js", "web/tab-unit.js", "web/tab-boards.js", "web/tab-head.js", "web/tab-save.js", "web/tab-own.js", "web/tides.js", "web/tab-weather.js", "web/sunmoon.js", "web/tab-rain.js", "web/tab-field.js", "web/tab-wind.js", "web/tab-sea.js", "web/tab-today.js", "web/rain-worker.js", "web/tab-gps.js", "web/map-fast.js", "web/map-worker.js", "web/map-wasm.js", "web/sea3d-light.js", "web/sea3d-reader.js", "web/sea3d-wasm.js"]:
                 if name.startswith("web/"):
                     text = page.own(name[4:])
                 elif name.endswith(".html"):

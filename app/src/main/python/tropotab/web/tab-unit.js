@@ -19,7 +19,7 @@
   ];
   const of = id => UNITS.find(u => u.id === id);
   // Whose each page is: d a DM-32UV's, l a LilyGO radio's, t it is of use with no radio at all
-  const PAGES = { "s-rep": "dt", "s-plan": "dlt", "s-sat": "dt", "s-aprs": "dl", "s-pkt": "dl", "s-dmr": "d", "s-tlk": "dl", "s-fw": "d",
+  const PAGES = { "s-tbfw": "lt", "s-rep": "dt", "s-plan": "dlt", "s-sat": "dt", "s-aprs": "dl", "s-pkt": "dl", "s-dmr": "d", "s-tlk": "dl", "s-fw": "d",
     "s-ce": "d", "s-cp": "d", "s-lily": "l", "s-call": "dt", "s-snd": "dt", "s-mailset": "dl", "s-send": "dt" };
   // ... and parts of the pages that all of them have
   const PARTS = [['#m-seg [data-m="voice"]', "d"], ["#cam-sstv", "dt"], ["#cam-dmr", "d"], [() => $("rx-on").closest(".card"), "dt"],

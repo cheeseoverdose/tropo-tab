@@ -67,6 +67,11 @@ At the top of the **Summary** is a button for each radio the tablet can go with,
 A green dot is on the one that is plugged in. Auto follows a change of plug within a second or two, and an empty port after twenty (a plug
 that is only moved isn't unplugged). One that is picked stays picked.
 
+**Tropo goes onto a T-Beam or a T-Deck from the tablet:** More > *T-Beam and T-Deck firmware*, with the radio on the tablet's cable. The tablet
+fetches the newest image from [tropo-deck](https://github.com/cheeseoverdose/tropo-deck/releases)'s releases, keeps it for when there is no internet,
+writes it by way of the program that the chip has in its ROM, and reads it back. A radio that has Tropo on it already keeps its callsign, settings,
+tracks and messages; other firmware is wiped with what it kept. (The T-Display P4 is another chip, and not done yet.)
+
 **The T-Beam Supreme** needs [Tropo Beam](https://github.com/cheeseoverdose/tropo-deck/blob/main/docs/tbeam-supreme.md) on it. It goes
 in with an ordinary USB cable through the same adapter, comes off either end first, and takes its power from the tablet but doesn't
 charge its battery from it unless its page says so. It is on another band than the others here: it talks to its own kind.
@@ -276,6 +281,7 @@ python3 tests/run_here.py --firmware ../tropo      # the page, at the address it
 | `tests/test_position.py` | where you are when no radio says: the tablet's own receiver, a phone's sentences over a network, and which goes first |
 | `tests/test_weather.py` | the tides against LINZ's own tables, and all that is asked of NOAA, RainViewer, Rainbow Weather, NASA and the DX Info Centre, of pretend ones (`pretend_weather.py`) that answer as those do; and in `rain_try.js` how the radar's pictures are worked on |
 | `tests/test_fields.py` | the same for the wind, the sea and the algae; and the sun and the moon against an almanac. `test_page.py` goes through the Weather tab itself with all of them: the colours, the arrows and the numbers are held against the weather that was pretended |
+| `tests/test_boards.py` | Tropo put on a T-Beam and a T-Deck: a pretend board with a flash, the first time, again, the wrong one, a cable that fails; the writing also by the ESP32-S3's own ROM, in Espressif's emulator |
 | `tests/test_unit.py` | the switch between the radios, in Chrome: each one's pages and no other's, plugged in, swapped and unplugged, and a T-Beam Supreme's and a T-Display P4's settings and messages through the page |
 | `tests/on_device.py` | the app itself, on an emulator |
 | `tests/on_own.py` | Tropo with the tablet to itself, on an emulator; with `--os`, Tropo OS from its first start |

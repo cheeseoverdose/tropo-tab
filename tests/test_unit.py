@@ -20,6 +20,7 @@ DM32 = os.access(os.path.join(FIRMWARE, "tests", "host", "navSim"), os.X_OK)
 UNITS = {"Auto": "by what is plugged in", "DM-32UV": "2 m + 70 cm, FM and DMR", "T-Beam Supreme": "SX1262, 865 MHz", "T-Deck": "SX1262, 865 MHz",
          "T-Display P4": "SX1262, 433 MHz", "All": "every page and setting"}
 ANY = ["Band plans", "APRS", "Packet radio", "Mail", "The tablet"]           # whichever it is, and with none
+FLASH = "T-Beam and T-Deck firmware"                                          # a LilyGO radio's, and with none: it is what puts Tropo on one
 NO_RADIO = ["Repeater maps", "Satellites", "Callsign and pictures", "Headset jack"]            # a DM-32UV's, that do without one too
 OWN = ["DMR data", "Firmware", "Codeplug", "Codeplug backups"]                                  # nobody else's
 # What can be seen: More's rows, the tabs of Messages, the ways to send a photo, the cards of Pictures; and the headings with nothing under them
@@ -92,10 +93,10 @@ class TestUnit(unittest.TestCase):
         h = self.tablet()
         pg, bad = self.page(h, "/")
         self.note(pg, "Nothing is on the cable")
-        self.its(self.seen(pg), ANY + NO_RADIO, "Radio link", photo=("By SSTV", "Over the", "In an email"), pictures=self.SSTV)
+        self.its(self.seen(pg), ANY + NO_RADIO + [FLASH], "Radio link", photo=("By SSTV", "Over the", "In an email"), pictures=self.SSTV)
         for name, link in (("T-Beam Supreme", "865 MHz link"), ("T-Deck", "865 MHz link"), ("T-Display P4", "70 cm link")):
             self.pick(pg, name)
-            self.its(self.seen(pg), ANY + [name], link)
+            self.its(self.seen(pg), ANY + [name, FLASH], link)
             self.assertEqual(h.ask("/api/tab")[1]["set"]["unit"], {"T-Beam Supreme": "tbeam", "T-Deck": "tdeck", "T-Display P4": "p4"}[name])
         self.note(pg, "Its cable goes into the USB-C socket farther from its headphone socket")
         for name, says in (("T-Display P4", "the one farther from its headphone socket: its settings are read from it"), ("T-Deck", "doesn't answer over USB yet")):
@@ -109,7 +110,7 @@ class TestUnit(unittest.TestCase):
         self.pick(pg, "DM-32UV")
         self.its(self.seen(pg), ANY + NO_RADIO + OWN, "70 cm link", ("APRS", "Mail", "Voice", "Tropo Chat"), self.ALL_WAYS, self.SSTV)
         self.pick(pg, "All")
-        self.its(self.seen(pg), ANY + NO_RADIO + OWN + ["LilyGO radio"], "Radio link", ("APRS", "Mail", "Voice", "Tropo Chat"), self.ALL_WAYS, self.SSTV + ("By radio",))
+        self.its(self.seen(pg), ANY + NO_RADIO + OWN + ["LilyGO radio", FLASH], "Radio link", ("APRS", "Mail", "Voice", "Tropo Chat"), self.ALL_WAYS, self.SSTV + ("By radio",))
         # Kept, for the next time it is opened
         pg.reload()
         self.until(pg, "document.querySelector('#tab-unit button.on') && document.querySelector('#tab-unit button.on b').innerText === 'All'")
@@ -122,7 +123,7 @@ class TestUnit(unittest.TestCase):
         r, usb = self.lily()
         h.given(usb=[usb])
         self.note(pg, "The T-Beam Supreme is on the cable")
-        self.its(self.seen(pg), ANY + ["T-Beam Supreme"], "865 MHz link")
+        self.its(self.seen(pg), ANY + ["T-Beam Supreme", FLASH], "865 MHz link")
         self.assertEqual(pg.evaluate("[...document.querySelectorAll('#tab-unit button.there b')].map(b => b.innerText)"), ["T-Beam Supreme"])
         if os.environ.get("KEEP"):
             pg.screenshot(path=os.path.join(os.environ["KEEP"], "unit-tbeam.png"))
@@ -171,7 +172,7 @@ class TestUnit(unittest.TestCase):
         r, usb = self.p4()
         h.given(usb=[usb])
         self.note(pg, "The T-Display P4 is on the cable")
-        self.its(self.seen(pg), ANY + ["T-Display P4"], "70 cm link")
+        self.its(self.seen(pg), ANY + ["T-Display P4", FLASH], "70 cm link")
         self.assertEqual(pg.evaluate("[...document.querySelectorAll('#tab-unit button.there b')].map(b => b.innerText)"), ["T-Display P4"])
         self.assertEqual((r.bauds, r.host), ([921600], 1))
         self.assertEqual(self.lines(h, r.port), {("0", "0")})
@@ -229,7 +230,7 @@ class TestUnit(unittest.TestCase):
         h.given(usb=[usb])
         self.until(pg, "cur === 's-sum'", 40)
         self.note(pg, "The T-Beam Supreme is on the cable")
-        self.its(self.seen(pg), ANY + ["T-Beam Supreme"], "865 MHz link")
+        self.its(self.seen(pg), ANY + ["T-Beam Supreme", FLASH], "865 MHz link")
         # One picked by hand stays, whatever is on the cable, and it says which that is
         self.pick(pg, "DM-32UV")
         self.note(pg, "The T-Beam Supreme is the one on the cable")

@@ -25,13 +25,13 @@ class UpdateError(Exception):
     pass
 
 
-def _open(url, accept):
+def _open(url, accept, what="Tropo Tab"):
     q = urllib.request.Request(url, headers={"Accept": accept, "User-Agent": "tropo-tab"})
     try:
         return urllib.request.urlopen(q, timeout=60)
     except urllib.error.HTTPError as e:
-        raise UpdateError("There's no release of Tropo Tab to be seen on GitHub (while its repository is private, only you "
-                          "can see one)" if e.code == 404 else "GitHub says to try later" if e.code in (403, 429) else
+        raise UpdateError("There's no release of %s to be seen on GitHub (while its repository is private, only you "
+                          "can see one)" % what if e.code == 404 else "GitHub says to try later" if e.code in (403, 429) else
                           "GitHub answered HTTP %d" % e.code)
     except (urllib.error.URLError, OSError) as e:
         raise UpdateError("Can't reach GitHub: is the tablet on the internet? (%s)" % (getattr(e, "reason", None) or e))
