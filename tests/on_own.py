@@ -3,9 +3,10 @@
 # there against every button, its own pages for the Wi-Fi and the rest, restarted, given back, and what happens when it can't
 # start. With --os, Tropo OS: its files put in the emulator's own system (os/pack.py made them for its processor), the
 # emulator started as a new tablet. With --browser, LineageOS's web browser (the file from its system) in place of the emulator's.
-# With --kestrel, a Kestrel DROP that isn't there on the emulator's own air (pretend_drop.py, which says what that needs).
+# With --kestrel, a Kestrel DROP that isn't there on the emulator's own air (pretend_drop.py, which says what that needs); with --tbeam, a T-Beam
+# Supreme on it too, by its firmware's own code (pretend_tbeam.py).
 #
-#   python3 tests/on_own.py APK --out OUT [--look] [--os tropo-os-emulator.zip [--browser Jelly.apk]] [--kestrel too|only]
+#   python3 tests/on_own.py APK --out OUT [--look] [--os tropo-os-emulator.zip [--browser Jelly.apk]] [--kestrel too|only] [--tbeam cable-ble-sim]
 
 import argparse
 import http.client
@@ -15,6 +16,7 @@ import re
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import zipfile
 
@@ -362,6 +364,119 @@ def kestrel(d):
         print(o.mine("tail -30 files/run/bridge.log", check=False), flush=True)
 
 
+def tbeam(d, sim):
+    """A T-Beam Supreme with no cable, by Android's own Bluetooth: looked for, a code that is wrong, the right one; its settings read and changed; its Bluetooth off and on, its power gone
+    and back, both also with the screen off; forgotten. Nobody touches the tablet: Android's own question for the code never shows"""
+    said = []
+    p = subprocess.Popen([sys.executable, "-u", os.path.join(HERE, "pretend_tbeam.py"), sim], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, bufsize=1)
+
+    def hears():
+        for line in p.stdout:
+            said.append("%6.1f %s" % (time.monotonic() - T0, line.rstrip("\n")))
+    threading.Thread(target=hears, daemon=True).start()
+
+    def word(w):
+        p.stdin.write(w + "\n")
+        p.stdin.flush()
+
+    def view(w="view", s=15):
+        n, end = len(said), time.monotonic() + s
+        word(w)
+        while time.monotonic() < end:
+            v = [x.split(" view ", 1)[1] for x in said[n:] if " view " in x]
+            if v:
+                return dict(x.split("=", 1) for x in re.split(r" (?=\w+=)", v[-1]))
+            time.sleep(0.05)
+        raise AssertionError("the pretend T-Beam doesn't answer: %s" % said[-20:])
+
+    def is_(s, **want):
+        return d.until(view, lambda v: all(v[k] == x for k, x in want.items()), s, "the T-Beam to be %s" % want)
+
+    def air():
+        return d.ask("/api/tab/air")
+
+    def do(**k):
+        d.ask("/api/tab/air", k)
+        return d.until(air, lambda a: not a["doing"], 80, "what was asked of it: %s" % k)
+
+    def there(yes, s):
+        t = time.monotonic()
+        d.until(air, lambda a: a["there"] == yes, s, "the T-Beam %s" % ("there" if yes else "gone"))
+        return time.monotonic() - t
+
+    def board():
+        return d.ask("/api/board")["board"] or {}
+
+    try:
+        end = time.monotonic() + 60
+        while not any("ready" in x for x in said):
+            assert time.monotonic() < end and p.poll() is None, said[-20:]
+            time.sleep(0.2)
+        v = is_(30, up="1")
+        a = do(op="look")
+        assert [h["name"] for h in a["heard"] if h["address"] == v["addr"]] == [v["name"]], (a, v)
+        step("a pretend T-Beam heard: %s, %s" % (v["name"], v["addr"]))
+        # A code that isn't the T-Beam's, and the one that it shows then
+        code = view("open")["code"]
+        a = do(op="pair", address=v["addr"], code="%06d" % ((int(code) + 1) % 1000000))
+        assert a["error"] and "take that code" in a["error"] and not a["address"], a
+        w = view("open")
+        assert w["code"] != code and w["paired"] == "0", w
+        t = time.monotonic()
+        a = do(op="pair", address=v["addr"], code=w["code"])
+        assert not a["error"] and a["address"] == v["addr"], a
+        took = time.monotonic() - t
+        s = there(True, 90)
+        w = in_front()
+        assert "airing" not in w and "BluetoothP" not in w, w
+        step("a wrong code refused; paired in %.0f s with the right one, and connected %.0f s after" % (took, s))
+        is_(10, there="1", paired="1", open="0")
+        # What it is asked for comes, and a change goes there
+        b = d.until(board, lambda b: b.get("on") and b.get("settings"), 60, "its settings")
+        assert b["name"] == "T-BEAM-SUPREME" and b["settings"]["call"] == "ZL0TST" and b["settings"]["bt"]["there"], b
+        d.ask("/api/board", {"settings": {"beacon_text": "On the hill"}})
+        d.until(board, lambda b: (b.get("settings") or {}).get("beacon_text") == "On the hill", 30, "the change on it")
+        st = d.until(lambda: d.ask("/api/status")["bridge"]["gps"], lambda g: g["state"] == "up to date", 60, "its track")
+        step("its settings read, one changed, and its track copied: %s" % {k: st.get(k) for k in ("port", "state")})
+        # Gone and back, each way that it goes
+        view("off")
+        s = there(False, 30)
+        view("on")
+        step("its Bluetooth off: known in %.0f s; on: connected again in %.0f s" % (s, there(True, 60)))
+        word("stop")
+        s = there(False, 60)
+        time.sleep(3)
+        n = len(said)
+        word("start")
+        d.until(lambda: any("ready" in x for x in said[n:]), bool, 30, "the T-Beam to start again")
+        w = is_(30, up="1")
+        assert w["addr"] == v["addr"] and w["paired"] == "1", (w, v)
+        step("its power gone: known in %.0f s; back: connected again in %.0f s" % (s, there(True, 90)))
+        is_(10, paired="1", there="1")
+        press("power")
+        view("off")
+        there(False, 30)
+        time.sleep(20)
+        view("on")
+        step("the same with the screen off: connected again in %.0f s" % there(True, 90))
+        press("power")
+        # Forgotten
+        a = do(op="forget")
+        assert not a["address"], a
+        is_(30, there="0")
+        bonded = sh("dumpsys bluetooth_manager | grep -iA6 'Bonded devices'", check=False)
+        print(bonded, flush=True)
+        assert v["addr"].lower()[-5:] not in bonded.lower(), bonded
+        step("forgotten")
+    except BaseException:
+        print(sh("logcat -b main,system -d -v time | grep -iE 'TropoTab|BondState|bta_|btm_|smp|BtGatt|BluetoothGatt|le_impl|pairing' | tail -160", check=False), flush=True)
+        raise
+    finally:
+        p.kill()
+        print("The pretend T-Beam: " + " / ".join([x for i, x in enumerate(said) if not i or x[7:] != said[i - 1][7:]][-60:]), flush=True)
+        print(o.mine("tail -40 files/run/bridge.log", check=False), flush=True)
+
+
 def page(d, radio=None):
     """The window's page, with the tablet its own"""
     time.sleep(4)
@@ -500,6 +615,7 @@ def main():
     ap.add_argument("--os", help="Tropo OS's package, made for the emulator's processor: into its system")
     ap.add_argument("--browser", help="LineageOS's web browser, into the emulator's system with it")
     ap.add_argument("--kestrel", choices=("too", "only"), help="a pretend Kestrel DROP too, or nothing but that")
+    ap.add_argument("--tbeam", help="a pretend T-Beam Supreme too: its program, built for this computer (pretend_tbeam.py)")
     ap.add_argument("--print", action="store_true")
     ap.add_argument("--firmware")
     ap.add_argument("--m4a")
@@ -521,6 +637,8 @@ def main():
         allowed(d)
         if a.kestrel:
             kestrel(d)
+        if a.tbeam:
+            tbeam(d, a.tbeam)
         if a.kestrel == "only":
             return
         time.sleep(5)

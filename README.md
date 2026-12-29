@@ -76,6 +76,12 @@ tracks and messages; other firmware is wiped with what it kept. (The T-Display P
 in with an ordinary USB cable through the same adapter, comes off either end first, and takes its power from the tablet but doesn't
 charge its battery from it unless its page says so. It is on another band than the others here: it talks to its own kind.
 
+**A T-Beam Supreme without its cable, by Bluetooth:** More > *T-Beam by Bluetooth* pairs the two, once: with the T-Beam on the cable by one press, else
+with the six digits that Menu > *Bluetooth* on the T-Beam shows. From then on they connect by themselves whenever the T-Beam is near and no
+cable is in, and the tablet does all that it does over the cable, but for new firmware and power. What goes between them is encrypted.
+With its screen off the tablet stays awake while it is connected, as it does for a cable; one that is away it looks for every ten
+minutes. The T-Beam needs Tropo Beam 1.61 or later (of 29 December 2026).
+
 **The T-Display P4** needs [Tropo P4](https://github.com/cheeseoverdose/tropo-deck/blob/t-display-p4/docs/t-display-p4.md) on it, a
 version from 29 December 2026 or later. It has two USB-C sockets: the cable goes into the one farther from its headphone socket, which
 is the one it is flashed by. It charges its battery from the tablet, and nothing can tell it not to: a full charge is about a quarter
@@ -224,6 +230,7 @@ What Linux gives the Pi, and Android doesn't, has a stand-in in `app/src/main/py
 | `/dev/ttyUSB0` | Android's USB host mode with usb-serial-for-android (`UsbPort.java`, `serialport.py`) |
 | nothing: the radio says where you are | the tablet's receiver, a phone's, and which of them it is (`Gps.java`, `position.py`, `web/tab-gps.js`) |
 | BlueZ, `bleak` | Android's Bluetooth LE behind the same calls (`Ble.java`, `bleak/`) |
+| nothing: a T-Beam has a cable | one without it, by Bluetooth, which the bridge opens as it does a cable (`BlePort.java`, `air.py`, `web/tab-air.js`) |
 | ALSA, `aplay`, `arecord` | `Sound.java`, `sound.py` |
 | `ffmpeg`, `c2enc`, `c2dec`, `pdftoppm` | Android's decoders and PDF pages, the filters and Codec 2 in C (`Media.java`, `cpp/tropotab.c`, `proc.py`) |
 | the camera programs | `Cam.java`, `camera.py` |
@@ -291,9 +298,10 @@ python3 tests/run_here.py --firmware ../tropo      # the page, at the address it
 | `tests/test_fields.py` | the same for the wind, the sea and the algae; and the sun and the moon against an almanac. `test_page.py` goes through the Weather tab itself with all of them: the colours, the arrows and the numbers are held against the weather that was pretended |
 | `tests/test_foretell.py` | what the Kestrel by itself says of the weather: each of its judgments from readings that mean that; the air's own daily tide, a DROP carried up a hill, gaps |
 | `tests/test_boards.py` | Tropo put on a T-Beam and a T-Deck: a pretend board with a flash, the first time, again, the wrong one, a cable that fails; the writing also by the ESP32-S3's own ROM, in Espressif's emulator |
+| `tests/test_air.py` | a T-Beam by Bluetooth, in Chrome with a pretend one: paired by one press and by its code, away and back, its cable in and out, off, forgotten |
 | `tests/test_unit.py` | the switch between the radios, in Chrome: each one's pages and no other's, plugged in, swapped and unplugged, and a T-Beam Supreme's and a T-Display P4's settings and messages through the page |
 | `tests/on_device.py` | the app itself, on an emulator |
-| `tests/on_own.py` | Tropo with the tablet to itself, on an emulator; with `--os`, Tropo OS from its first start |
+| `tests/on_own.py` | Tropo with the tablet to itself, on an emulator; with `--os`, Tropo OS from its first start; with `--kestrel` and `--tbeam`, those two by the emulator's Bluetooth |
 | `tests/test_install.py` | Tropo OS's installer, against a pretend tablet |
 | `tests/check_os.py`, `os/try_recovery.sh` | Tropo OS's package; put on the real LineageOS by its own recovery's programs |
 
@@ -317,9 +325,11 @@ python3 tests/run_here.py --firmware ../tropo      # the page, at the address it
   but not shown, the 3D sea floor was too slow to use, and what the camera sees came in stripes (that last one is still to be seen there).
 - **A Kestrel DROP** that isn't there, on the air of an emulator with Android 17 (`tests/pretend_drop.py`): found within seconds, read, lost,
   found again, with the screen off too.
+- **A T-Beam Supreme by Bluetooth**, on the same air (`tests/pretend_tbeam.py`): its firmware's own code on its own Bluetooth stack, built for a computer.
+  Heard, a wrong code refused, paired, its settings read and changed, its track copied; its Bluetooth off and on, its power gone and back, with the screen off too.
 
 **Not yet**: the Weather tab's wind, sea, algae, satellite and ducting maps from the real services, which can't be reached from where this was written:
-they were built from what those say of themselves, and tried with pretend ones. Nor writing to a real radio (a codeplug, firmware), a real T-Beam Supreme or T-Display P4, the headset jack or a real Kestrel.
+they were built from what those say of themselves, and tried with pretend ones. Nor writing to a real radio (a codeplug, firmware), a real T-Beam Supreme (on the cable or by Bluetooth) or T-Display P4, the headset jack or a real Kestrel.
 Back the codeplug up before the first one is written, and leave installing firmware to the Pi or RadioFoundry's web page
 until that has been tried.
 

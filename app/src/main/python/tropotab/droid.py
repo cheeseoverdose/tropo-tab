@@ -110,6 +110,8 @@ def usb_open(name, baud, bits, stop, parity, dtr=True, rts=True):
     .unsent(), .set(baud, bits, stop, parity), .lines(dtr, rts), .close()"""
     if name.startswith("tcp:"):
         return standin.Port(name)
+    if name.startswith("ble:"):         # a T-Beam without its cable (air.py)
+        return _Wrap(_call(_j("BlePort").open, _ctx(), name[4:], 12000))
     return _Wrap(_call(_j("UsbPort").open, _ctx(), name, baud, bits, stop, parity, bool(dtr), bool(rts)))
 
 
@@ -119,6 +121,19 @@ def ble_trouble():
     """What keeps the tablet from looking for Bluetooth devices, in words, or None"""
     t = _call(_j("Ble").trouble, _ctx())
     return None if t is None else str(t)
+
+
+def ble_pair(address, code, ms):
+    """Paired with a T-Beam that shows that code: OSError says why it didn't come to it"""
+    _call(_j("Ble").pair, _ctx(), address, code, ms)
+
+
+def ble_paired(address):
+    return bool(_call(_j("Ble").paired, _ctx(), address))
+
+
+def ble_unpair(address):
+    _call(_j("Ble").unpair, _ctx(), address)
 
 
 class _Scan:
@@ -258,11 +273,11 @@ def panel_doing(text):
     _call(_j("PanelService").doing, text)
 
 
-def panel_state(text, busy, stay, lily=False, drop=False):
+def panel_state(text, busy, stay, lily=False, drop=False, by_air=False):
     """What the notification says; whether something is under way; whether the app is to stay on; whether it is a LilyGO radio
-    that is on the cable, which nothing on that cable can key; whether a Kestrel DROP is about, for the readings of which the
-    tablet is to wake now and then"""
-    _call(_j("PanelService").state, text, bool(busy), bool(stay), bool(lily), bool(drop))
+    that is on the cable, which nothing on that cable can key; whether a Kestrel DROP is about, or a T-Beam is to be looked
+    for, so that the tablet is to wake now and then; whether a T-Beam is connected by Bluetooth, which keeps it awake as a cable does"""
+    _call(_j("PanelService").state, text, bool(busy), bool(stay), bool(lily), bool(drop), bool(by_air))
 
 
 def at_boot(yes=None):

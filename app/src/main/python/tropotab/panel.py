@@ -12,7 +12,7 @@ import threading
 import time
 import traceback
 
-from . import boards, cards, door, droid, fields, foretell, jobs, log, own, page, patches, paths, position, proc, serialport, settings, tiles, update, weather, webp, worker
+from . import air, boards, cards, door, droid, fields, foretell, jobs, log, own, page, patches, paths, position, proc, serialport, settings, tiles, update, weather, webp, worker
 
 PORTS = range(8088, 8099)           # the panel's own address on the tablet: the first of these that is free
 OTHERS = 8080                       # ... and on its Wi-Fi, while it is open to other devices
@@ -147,6 +147,7 @@ class Panel:
         tp.sound_card = lambda: ("tablet", (droid.sound_plugged(False) or {}).get("name"))
         radio_panel.tool = jobs.tool(radio_panel)
         self.boards = boards.Boards(radio_panel)
+        self.air = air.Air(self)
         from . import camera as own
         own.install(camera, tp.CAM)
         import chat
@@ -242,7 +243,7 @@ class Panel:
             return r
 
         for name, kind in (("tab.css", "text/css"), ("tab.js", "text/javascript"), ("tab-head.js", "text/javascript"),
-                           ("tab-unit.js", "text/javascript"), ("tab-boards.js", "text/javascript"), ("tab-own.js", "text/javascript"), ("tab-save.js", "text/javascript"),
+                           ("tab-unit.js", "text/javascript"), ("tab-boards.js", "text/javascript"), ("tab-air.js", "text/javascript"), ("tab-own.js", "text/javascript"), ("tab-save.js", "text/javascript"),
                            ("tab-gps.js", "text/javascript"), ("tab-weather.js", "text/javascript"), ("tab-rain.js", "text/javascript"), ("rain-worker.js", "text/javascript"), ("tab-kestrel.js", "text/javascript"),
                            ("tab-field.js", "text/javascript"), ("tab-wind.js", "text/javascript"), ("tab-sea.js", "text/javascript"), ("tab-today.js", "text/javascript"),
                            ("sunmoon.js", "text/javascript"),
@@ -269,6 +270,8 @@ class Panel:
         @app.route("/api/tab/set", methods=["POST"])
         def api_tab_set():
             j = request.get_json(force=True) or {}
+            if any(k.startswith("air") for k in j):
+                raise ValueError("No such setting: a T-Beam's Bluetooth has a page of its own")          # (/api/tab/air)
             if "boot" in j:
                 droid.at_boot(bool(j.pop("boot")))
             if j:
@@ -316,6 +319,28 @@ class Panel:
             elif j.get("install"):
                 self.boards.install(str(j["install"]), bool(j.get("anyway")))
             return ok(**self.boards.view())
+
+        @app.route("/api/tab/air", methods=["GET", "POST"])
+        def api_tab_air():
+            """A T-Beam without its cable; POST {"op": look | pair (with "address" and "code") | cable (paired with the one that is on it) | forget | set (with "on")}"""
+            if request.method == "POST":
+                if self.door.known() != "app":
+                    return jsonify(ok=False, error="Bluetooth is set on the tablet itself"), 403
+                j = request.get_json(force=True) or {}
+                op = j.get("op")
+                if op == "look":
+                    self.air.start(self.air.look)
+                elif op == "pair":
+                    self.air.start(self.air.pair, str(j.get("address") or ""), j.get("code"))
+                elif op == "cable":
+                    self.air.start(self.air.pair_by_cable)
+                elif op == "forget":
+                    self.air.forget()
+                elif op == "set":
+                    settings.put(air_on=bool(j.get("on")))
+                else:
+                    raise ValueError("op: look, pair, cable, forget or set")
+            return ok(**self.air.view())
 
         @app.route("/tab/tiles/<any(sea, aerial):name>")
         def tab_tiles(name):
@@ -565,7 +590,7 @@ class Panel:
         while True:
             try:
                 says = self.tp.bridge_status()
-                st, lily = says.get("gps") or {}, False
+                st, lily, by = says.get("gps") or {}, False, False
                 self.drop.add(says.get("reading"))
                 cables = droid.usb_list()
                 job = radio_panel.jobs.job
@@ -574,12 +599,13 @@ class Panel:
                 elif cables and not any(c["allowed"] for c in cables):
                     line = "A cable is in: open Tropo Tab to allow it"
                 elif st.get("state") in ("connected", "copying", "up to date"):
-                    line, lily = "The radio is on the cable", bool((st.get("radio") or {}).get("lily"))
+                    by = air.is_air(says.get("cable"))
+                    line, lily = "The T-Beam is connected by Bluetooth" if by else "The radio is on the cable", bool((st.get("radio") or {}).get("lily"))
                 elif cables:
                     line = "The cable is in: no answer from the radio"
                 else:
-                    line = "No cable" if not self.drop.about() else "Listening to the Kestrel"
-                droid.panel_state(line, self.busy(), settings.get("stay"), lily, self.drop.about())
+                    line = "Looking for the T-Beam by Bluetooth" if air.port() else "No cable" if not self.drop.about() else "Listening to the Kestrel"
+                droid.panel_state(line, self.busy(), settings.get("stay"), lily, bool(self.drop.about() or air.port()), by)
             except Exception:
                 traceback.print_exc()
             time.sleep(4)

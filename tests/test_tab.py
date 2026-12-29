@@ -129,6 +129,7 @@ class Tab(unittest.TestCase):
         cls.hub = ThreadingHTTPServer(("127.0.0.1", 0), GitHub)
         threading.Thread(target=cls.hub.serve_forever, daemon=True).start()
         os.environ["TROPOTAB_RELEASES"] = "http://127.0.0.1:%d/latest" % cls.hub.server_port
+        os.environ["TROPOTAB_SWPC"] = "http://127.0.0.1:9"      # (nobody: what watches for solar storms would ask NOAA itself)
         cls.radio = None
         if RADIO:
             import stand_in_radio
@@ -460,7 +461,8 @@ class Tab(unittest.TestCase):
         v = self.ask("/api/tab")
         self.assertEqual(v["about"]["model"], "samsung SM-T380")
         self.assertEqual(v["set"], {"others": False, "stay": False, "screen": True, "camera": "back", "ducting": False, "position": "radio", "track": False,
-                                    "phone": False, "phone_at": "", "unit": "auto"})
+                                    "phone": False, "phone_at": "", "unit": "auto", "air": "", "air_name": "", "air_on": True, "air_at": 0.0})
+        self.assertEqual(self.h.ask("/api/tab/set", {"air": "7C:DF:A1:12:1A:2B"})[0], 400)
         self.assertTrue(self.ask("/api/tab/set", {"stay": True, "boot": True})["boot"])
         self.assertTrue(self.ask("/api/tab")["set"]["stay"])
         self.ask("/api/tab/set", {"stay": False, "boot": False})

@@ -15,18 +15,26 @@ import android.bluetooth.le.ScanFilter;
 import android.bluetooth.le.ScanRecord;
 import android.bluetooth.le.ScanResult;
 import android.bluetooth.le.ScanSettings;
+import android.content.BroadcastReceiver;
 import android.content.Context;
+import android.content.Intent;
+import android.content.IntentFilter;
 import android.content.pm.PackageManager;
 import android.location.LocationManager;
 import android.os.Build;
+import android.os.Handler;
+import android.os.HandlerThread;
 import android.os.ParcelUuid;
 import android.os.PowerManager;
+import android.os.SystemClock;
+import android.util.Log;
 
 import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -37,7 +45,8 @@ import java.util.concurrent.TimeUnit;
 
 /**
  * Bluetooth LE, a step at a time: found, connected to, read, for the Kestrel DROP. tropotab/bluetooth.py makes of it the
- * few things of the bleak library that the Pi's bridge uses. It only ever reads.
+ * few things of the bleak library that the Pi's bridge uses. Of a DROP it only ever reads. A T-Beam is found here too, and paired
+ * with; what goes between the two is BlePort's.
  */
 public final class Ble {
     private Ble() {}
@@ -52,7 +61,7 @@ public final class Ble {
         return c.getSharedPreferences("bluetooth", Context.MODE_PRIVATE);
     }
 
-    private static BluetoothAdapter adapter(Context c) {
+    static BluetoothAdapter adapter(Context c) {
         BluetoothManager m = (BluetoothManager) c.getSystemService(Context.BLUETOOTH_SERVICE);
         return m == null ? null : m.getAdapter();
     }
@@ -84,6 +93,90 @@ public final class Ble {
         } catch (RuntimeException e) {          // no such provider
             return false;
         }
+    }
+
+    // --- Paired with a T-Beam (tropotab/air.py) ---------------------------------------------------------------------------------
+
+    /** Paired with a device that shows a code, which is given here: Android would ask for it in a window of its own, which has no
+     *  place where Tropo has the tablet to itself. IOException says why it didn't come to that within so many ms */
+    public static void pair(Context c, String address, String code, int ms) throws IOException {
+        BluetoothAdapter a = adapter(c);
+        if (a == null || !a.isEnabled()) throw new IOException("Bluetooth is off on the tablet");
+        BluetoothDevice heard = HEARD.get(address), d = heard == null ? a.getRemoteDevice(address) : heard;
+        long end = SystemClock.elapsedRealtime() + ms;
+        // (from an earlier time: it may not know the tablet any more, and now it has a new code for it)
+        if (d.getBondState() != BluetoothDevice.BOND_NONE) unpair(c, address);
+        Object lock = new Object();
+        boolean[] asked = {false};
+        BroadcastReceiver r = new BroadcastReceiver() {
+            @Override
+            public void onReceive(Context x, Intent i) {
+                BluetoothDevice of = i.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE);
+                if (of == null || !of.getAddress().equals(d.getAddress())) return;
+                if (BluetoothDevice.ACTION_PAIRING_REQUEST.equals(i.getAction())) {
+                    asked[0] = true;
+                    boolean took = of.setPin(code.getBytes(StandardCharsets.UTF_8));
+                    Log.i("TropoTab", "The T-Beam's code was asked for (" + i.getIntExtra(BluetoothDevice.EXTRA_PAIRING_VARIANT, -1) + "): " + took);
+                    if (isOrderedBroadcast()) abortBroadcast();
+                }
+                synchronized (lock) {
+                    lock.notifyAll();
+                }
+            }
+        };
+        IntentFilter f = new IntentFilter(BluetoothDevice.ACTION_PAIRING_REQUEST);
+        f.addAction(BluetoothDevice.ACTION_BOND_STATE_CHANGED);
+        f.setPriority(IntentFilter.SYSTEM_HIGH_PRIORITY - 1);
+        // (on a thread of its own: this one waits)
+        HandlerThread t = new HandlerThread("pair");
+        t.start();
+        if (Build.VERSION.SDK_INT >= 33) c.registerReceiver(r, f, null, new Handler(t.getLooper()), Context.RECEIVER_EXPORTED);
+        else c.registerReceiver(r, f, null, new Handler(t.getLooper()));
+        try {
+            if (!d.createBond()) throw new IOException("Android didn't begin to pair");
+            boolean began = false;
+            synchronized (lock) {
+                while (true) {
+                    int s = d.getBondState();
+                    if (s == BluetoothDevice.BOND_BONDED) return;
+                    if (s == BluetoothDevice.BOND_BONDING) began = true;
+                    else if (began) throw new IOException(asked[0] ? "The T-Beam didn't take that code. It shows another one now" :
+                            "The T-Beam didn't pair: its Bluetooth page has to be open");
+                    long left = end - SystemClock.elapsedRealtime();
+                    if (left <= 0) throw new IOException("The T-Beam didn't answer: is it on, and near?");
+                    try {
+                        lock.wait(Math.min(left, 300));
+                    } catch (InterruptedException e) {
+                        throw new IOException("Stopped");
+                    }
+                }
+            }
+        } finally {
+            c.unregisterReceiver(r);
+            t.quitSafely();
+        }
+    }
+
+    public static boolean paired(Context c, String address) {
+        BluetoothAdapter a = adapter(c);
+        try {
+            return a != null && a.isEnabled() && a.getRemoteDevice(address).getBondState() == BluetoothDevice.BOND_BONDED;
+        } catch (RuntimeException e) {
+            return false;
+        }
+    }
+
+    /** Android has no such thing for an app, but its own Settings use this */
+    public static void unpair(Context c, String address) {
+        BluetoothAdapter a = adapter(c);
+        if (a == null || !a.isEnabled()) return;
+        BluetoothDevice d = a.getRemoteDevice(address);
+        try {
+            d.getClass().getMethod(d.getBondState() == BluetoothDevice.BOND_BONDING ? "cancelBondProcess" : "removeBond").invoke(d);
+        } catch (ReflectiveOperationException | RuntimeException e) {
+            Log.w("TropoTab", "Android keeps it paired: " + e);
+        }
+        for (int i = 0; i < 30 && d.getBondState() != BluetoothDevice.BOND_NONE; i++) SystemClock.sleep(100);
     }
 
     /** A look for devices: next() gives each one heard, once for all that it says of itself, until stop() */

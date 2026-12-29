@@ -19,7 +19,7 @@
   ];
   const of = id => UNITS.find(u => u.id === id);
   // Whose each page is: d a DM-32UV's, l a LilyGO radio's, t it is of use with no radio at all
-  const PAGES = { "s-tbfw": "lt", "s-rep": "dt", "s-plan": "dlt", "s-sat": "dt", "s-aprs": "dl", "s-pkt": "dl", "s-dmr": "d", "s-tlk": "dl", "s-fw": "d",
+  const PAGES = { "s-tbfw": "lt", "s-air": "lt", "s-rep": "dt", "s-plan": "dlt", "s-sat": "dt", "s-aprs": "dl", "s-pkt": "dl", "s-dmr": "d", "s-tlk": "dl", "s-fw": "d",
     "s-ce": "d", "s-cp": "d", "s-lily": "l", "s-call": "dt", "s-snd": "dt", "s-mailset": "dl", "s-send": "dt" };
   // ... and parts of the pages that all of them have
   const PARTS = [['#m-seg [data-m="voice"]', "d"], ["#cam-sstv", "dt"], ["#cam-dmr", "d"], [() => $("rx-on").closest(".card"), "dt"],
@@ -28,7 +28,7 @@
   const shows = (whose, kind) => kind === "all" || (kind === "dm32" ? whose.includes("d") : kind === "lily" ? whose.includes("l") :
     whose.includes("t") || whose === "dl");
 
-  let unit = "auto", mine = 0, here = null, hereT = 0, shown = null;
+  let unit = "auto", mine = 0, here = null, hereT = 0, shown = null, paired = false;       // paired: with a T-Beam by Bluetooth, and it is wanted
   try { unit = of(localStorage.getItem("tab.unit")) ? localStorage.getItem("tab.unit") : "auto"; } catch (e) { /* no storage */ }
 
   // Pictures, with a radio that sends them only as files: how they go, in place of SSTV's list
@@ -75,10 +75,11 @@
       b.classList.toggle("on", id === unit); b.setAttribute("aria-checked", id === unit); b.classList.toggle("there", there);
     }
     txt(box.firstChild.lastChild, on ? on.name + " now" : "by what is plugged in");
-    const other = on && u && on.id !== u.id ? " The " + on.name + " is the one on the cable, and what you send goes through it." : "";
-    txt($("tab-unit-note"), unit === "auto" ? on ? "The " + on.name + " is on the cable: these are its pages." : "Nothing is on the cable: only what works without a radio, or with any of them." :
+    const air = /^ble:/.test(j.bridge.cable || ""), where = air ? "connected by Bluetooth" : "on the cable";          // (a T-Beam without its cable: tab-air.js)
+    const other = on && u && on.id !== u.id ? " The " + on.name + " is the one " + (air ? "that is " + where : where) + ", and what you send goes through it." : "";
+    txt($("tab-unit-note"), unit === "auto" ? on ? "The " + on.name + " is " + where + ": these are its pages." : "Nothing is on the cable" + (paired ? ", and the T-Beam isn't connected by Bluetooth" : "") + ": only what works without a radio, or with any of them." :
       unit === "all" ? "Everything, whichever radio it is for." : u.soon ? u.soon + other : other ? "Showing the " + u.name + "'s pages." + other :
-      on ? "On the cable." : "Not on the cable. What needs it waits, or is grey." + (u.how || ""));
+      on ? where[0].toUpperCase() + where.slice(1) + "." : "Not on the cable" + (paired && u.id === "tbeam" ? ", and not connected by Bluetooth" : "") + ". What needs it waits, or is grey." + (u.how || ""));
   };
 
   const pageOf = e => PAGES[e.dataset.go || e.dataset.s];
@@ -101,7 +102,7 @@
   }
 
   // From the tablet's own settings (tab.js): what was picked in another window. Not over a pick that is on its way there
-  window.tropoUnit = { tab(set) { if (Date.now() - mine > 5000 && of(set.unit) && set.unit !== unit) { unit = set.unit; if (S) drawKind(S); } } };
+  window.tropoUnit = { tab(set) { paired = !!set.air && !!set.air_on; if (Date.now() - mine > 5000 && of(set.unit) && set.unit !== unit) { unit = set.unit; if (S) drawKind(S); } } };
   show("none");
   if (S) drawKind(S);
 })();

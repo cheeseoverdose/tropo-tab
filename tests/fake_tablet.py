@@ -119,7 +119,60 @@ class _Port:
         os.close(self.fd)
 
 
+class _AirPort(_Port):
+    """A T-Beam by Bluetooth: tablet.json's "air" has those that are about, each on a pseudo-terminal"""
+
+    def __init__(self, t):
+        self.address = t["address"]
+        super().__init__(t["tty"])
+
+    def _more(self):
+        if not any(t["address"] == self.address and not t.get("away") for t in _given().get("air", [])):
+            raise OSError("The T-Beam went out of reach of Bluetooth, or off")
+        try:
+            self.buf += os.read(self.fd, 65536)
+        except BlockingIOError:
+            pass
+
+
+def _bonds(new=None):
+    if new is not None:
+        _tell("bonds.json", new)
+    try:
+        with open(os.path.join(_FILES, "bonds.json")) as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return []
+
+
+def ble_pair(address, code, ms):
+    t = next((t for t in _given().get("air", []) if t["address"] == address and not t.get("away")), None)
+    _bonds([a for a in _bonds() if a != address])
+    time.sleep(0.5)
+    if t is None:
+        raise OSError("The T-Beam didn't answer: is it on, and near?")
+    if code != t.get("code"):
+        raise OSError("The T-Beam didn't take that code. It shows another one now")
+    _bonds(_bonds() + [address])
+
+
+def ble_paired(address):
+    return address in _bonds()
+
+
+def ble_unpair(address):
+    _bonds([a for a in _bonds() if a != address])
+
+
 def usb_open(name, baud, bits, stop, parity, dtr=True, rts=True):
+    if name.startswith("ble:"):
+        t = next((t for t in _given().get("air", []) if t["address"] == name[4:] and not t.get("away")), None)
+        if not ble_paired(name[4:]):
+            raise OSError("The T-Beam isn't paired with the tablet any more")
+        if t is None:
+            time.sleep(1)
+            raise OSError("The T-Beam isn't in reach of Bluetooth")
+        return _AirPort(t)
     if not any(u["name"] == name and u["allowed"] for u in usb_list()):
         raise OSError("The cable isn't plugged in")
     if name.startswith("tcp:"):
@@ -138,11 +191,16 @@ def ble_trouble():
 
 
 class _Scan:
+    n = 0
+
     def next(self, ms):
         time.sleep(min(ms / 1000, 0.3))
-        if not _given().get("drop", True):
-            return None
-        return {"address": "AA:BB:CC:DD:EE:FF", "name": "D3 - 1234567", "local": "D3 - 1234567", "services": [], "rssi": -60}
+        about = [{"address": t["address"], "name": "", "local": t["name"], "services": ["383D0001-7CA6-4489-9EFD-34E225A795D0"], "rssi": -55}
+                 for t in _given().get("air", []) if not t.get("away")]
+        if _given().get("drop", True):
+            about.append({"address": "AA:BB:CC:DD:EE:FF", "name": "D3 - 1234567", "local": "D3 - 1234567", "services": [], "rssi": -60})
+        self.n += 1
+        return about[self.n % len(about)] if about else None
 
     def count(self):
         return int(_given().get("ble_heard", 4)) + bool(_given().get("drop", True))
@@ -389,8 +447,8 @@ def panel_doing(text):
     _tell("doing.json", text)
 
 
-def panel_state(text, busy, stay, lily=False, drop=False):
-    _tell("state.json", {"text": text, "busy": busy, "stay": stay, "lily": lily, "drop": drop})
+def panel_state(text, busy, stay, lily=False, drop=False, by_air=False):
+    _tell("state.json", {"text": text, "busy": busy, "stay": stay, "lily": lily, "drop": drop, "air": by_air})
 
 
 def at_boot(yes=None):

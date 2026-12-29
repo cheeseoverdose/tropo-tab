@@ -39,9 +39,10 @@ public final class PanelService extends Service {
     private static final int NOTE = 1, LOW = 2;
     private static final int LOW_PERCENT = 15;
     private static final long IDLE_MS = 15 * 60000L;
-    /** For the Kestrel DROP's readings the tablet wakes every so often, for so long: the bridge asks for one every 15 seconds */
+    /** For the Kestrel DROP's readings the tablet wakes every so often, for so long: the bridge asks for one every 15 seconds. And for a T-Beam
+     *  that is paired by Bluetooth, and away: whether it is back. One that has just gone is looked for so long before the tablet sleeps */
     private static final String WAKE = "tropo.tab.WAKE";
-    private static final long READING_MS = 10 * 60000L, AWAKE_MS = 40000L;
+    private static final long READING_MS = 10 * 60000L, AWAKE_MS = 40000L, BACK_MS = 3 * 60000L;
 
     /** Where the panel is ("http://127.0.0.1:8088"), once it answers; what the page needs to be let in; how the start goes */
     static volatile String address, pass;
@@ -49,9 +50,10 @@ public final class PanelService extends Service {
     static volatile String failed;
     private static volatile boolean on;
     /** Whether the page is on the screen; whether Python has something under way; whether the user wants it kept running;
-     *  whether what answers on the cable is a LilyGO radio, on a USB cable and not a programming cable; whether a Kestrel DROP is about */
+     *  whether what answers on the cable is a LilyGO radio, on a USB cable and not a programming cable; whether a Kestrel DROP is about, or
+     *  a T-Beam is to be looked for (it wakes for either now and then); whether a T-Beam is connected by Bluetooth, which is as good as a cable */
     static volatile boolean visible;
-    private static volatile boolean busy, stay, lily, drop;
+    private static volatile boolean busy, stay, lily, drop, air;
     private static volatile String line = "";
 
     private final Handler main = new Handler(Looper.getMainLooper());
@@ -60,7 +62,7 @@ public final class PanelService extends Service {
     private PendingIntent alarm;                    // set for the next reading, with the screen off
     private WifiManager.WifiLock wifi;
     private WifiManager.MulticastLock everybody;    // with it Android lets in what is sent to everybody on the Wi-Fi (Tropo Chat)
-    private long idleFrom;
+    private long idleFrom, airAt;
     private boolean warned;
 
     static void start(Context c) {
@@ -94,13 +96,17 @@ public final class PanelService extends Service {
     }
 
     /** What the notification says (the cable, the radio), whether something is under way, whether it is to stay on, whether a
-     *  LilyGO radio is what is on the cable, whether a DROP is about */
-    public static void state(String says, boolean isBusy, boolean toStay, boolean isLily, boolean isDrop) {
+     *  LilyGO radio is what is on the cable, whether a DROP is about or a T-Beam is to be looked for, whether that is there by Bluetooth */
+    public static void state(String says, boolean isBusy, boolean toStay, boolean isLily, boolean isDrop, boolean isAir) {
         line = says == null ? "" : says;
         busy = isBusy;
         stay = toStay;
         lily = isLily;
         drop = isDrop;
+        boolean came = isAir && !air;
+        air = isAir;
+        PanelService s = it;
+        if (came && s != null) s.main.post(s.now);      // (with the screen off it may be about to sleep again)
     }
 
     // --- The service ------------------------------------------------------------------------------------------------------
@@ -111,7 +117,7 @@ public final class PanelService extends Service {
         on = true;
         address = pass = failed = null;
         doing = "Starting";
-        busy = stay = lily = drop = false;
+        busy = stay = lily = drop = air = false;
         line = "";
         channels();
         startForeground(NOTE, note());
@@ -224,7 +230,8 @@ public final class PanelService extends Service {
 
     /** Awake as long as there is a cable or something under way; off when there has been neither, and nobody looks, a while */
     private void settle() {
-        boolean cable = Usb.any(this);
+        if (air) airAt = SystemClock.elapsedRealtime();
+        boolean cable = Usb.any(this) || airAt != 0 && SystemClock.elapsedRealtime() - airAt < BACK_MS;
         if (cable || busy) awake.acquire(10 * 60000L);
         else awake.release();
         if (wifi != null) {
@@ -248,7 +255,7 @@ public final class PanelService extends Service {
     }
 
     /** With its screen off the tablet sleeps, and the DROP's readings would stop with it: it wakes for the next one. What the
-     *  weather will do is told from hours of them (tropotab/foretell.py) */
+     *  weather will do is told from hours of them (tropotab/foretell.py). A T-Beam that is away is looked for then too */
     private void wake() {
         AlarmManager m = (AlarmManager) getSystemService(ALARM_SERVICE);
         if (m == null) return;

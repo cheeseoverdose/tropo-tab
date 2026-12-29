@@ -18,6 +18,10 @@ FIRST = {
     "track": False,         # ... a track kept of it, when it isn't the radio's
     "phone": False,         # a phone's GPS, or whatever sends NMEA over the Wi-Fi, listened to
     "phone_at": "",         # its address, when it has to be asked
+    "air": "",              # the T-Beam that is paired by Bluetooth (air.py): its address, its name, whether it is wanted, and when it was paired
+    "air_name": "",
+    "air_on": True,
+    "air_at": 0.0,
     "unit": "auto",         # which radio the page is for (web/tab-unit.js): auto, all, or a unit: dm32, tbeam, tdeck, p4
 }
 _lock = threading.Lock()

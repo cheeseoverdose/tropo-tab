@@ -34,6 +34,7 @@ concurrency:
 
 env:
   FIRMWARE: bde557246a3ef87bef433a9feeebf401f1edbf49       # cheeseoverdose/tropo: its simulated radio
+  TBEAM: d21795259721d7a35c39bae262e5d4ada792ffd7       # cheeseoverdose/tropo-deck: a T-Beam Supreme's own program, for a computer
 
 jobs:
   here:
@@ -72,6 +73,8 @@ jobs:
         run: |
           pip install playwright
           python tests/test_page.py
+      - name: A T-Beam by Bluetooth, in Chrome
+        run: python tests/test_air.py
       - name: Tropo on a T-Beam, also by the program in the chip's own ROM, in Espressif's emulator
         run: |
           sudo apt-get install -y -qq libslirp0 libpixman-1-0 libsdl2-2.0-0 libgcrypt20 > /dev/null
@@ -231,10 +234,33 @@ jobs:
       - name: Put Tropo OS on it as the tablet does
         run: sudo WORK="$RUNNER_TEMP/rom" os/try_recovery.sh lineage-*.zip recovery.img apk/tropo-os.zip
 
+  # What the emulator's Bluetooth has on its air: a T-Beam Supreme's own program on its own Bluetooth stack (of ESP-IDF, so much as it takes)
+  tbeam:
+    name: A T-Beam Supreme, for the emulator's Bluetooth
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: cheeseoverdose/tropo-deck
+          ref: ${{ env.TBEAM }}
+      - run: |
+          sudo apt-get install -y -qq gcc-multilib > /dev/null
+          git clone -q --depth 1 -b v5.5.7 --filter=blob:none --sparse https://github.com/espressif/esp-idf "$RUNNER_TEMP/idf"
+          cd "$RUNNER_TEMP/idf"
+          git sparse-checkout set components/bt/common/include components/bt/porting components/bt/host/nimble components/json
+          git submodule update -q --init --depth 1 components/bt/host/nimble/nimble components/json/cJSON
+      - run: host/ble/build.sh "$RUNNER_TEMP/idf"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tbeam
+          path: host/build/cable-ble-sim
+          retention-days: 7
+
   try:
     name: On an emulator
-    needs: app
-    if: ${{ !cancelled() && (needs.app.result == 'success' || inputs.from) && inputs.only != '[]' }}
+    needs: [app, tbeam]
+    if: ${{ !cancelled() && (needs.app.result == 'success' || inputs.from) && needs.tbeam.result == 'success' && inputs.only != '[]' }}
     runs-on: ubuntu-latest
     timeout-minutes: 40
     strategy:
@@ -247,11 +273,11 @@ jobs:
         android: >-
           ${{ fromJSON(inputs.only || inputs.more && '["28 x86 on_device emulator.apk",
           "30 x86 on_device emulator-arm.apk --release apk/tropo-tab.apk",
-          "37 x86_64 on_own emulator-os.apk --look --os apk/tropo-os-emulator.zip --browser Jelly.apk --kestrel too",
+          "37 x86_64 on_own emulator-os.apk --look --os apk/tropo-os-emulator.zip --browser Jelly.apk --kestrel too --tbeam sim/cable-ble-sim",
           "25 x86 on_device emulator.apk", "34 x86_64 on_device emulator.apk --look --sea3d 45", "28 x86 on_own emulator.apk",
           "37 x86_64 on_own emulator.apk --look", "37 x86_64 on_device emulator-arm64.apk --release apk/tropo-tab.apk"]' ||
           '["28 x86 on_device emulator.apk", "30 x86 on_device emulator-arm.apk --release apk/tropo-tab.apk",
-          "37 x86_64 on_own emulator-os.apk --look --os apk/tropo-os-emulator.zip --browser Jelly.apk --kestrel too"]') }}
+          "37 x86_64 on_own emulator-os.apk --look --os apk/tropo-os-emulator.zip --browser Jelly.apk --kestrel too --tbeam sim/cable-ble-sim"]') }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -270,6 +296,11 @@ jobs:
           path: apk
           run-id: ${{ inputs.from || github.run_id }}
           github-token: ${{ github.token }}
+      - uses: actions/download-artifact@v4
+        if: contains(matrix.android, '--tbeam')
+        with:
+          name: tbeam
+          path: sim
       - name: LineageOS's own web browser, out of its system
         if: contains(matrix.android, '--browser')
         run: |
@@ -293,6 +324,7 @@ jobs:
           export PATH="$ANDROID_HOME/platform-tools:$PATH"
           set -- ${{ matrix.android }}
           case " $* " in *" --kestrel "*) pip install -q "bumble[android]==0.0.236" ;; esac
+          case " $* " in *" --tbeam "*) sudo apt-get install -y -qq lib32asan8 > /dev/null; chmod +x sim/cable-ble-sim ;; esac
           case " $* " in *" --os "*) more=-writable-system ;; *) more= ;; esac
           tools/emulator.sh "$1" "$2" $more
           test=$3 apk=$4

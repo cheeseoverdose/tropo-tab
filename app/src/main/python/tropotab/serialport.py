@@ -1,15 +1,16 @@
 # serialport.py - pyserial on a tablet: its Serial opens the programming cable through Android's USB (the app's UsbPort), and
 # its list of ports is the cables plugged in. The Pi's bridge, the panel's radio jobs and the firmware's own tools all use
 # pyserial's names, so they find the cable here as they do on the Pi. An address (rfc2217://, loop://) still opens as pyserial
-# opens it.
+# opens it. With no cable in, a T-Beam that is paired by Bluetooth counts as one (air.py).
 
 import threading
+import time
 
 import serial
 from serial import serialutil
 from serial.tools import list_ports, list_ports_common
 
-from . import droid
+from . import air, droid
 
 PARITY = {serialutil.PARITY_NONE: 0, serialutil.PARITY_ODD: 1, serialutil.PARITY_EVEN: 2, serialutil.PARITY_MARK: 3,
           serialutil.PARITY_SPACE: 4}
@@ -30,6 +31,7 @@ class Serial(serialutil.SerialBase):
     """The cable, as serial.Serial is on Linux"""
 
     _p, _bare = None, False
+    _air, _looked = False, 0.0          # a T-Beam's Bluetooth, and when the cables were last looked at
 
     def open(self):
         if self._port is None:
@@ -37,7 +39,10 @@ class Serial(serialutil.SerialBase):
         if self.is_open:
             raise serialutil.SerialException("Port is already open.")
         try:
-            self._bare = bare_lines(self._port)
+            self._air = air.is_air(self._port)
+            self._bare = not self._air and bare_lines(self._port)
+            if self._air:
+                air.near(self._port)
             self._p = droid.usb_open(self._port, *self._set(), *self._lines())
         except OSError as e:
             raise serialutil.SerialException("could not open port %s: %s" % (self._port, e))
@@ -62,6 +67,14 @@ class Serial(serialutil.SerialBase):
     def _ready(self):
         if not self.is_open or self._p is None:
             raise serialutil.PortNotOpenError()
+        if self._air and time.monotonic() - self._looked > 2:
+            # A cable goes before it, and it goes when it isn't wanted any more: whoever has the port looks for another then
+            self._looked = time.monotonic()
+            try:
+                air.wanted(self._port)
+            except OSError as e:
+                self.close()
+                raise serialutil.SerialException(str(e))
         return self._p
 
     def close(self):
@@ -161,6 +174,11 @@ def comports(include_links=False):
         # "/dev/bus/usb/001/004": the bus and the device on it
         i.location = "-".join(str(int(x)) for x in p["name"].split("#")[0].split("/")[-2:] if x.isdigit()) or None
         i.hwid = i.usb_info()
+        out.append(i)
+    if not out and air.port():
+        i = list_ports_common.ListPortInfo(air.port(), True)
+        i.vid, i.pid, i.product = 0x303A, 0x1001, "Bluetooth"
+        i.description, i.manufacturer, i.serial_number, i.location, i.hwid = "Bluetooth", None, None, None, "Bluetooth"
         out.append(i)
     return out
 
