@@ -105,4 +105,5 @@
   window.tropoUnit = { tab(set) { paired = !!set.air && !!set.air_on; if (Date.now() - mine > 5000 && of(set.unit) && set.unit !== unit) { unit = set.unit; if (S) drawKind(S); } } };
   show("none");
   if (S) drawKind(S);
+  addEventListener("load", () => show(shown || "none"));       // (the scripts after this one have rows of their own, which may come later than what the first look at the cable showed)
 })();

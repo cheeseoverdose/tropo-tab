@@ -129,7 +129,6 @@ class Tab(unittest.TestCase):
         cls.hub = ThreadingHTTPServer(("127.0.0.1", 0), GitHub)
         threading.Thread(target=cls.hub.serve_forever, daemon=True).start()
         os.environ["TROPOTAB_RELEASES"] = "http://127.0.0.1:%d/latest" % cls.hub.server_port
-        os.environ["TROPOTAB_SWPC"] = "http://127.0.0.1:9"      # (nobody: what watches for solar storms would ask NOAA itself)
         cls.radio = None
         if RADIO:
             import stand_in_radio

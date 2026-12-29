@@ -33,7 +33,9 @@ class Here:
         for n in ("ready.json",):
             if os.path.exists(os.path.join(self.files, n)):
                 os.remove(os.path.join(self.files, n))
-        env = dict(os.environ, TROPOTAB_FAKE="fake_tablet", TROPOTAB_FILES=self.files, TROPOTAB_PI=PI,
+        # (what watches for solar storms asks NOAA by itself while the tablet is online: not from a test, unless it says whom)
+        env = dict({"TROPOTAB_SWPC": "http://127.0.0.1:9"}, **os.environ)
+        env.update(TROPOTAB_FAKE="fake_tablet", TROPOTAB_FILES=self.files, TROPOTAB_PI=PI,
                    PYTHONPATH=os.pathsep.join([HERE, os.path.join(TOP, "app", "src", "main", "python")]), PYTHONUNBUFFERED="1")
         self.p = subprocess.Popen([python, "-c", "from tropotab import panel; panel.main()"], env=env, start_new_session=True)
         end = time.monotonic() + 60
@@ -97,6 +99,7 @@ def main():
     ap.add_argument("--files")
     ap.add_argument("--no-radio", action="store_true")
     a = ap.parse_args()
+    os.environ.setdefault("TROPOTAB_SWPC", "https://services.swpc.noaa.gov/products")       # (somebody looks at the page)
     sim, radio = os.path.join(a.firmware, "tests", "host", "navSim"), None
     if not a.no_radio and os.path.exists(sim):
         import stand_in_radio

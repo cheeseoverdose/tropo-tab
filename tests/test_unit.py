@@ -116,6 +116,17 @@ class TestUnit(unittest.TestCase):
         self.until(pg, "document.querySelector('#tab-unit button.on') && document.querySelector('#tab-unit button.on b').innerText === 'All'")
         self.assertEqual(bad, [])
 
+    def test_a_slow_start(self):
+        """What the scripts after the switch put on More is there, however late they come"""
+        h = self.tablet()
+
+        def late(pg):
+            pg.route("**/tab-boards.js", lambda r: (time.sleep(3), r.continue_()))
+        pg, bad = self.page(h, "/", before=late)
+        self.until(pg, "document.readyState === 'complete' && !!S", 30)
+        self.its(self.seen(pg), ANY + NO_RADIO + LILY, "Radio link", photo=("By SSTV", "Over the", "In an email"), pictures=self.SSTV)
+        self.assertEqual(bad, [])
+
     def test_a_t_beam_plugged_in(self):
         h = self.tablet()
         pg, bad = self.page(h, "/")
