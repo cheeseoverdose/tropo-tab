@@ -21,7 +21,8 @@ The app's own code is MIT licensed ([LICENSE](LICENSE)). It carries these, each 
 
 What the Weather tab shows from the internet isn't in the app: the tablet fetches it from who makes it. The storms of the sun's are
 forecast by NOAA's Space Weather Prediction Center (public domain). The rain is RainViewer's, for personal use,
-and New Zealand's in it MetService's; what is predicted with a key of your own is by Rainbow Weather (rainbow.ai). The satellite's pictures are
+and New Zealand's in it MetService's; what is predicted with a key of your own is by Rainbow Weather (rainbow.ai). The wind is
+[weather data by Open-Meteo.com](https://open-meteo.com/) (CC BY 4.0; free for non-commercial use), of ECMWF's forecast (CC BY 4.0); what lies between its places is worked out here. The satellite's pictures are
 the Japan Meteorological Agency's Himawari's: we acknowledge the use of imagery provided by services from NASA's Global Imagery Browse Services
 (GIBS), part of NASA's Earth Science Data and Information System (ESDIS). The ducting maps are © William R. Hepburn, for personal hobby
 use only ([README](README.md#the-weather)).

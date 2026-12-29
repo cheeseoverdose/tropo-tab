@@ -243,6 +243,7 @@ class Panel:
         for name, kind in (("tab.css", "text/css"), ("tab.js", "text/javascript"), ("tab-head.js", "text/javascript"),
                            ("tab-unit.js", "text/javascript"), ("tab-own.js", "text/javascript"), ("tab-save.js", "text/javascript"),
                            ("tab-gps.js", "text/javascript"), ("tab-weather.js", "text/javascript"), ("tab-rain.js", "text/javascript"), ("rain-worker.js", "text/javascript"),
+                           ("tab-wind.js", "text/javascript"),
                            ("tides.js", "text/javascript"), ("tides.json", "application/json"),
                            ("wx-coast.json", "application/json"), ("sea3d-light.js", "text/javascript"), ("sea3d-reader.js", "text/javascript"),
                            ("sea3d-wasm.js", "text/javascript"), ("map-fast.js", "text/javascript"), ("map-worker.js", "text/javascript"),
@@ -331,8 +332,8 @@ class Panel:
 
         @app.route("/api/tab/weather/<part>", methods=["GET", "POST"])
         def api_tab_weather(part):
-            """What the Weather tab shows from the internet: sun, radar, rainbow (POST {"key"}), satellite (?kind=ir or day), ducting
-            (POST {"on"})"""
+            """What the Weather tab shows from the internet: sun, radar, rainbow (POST {"key"}), satellite (?kind=ir or day), wind (?map=n, i
+            or z: which forecasts are here, and that one looked at), ducting (POST {"on"})"""
             w = self.weather
             if part == "sun":
                 return ok(**w.sun_view())
@@ -350,6 +351,8 @@ class Panel:
                 return ok(rainbow=w.bow_view(own))
             if part == "satellite" and request.args.get("kind", "ir") in weather.LAYERS:
                 return ok(**w.satellite(request.args.get("kind", "ir")))
+            if part == "wind" and request.args.get("map", "n") in weather.WIND_MAPS:
+                return ok(**w.wind_view(request.args.get("map", "n")))
             if part == "ducting":
                 if not own:                             # (his licence: shown to whoever has the tablet, passed on to nobody)
                     return ok(on=False, elsewhere=True)
@@ -372,6 +375,13 @@ class Panel:
         @app.route("/tab/rainbow/<int:at>/<int:step>/<int:z>/<int:x>/<int:y>.png")
         def tab_rainbow(at, step, z, x, y):
             return rain(lambda: self.weather.bow_tile(at, step, z, x, y))
+
+        @app.route("/tab/wind/<name>.json")
+        def tab_wind(name):
+            path = self.weather.wind_file(name)
+            if name not in weather.WIND_MAPS or not os.path.exists(path):
+                abort(404)
+            return send_file(path, mimetype="application/json", max_age=86400)
 
         @app.route("/tab/ducting/<name>.png")
         def tab_ducting(name):

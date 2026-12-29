@@ -12,7 +12,7 @@ nav .badge#n-wx { background:var(--warn); }
 @media (max-width: 999px) { nav .badge#n-wx { position:absolute; top:5px; left:calc(50% + 6px); } }
 /* The Weather tab (tab-weather.js) */
 #wx-seg .badge { background:var(--warn); margin-left:5px; }
-@media (max-width: 480px) { #wx-seg button { font-size:13px; padding:6px 1px; } #wx-seg .badge { display:none; } }
+@media (max-width: 480px) { #wx-seg { gap:2px; padding:4px 2px; } #wx-seg button { font-size:12px; padding:6px 0; } #wx-seg .badge { display:none; } }
 body.pc #s-wx.on { columns:auto; max-width:1000px; }
 #wx-warn { border-color:var(--warn); background:#2a2418; font-size:15px; }
 #td-name { font-size:20px; } #td-where { margin:2px 0 12px; }
@@ -32,7 +32,15 @@ body.pc #s-wx.on { columns:auto; max-width:1000px; }
 #td-date { width:auto; font:inherit; font-size:15px; padding:6px 8px; min-height:38px; border-radius:10px; border:1px solid var(--line); background:#0d1115; color:var(--fg); color-scheme:dark; }
 .sky-map { position:relative; margin:0 auto; overflow:hidden; border-radius:10px; background:#05080b; } .sky-map canvas { position:absolute; left:0; top:0; width:100%; height:100%; }
 .sky-say { position:absolute; left:8px; top:8px; right:8px; width:fit-content; padding:5px 10px; border-radius:8px; background:#0b1013d9; color:var(--dim2); font-size:14px; }
-.sky-w { margin:10px 0 0; background:#141a1f; }
+.sky-w { margin:10px 0 0; background:#141a1f; } .sky-where { margin:10px 0 0; }
+/* Where you are, on each of the maps: as on the others, and named. It says "here" three times when a map is opened */
+.sky-me { position:absolute; width:0; height:0; z-index:1; pointer-events:none; }
+.sky-me i { position:absolute; left:-9px; top:-9px; width:18px; height:18px; box-sizing:border-box; border:3px solid #fff; border-radius:50%; background:#1c86ff; box-shadow:0 0 0 1.5px #0b1013b0, 0 1px 5px 2px #0b101380; }
+.sky-me i::after { content:""; position:absolute; left:-9px; top:-9px; width:30px; height:30px; box-sizing:border-box; border:3px solid #4da3ff; border-radius:50%; opacity:0; animation:sky-me 1.5s ease-out 3; }
+@keyframes sky-me { from { transform:scale(.5); opacity:1; } to { transform:scale(2.4); opacity:0; } }
+@media (prefers-reduced-motion: reduce) { .sky-me i::after { animation:none; } }
+.sky-me b { position:absolute; padding:1px 7px; border-radius:7px; background:#0b1013d9; color:#9fceff; font-size:14px; line-height:19px; white-space:nowrap; }
+.sky-me.was i { border-color:#4da3ff; background:#0b1013a0; } .sky-me.was i::after { animation:none; }
 .sky-bar { display:flex; align-items:center; gap:12px; margin-top:10px; } .sky-bar button { flex:none; width:48px; min-height:44px; padding:0; }
 .sky-bar svg { width:22px; height:22px; fill:none; stroke:currentColor; stroke-width:2.2; stroke-linecap:round; stroke-linejoin:round; } .sky-bar input { flex:1; min-width:60px; height:36px; }
 .sky-bar b { flex:none; min-width:112px; text-align:right; font-size:15px; font-variant-numeric:tabular-nums; } .sky-v button { font-size:14px; line-height:1.2; }
@@ -45,6 +53,15 @@ body.pc #s-wx.on { columns:auto; max-width:1000px; }
 .rn-when { flex:none; min-width:96px; text-align:right; } .rn-when b { display:block; } .rn-when small { display:block; min-height:1.3em; color:var(--dim); font-size:13px; } .rn-when small.later { color:#ffc65c; }
 .rn-tag { position:absolute; right:8px; bottom:8px; padding:4px 10px; border-radius:8px; background:#3a2c0ee0; color:#ffc65c; font-size:14px; font-weight:600; }
 .rn-key { display:flex; align-items:center; gap:8px; margin-top:10px; color:var(--dim); font-size:13px; } .rn-key i { flex:1; display:flex; height:9px; border-radius:5px; overflow:hidden; } .rn-key b { flex:1; }
+/* The wind: its colours by km/h and by knots, and what is read off a place */
+.wn-line input::-webkit-slider-runnable-track { background:#43505a; } .wn-line .rn-marks i { width:2px; height:15px; margin-left:-1px; border-radius:1px; background:#56636d; } .sky .sky-bar .wn-line .rn-marks b { color:var(--dim); }
+.wn-key { display:grid; grid-template-columns:44px minmax(0, 1fr); gap:0 8px; align-items:center; margin-top:10px; color:var(--dim); font-size:13px; line-height:18px; font-variant-numeric:tabular-nums; }
+.wn-key > div { position:relative; height:18px; } .wn-key > div span { position:absolute; transform:translateX(-50%); } .wn-key > div .a { transform:none; }
+.wn-key i { position:relative; height:12px; border-radius:6px; } .wn-key u { position:absolute; top:-4px; width:4px; height:20px; margin-left:-2px; border-radius:2px; background:#fff; box-shadow:0 0 0 1.5px #0b1013; }
+.wn-at { display:flex; flex-wrap:wrap; align-items:center; gap:8px 12px; min-height:58px; margin-top:8px; } .wn-at p { flex:1 1 170px; margin:0; } .wn-at b { font-size:16px; line-height:1.3; } .wn-at small { display:block; color:var(--dim2); font-size:13.5px; line-height:1.3; } .wn-at small:first-child { color:var(--dim); }
+.wn-at > button { flex:none; width:40px; min-height:40px; padding:0; font-size:15px; } .wn-at .seg3 { flex:none; margin:0; background:#141a1f; } .wn-at .seg3 button { padding:8px 12px; }
+.wn-at svg { flex:none; width:42px; height:42px; } .wn-at path { fill:#fff; stroke:#0a1014; stroke-width:2.6; stroke-linejoin:round; paint-order:stroke; }
+.wn-pin { position:absolute; width:20px; height:20px; margin:-10px 0 0 -10px; box-sizing:border-box; border:3px solid #fff; border-radius:50%; box-shadow:0 0 0 2px #0a1014, inset 0 0 0 2px #0a1014; pointer-events:none; }
 #rn-form { display:flex; gap:10px; margin:0 0 10px; } #rn-form input { flex:1; min-width:0; } #rn-form button { flex:none; }
 #dk-im { display:block; width:100%; height:auto; min-height:120px; border-radius:8px; background:#fff; touch-action:manipulation; user-select:none; -webkit-user-select:none; }
 .dk-days small { display:block; color:var(--dim); font-size:13px; margin:10px 0 6px; } #dk-past { display:flex; flex-wrap:wrap; gap:6px; }
@@ -56,9 +73,9 @@ body.pc #s-wx.on { columns:auto; max-width:1000px; }
 #sn-kp svg .r { stroke:var(--dim2); stroke-width:1.5; stroke-dasharray:6 4; }
 /* Sideways: the map beside its buttons, and two cards beside each other */
 @media (min-width: 1000px) {
-  .sky { display:grid; grid-template-columns:auto minmax(0, 1fr); gap:0 20px; align-items:start; grid-template-rows:auto auto 1fr; }
-  .sky .sky-map { grid-row:1 / 4; grid-column:1; } .sky .sky-v, .sky .sky-w { grid-column:2; grid-auto-flow:row; margin:0 0 12px; background:#141a1f; } .sky .sky-bar { grid-column:2; flex-wrap:wrap; margin-top:0; }
-  .sky .sky-bar b { order:-1; flex:1 1 100%; text-align:left; font-size:20px; } .sky .rn-when { order:-1; flex:1 1 100%; text-align:left; } .sky .rn-key { grid-column:2; margin:8px 0 14px; }
+  .sky { display:grid; grid-template-columns:auto minmax(0, 1fr); gap:0 20px; align-items:start; grid-template-rows:repeat(7, auto) 1fr; }
+  .sky .sky-map { grid-row:1 / 9; grid-column:1; } .sky .sky-v, .sky .sky-w { grid-column:2; grid-auto-flow:row; margin:0 0 12px; background:#141a1f; } .sky .sky-bar { grid-column:2; flex-wrap:wrap; margin-top:0; }
+  .sky .sky-bar b { order:-1; flex:1 1 100%; text-align:left; font-size:20px; } .sky .rn-when { order:-1; flex:1 1 100%; text-align:left; } .sky .rn-key, .sky .wn-key, .sky .wn-at, .sky .sky-where { grid-column:2; margin:8px 0 14px; }
   #wx-kes, #wx-sun { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:0 20px; align-items:start; } #wx-sun > .note, #wx-kes > .portal { grid-column:1 / 3; } #wx-sun > .card:first-child { grid-row:1 / 3; }
   .td-top { display:grid; grid-template-columns:minmax(0, 5fr) minmax(0, 7fr); gap:0 24px; } .td-top #td-curve { margin-top:0; } .td-day > b { flex-basis:140px; }
   #dk-card { display:grid; grid-template-columns:auto minmax(200px, 1fr); gap:10px 20px; align-items:start; } #dk-card .hd { grid-column:2; grid-row:1; display:block; } #dk-card #dk-im { grid-column:1; grid-row:1 / 4; width:auto; max-width:100%; height:calc(100vh - 190px); min-height:300px; }

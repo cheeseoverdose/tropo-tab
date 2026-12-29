@@ -1,5 +1,5 @@
 // tab-weather.js - the Weather tab, on the bar beside GPS, and its parts under a row of buttons: the Kestrel as it was under
-// More, the tides, the rain radar (web/tab-rain.js), the satellite, William Hepburn's ducting maps, and the sun's storms. It
+// More, the tides, the wind (web/tab-wind.js), the rain radar (web/tab-rain.js), the satellite, William Hepburn's ducting maps, and the sun's storms. It
 // comes after the page's script, tab.js and tides.js, and uses their functions. The tides are worked out here; the rest is
 // asked of the panel (weather.py) while it is looked at, and the radar's and the satellite's pictures straight of who makes them.
 "use strict";
@@ -8,7 +8,7 @@
   const make = html => { const t = document.createElement("template"); t.innerHTML = html.trim(); return t.content.firstChild; };
   const kept = k => { try { return localStorage.getItem(k); } catch (e) { return null; } };
   const keep = (k, v) => { try { if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch (e) { /* no storage */ } };
-  const PARTS = [["kes", "Kestrel"], ["tide", "Tides"], ["rad", "Radar"], ["sat", "Satellite"], ["duct", "Ducting"], ["sun", "Solar"]];
+  const PARTS = [["kes", "Kestrel"], ["tide", "Tides"], ["wind", "Wind"], ["rad", "Radar"], ["sat", "Satellite"], ["duct", "Ducting"], ["sun", "Solar"]];
   const P = {};                         // what each does when it is opened and left: { start, stop }
   let part = PARTS.some(p => p[0] === kept("wx.part")) ? kept("wx.part") : "kes", live = null, online = true;
 
@@ -26,9 +26,16 @@
   const between = (a, b) => keyOf(a) === keyOf(b - 1) ? `from ${hourAt(a)} to ${keyOf(b) === keyOf(a) ? hourAt(b) : "midnight"} ${dayWord(keyOf(a))}` : `from ${fWeek.format(a * 1000)} ${hourAt(a)} to ${fWeek.format(b * 1000)} ${hourAt(b)}`;
   const span = s => { const m = Math.max(1, Math.round(s / 60)), h = Math.floor(m / 60); return h ? h + " h" + (m % 60 ? " " + m % 60 + " min" : "") : m + " min"; };
   const link = (text, url) => { const a = make("<a target='_blank' rel='noreferrer'></a>"); a.textContent = text; a.href = url; return a; };
-  // Where you are: the radio's GPS, else where it last was, else Whitianga
-  const here = () => { if (gfix) { keep("wx.at", JSON.stringify(gfix)); return gfix; }
-    try { const v = JSON.parse(kept("wx.at")); if (v && isFinite(v.lat) && isFinite(v.lon)) return v; } catch (e) { /* none */ } return { lat: -36.8333, lon: 175.7, guess: true }; };
+  // Where you are: { lat, lon, live: true } while a GPS says it (the radio's, the tablet's own or a phone's: tab-gps.js), else where one last did
+  // { lat, lon, t }, else null. The tides go by Whitianga then
+  let put = 0;
+  function spot() {
+    const L = window.drawGpsLink.L || {}, i = L.info || {}, live = !!gfix && (i.flags || []).includes("fix") && (!!L.from || ["connected", "copying", "up to date"].includes(L.state));
+    if (live && Math.abs(Date.now() - put) > 60000) { put = Date.now(); keep("wx.at", JSON.stringify({ lat: gfix.lat, lon: gfix.lon, t: Math.round(now()) })); }
+    if (gfix) return live ? { lat: gfix.lat, lon: gfix.lon, live } : { lat: gfix.lat, lon: gfix.lon, t: (i.fix || {}).time || null };
+    try { const v = JSON.parse(kept("wx.at")); if (v && isFinite(v.lat) && isFinite(v.lon)) return { lat: v.lat, lon: v.lon, t: v.t || null }; } catch (e) { /* none */ } return null;
+  }
+  const here = () => spot() || { lat: -36.8333, lon: 175.7, guess: true };
 
   // --- Its place: on the bar, and no longer a row under More ---
   const button = make(`<button data-s="s-wx" id="tab-wx"><svg viewBox="0 0 24 24"><path d="M7.200 19.500h9.300a3.700 3.700 0 0 0 .6-7.350 5.400 5.400 0 0 0-10.300-1.250A4.350 4.350 0 0 0 7.200 19.500z"/>
@@ -175,17 +182,18 @@
     }
     return (url, wanted, open) => new Promise((done, not) => { wait.push({ url, open, wanted, done, not }); more(); });
   }
-  const rainPicture = from(95), spacePicture = from(Infinity);
+  const rainPicture = from(95), spacePicture = from(Infinity), MAPS = {};
 
   // The map in its card, with the views to choose from above it and a bar with the time below. kind: "rad" or "sat"; o: its colours, merc for a
-  // Mercator map, cover(ctx, frame, wanted) to draw where no radar sees once can() says so; show(other): it has to be drawn anew, for another view
+  // Mercator map, cover(ctx, frame, wanted) to draw where no radar sees once can() says so, tall: how much of an upright screen's height it may have;
+  // show(other): it has to be drawn anew, for another view. Where you are is on each of them
   function chart(kind, o, show) {
-    const box = $("wx-" + kind), card = make(`<div class="card sky"><div class="seg3 sky-v"></div><div class="sky-map"><canvas></canvas><canvas></canvas><canvas></canvas><div class="sky-say" hidden></div></div>
-      <div class="sky-bar"><button class="sky-play" aria-label="Play or stop"><svg viewBox="0 0 24 24"><path></path></svg></button><input type="range" min="0" max="0" value="0" aria-label="${o.slide}"><b></b></div></div>`);
+    const box = $("wx-" + kind), card = make(`<div class="card sky"><div class="seg3 sky-v"></div><div class="sky-map"><canvas></canvas><canvas></canvas><canvas></canvas><div class="sky-me" hidden><i></i><b></b></div><div class="sky-say" hidden></div></div>
+      <div class="sky-bar"><button class="sky-play" aria-label="Play or stop"><svg viewBox="0 0 24 24"><path></path></svg></button><input type="range" min="0" max="0" value="0" aria-label="${o.slide}"><b></b></div><p class="note sky-where" hidden></p></div>`);
     box.append(card);
-    const [views, map, bar] = card.children, [under, mid, over] = map.children, say = map.lastChild, play = bar.children[0], slide = bar.children[1], label = bar.children[2];
-    let fixed = "", covered = false;
-    const C = { box, card, map, under, mid, over, say, bar, play, slide, label, view: VIEWS[kept("wx." + kind)] ? kept("wx." + kind) : "n", W: 0, H: 0 };
+    const [views, map, bar, where] = card.children, [under, mid, over, me] = map.children, say = map.lastChild, play = bar.children[0], slide = bar.children[1], label = bar.children[2];
+    let covered = false;
+    const C = { box, card, map, under, mid, over, me, say, bar, play, slide, label, boxes: [], view: VIEWS[kept("wx." + kind)] ? kept("wx." + kind) : "n", W: 0, H: 0 };
     for (const [k, v] of Object.entries(VIEWS)) { const b = make("<button></button>"); b.dataset.v = k; b.textContent = v.name; b.onclick = () => { C.view = k; keep("wx." + kind, k); show(true); }; views.append(b); }
     const box_ = () => VIEWS[C.view].box, Y = la => o.merc ? mercY(la) : la;
     C.X = lo => (lo - box_()[0]) / (box_()[2] - box_()[0]) * C.W; C.Y = la => (Y(box_()[3]) - Y(la)) / (Y(box_()[3]) - Y(box_()[1])) * C.H;
@@ -193,7 +201,7 @@
     C.marks = () => { for (const b of views.children) b.classList.toggle("on", b.dataset.v === C.view); };
     C.playing = on => play.querySelector("path").setAttribute("d", on ? "M8 5v14M16 5v14" : "M8 5l11 7-11 7z");
     C.size = () => {
-      const [x0, y0, x1, y1] = box_(), tall = (Y(y1) - Y(y0)) / (x1 - x0) / (o.merc ? 1 : Math.cos((y0 + y1) / 2 * Math.PI / 180)), most = innerWidth >= 1000 ? innerHeight - 170 : innerWidth > innerHeight ? innerHeight - 230 : innerHeight * 0.62;
+      const [x0, y0, x1, y1] = box_(), tall = (Y(y1) - Y(y0)) / (x1 - x0) / (o.merc ? 1 : Math.cos((y0 + y1) / 2 * Math.PI / 180)), most = innerWidth >= 1000 ? innerHeight - 170 : innerWidth > innerHeight ? innerHeight - 230 : innerHeight * (o.tall || 0.62);
       let w = card.clientWidth - (innerWidth >= 1000 ? 288 : 28); if (w * tall > most) w = Math.max(200, most / tall);
       const k = Math.min(devicePixelRatio || 1, 1.5), a = Math.round(w * k), b = Math.round(w * tall * k);
       if (a === C.W && b === C.H) return false;
@@ -208,18 +216,37 @@
       u.beginPath(); for (const r of coast.lakes) path(u, r); u.fillStyle = o.sea; u.fill();
       v.lineJoin = "round"; v.beginPath(); for (const r of coast.land) path(v, r); for (const r of coast.lakes) path(v, r);
       if (o.halo) { v.strokeStyle = o.halo; v.lineWidth = 2.6 * px; v.stroke(); } v.strokeStyle = o.line; v.lineWidth = 1.1 * px; v.stroke();
-      v.font = `600 ${Math.round(12.5 * px)}px sans-serif`; v.textBaseline = "middle";
+      v.font = `600 ${Math.round(12.5 * px)}px sans-serif`; v.textBaseline = "middle"; C.boxes = [];
       const dot = (x, y, r, fill) => { v.beginPath(); v.arc(x, y, r * px, 0, 7); v.fillStyle = fill; v.strokeStyle = "#000b"; v.lineWidth = 2 * px; v.stroke(); v.fill(); };
       for (const [name, la, lo, on, way_] of coast.towns) if (on.includes(view)) {
         const x = X_(lo), y = Y_(la), w = v.measureText(name).width, over = way_ === "a" || way_ === "b", b = y + (way_ === "a" ? -13 : way_ === "b" ? 14 : 0) * px;
         const a = over ? Math.max(3 * px, Math.min(W - w - 3 * px, x - w / 2)) : (way_ === "r" ? x + w + 8 * px < W : x - w - 8 * px < 0) ? x + 6 * px : x - 6 * px - w;
+        C.boxes.push([a, b - 8 * px, a + w, b + 8 * px], [x - 4 * px, y - 4 * px, x + 4 * px, y + 4 * px]);
         dot(x, y, 2.2, "#fff"); v.strokeStyle = "#000b"; v.lineWidth = 3 * px; v.strokeText(name, a, b); v.fillStyle = "#e6eee9"; v.fillText(name, a, b); }
-      if (gfix && X_(gfix.lon) > 0 && X_(gfix.lon) < W && Y_(gfix.lat) > 0 && Y_(gfix.lat) < H) dot(X_(gfix.lon), Y_(gfix.lat), 4.5, "#66bb6a");
-      fixed = gfix ? gfix.lat.toFixed(3) + "," + gfix.lon.toFixed(3) : "";
-      covered = false; C.cover();
+      covered = false; C.cover(); C.moved();
     };
     C.cover = () => { if (o.cover && !covered && o.can()) { covered = true; o.cover(under.getContext("2d"), C.frame(), () => live === kind); } };
-    C.moved = () => { if (coast && (gfix ? gfix.lat.toFixed(3) + "," + gfix.lon.toFixed(3) : "") !== fixed) C.base(); };    // the position has
+    // Where you are: the blue dot of the other maps, by its name, which goes where no town's is; a ring where you only were
+    C.on = p => { const x = p ? C.X(p.lon) / C.W : -1, y = p ? C.Y(p.lat) / C.H : -1; return x > 0 && x < 1 && y > 0 && y < 1 ? [x, y] : null; };
+    C.moved = () => {
+      if (!C.W) return;
+      const p = spot(), at = C.on(p), was = !!p && !p.live, name = me.lastChild;
+      hid(me, !at); hid(where, !!at && !was);
+      if (!p) txt(where, "Where you are shows here once there is a position: the radio's GPS, the tablet's own or a phone's. GPS, Your position, says how they are.");
+      else if (!at) { const o = Object.entries(VIEWS).filter(([k, v]) => k !== C.view && p.lon > v.box[0] && p.lon < v.box[2] && p.lat > v.box[1] && p.lat < v.box[3]).map(([, v]) => v.name)[0];
+        txt(where, (was ? "Where you were last is off this map" : "You are off this map") + (o ? ": " + o + " has it." : ".")); }
+      else if (was) txt(where, "The ring is where you were" + (p.t ? " " + ago(now() - p.t) : " last") + ". No GPS has a position now.");
+      if (!at) return;
+      const w = map.clientWidth, h = map.clientHeight, x = at[0] * w, y = at[1] * h, k = w / C.W;
+      cls(me, was ? "sky-me was" : "sky-me"); me.style.left = x.toFixed(1) + "px"; me.style.top = y.toFixed(1) + "px";
+      txt(name, was ? "You were here" : "You");
+      const a = name.offsetWidth, b = name.offsetHeight, over_ = (l, t) => (l < 2 || t < 2 || l + a > w - 2 || t + b > h - 2 ? 1e4 : 0) +
+        C.boxes.reduce((n, [x0, y0, x1, y1]) => n + Math.max(0, Math.min(l + a, x1 * k) - Math.max(l, x0 * k)) * Math.max(0, Math.min(t + b, y1 * k) - Math.max(t, y0 * k)), 0);
+      const best = [0, 7, 14].flatMap(o => [[14 + o, -b / 2], [-14 - o - a, -b / 2], [-a / 2, -15 - o - b], [-a / 2, 15 + o], [10 + o, -11 - o - b], [10 + o, 11 + o], [-10 - o - a, -11 - o - b], [-10 - o - a, 11 + o]])
+        .map(([l, t]) => [over_(x + l, y + t), l, t]).reduce((m, c) => c[0] < m[0] - 1 ? c : m);
+      name.style.left = Math.round(best[1]) + "px"; name.style.top = Math.round(best[2]) + "px";
+      C.mine = [x + best[1], y + best[2], x + best[1] + a, y + best[2] + b].map(v => v / k);
+    };
     // Everything of it for the size and the view it has now; false when the coast didn't come
     C.lay = async () => {
       C.marks();
@@ -228,7 +255,7 @@
       C.size(); C.base(); return true;
     };
     addEventListener("resize", () => { if (live === kind && coast && C.size()) show(true); });
-    return C;
+    return MAPS[kind] = C;
   }
 
   // Pictures as they come over that map, one after another: kind "rad" or "sat". frames(way) gives { list: [{ t }] }, the newest last
@@ -314,8 +341,9 @@
     cover(u, v, wanted) { const c = document.createElement("canvas"); c.width = v.W; c.height = v.H; const z = Math.min(5, VIEWS[v.view].z);
       tiles(c.getContext("2d"), v, z, (x, y) => `${radarHost}/v2/coverage/0/512/${z}/${x}/${y}/0/0_0.png`, wanted).then(ok => { if (ok && u.canvas.width === v.W && wanted()) { u.globalAlpha = 0.45; u.drawImage(c, 0, 0); u.globalAlpha = 1; } }); } };
   const RADAR_BY = () => note("Radar pictures from ", link("RainViewer", "https://www.rainviewer.com/"), ", New Zealand's from MetService. Coast: LINZ (CC BY 4.0) and Natural Earth.");
-  P.rad = {};
-  window.tabWeather = { VIEWS, RADAR, RADAR_BY, api, make, kept, keep, note, link, chart, offline, said, clockAt, now, online: () => online, live: () => live,
+  P.rad = {}; P.wind = {};
+  window.tabWeather = { VIEWS, RADAR, RADAR_BY, api, make, kept, keep, note, link, chart, offline, said, clockAt, hourAt, keyOf, dayText, week: t => fWeek.format(t * 1000), spot, mercY, now, online: () => online, live: () => live,
+    towns: () => coast ? coast.towns : [], MAPS,
     put(kind, does) { P[kind] = does; if (live === kind) does.start(); },
     plain() { sky("rad", Object.assign({}, RADAR, { alpha: 0.9, again: 240000, needs: "The radar needs it.", none: "RainViewer's pictures didn't come. Trying again in a minute.", slide: "Which picture",
       async frames() { const j = await RADAR.list(); return { host: j.host, list: j.frames.map(([t, path]) => ({ t, path })) }; },
@@ -467,8 +495,9 @@
   }
 
   // --- From the page and from tab.js ---
-  const went = window.go;
+  const went = window.go, linked = window.drawGpsLink;
   window.go = (id, quiet) => { went(id, quiet); turn(); };
+  window.drawGpsLink = L => { linked(L); spot(); };                    // where you are is remembered on whichever page
   document.addEventListener("visibilitychange", turn);
   window.tropoWx = {
     part: () => part,

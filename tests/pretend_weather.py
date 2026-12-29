@@ -1,10 +1,11 @@
 # pretend_weather.py - the services the Weather tab asks (tropotab/weather.py), pretend and on this computer: NOAA's storms, RainViewer's
-# list and tiles, Rainbow Weather's prediction, NASA's times and pictures, and the DX Info Centre with maps that anybody can see are not
-# William Hepburn's. The answers have the shape the real ones had in December 2026.
+# list and tiles, Rainbow Weather's prediction, Open-Meteo's wind, NASA's times and pictures, and the DX Info Centre with maps that anybody
+# can see are not William Hepburn's. The answers have the shape the real ones had in December 2026, or that their makers describe.
 #
 #   with pretend_weather.Sky() as sky: os.environ.update(sky.env)    then .storm, .made, .down change what it gives; .asked is what was asked
 
 import calendar
+import gzip
 import io
 import json
 import math
@@ -85,6 +86,17 @@ def rain(when, z, x, y, size, shade):
     return im
 
 
+# The wind: a west wind, and a low that comes in from the Tasman and turns as they do down here, with the clock
+def wind(when, la, lo):
+    """(km/h, the degrees it comes from, in gusts) there at that time; when: hours from now"""
+    x, y = (lo - (168.0 + 0.3 * when)) * 0.8, la + 38.6          # from the low's middle, in degrees of latitude: east and north
+    r = math.hypot(x, y) or 1e-9
+    v = 78 * r / 2.6 * math.exp((1 - (r / 2.6) ** 2) / 2)
+    u, w = 14 + v * y / r, 3 - v * x / r                        # to the east, to the north
+    s = math.hypot(u, w)
+    return s, (math.degrees(math.atan2(u, w)) + 180) % 360, s * 1.4 + 3
+
+
 class Sky:
     def __init__(self):
         self.storm, self.now_g, self.made, self.down = (), "0", "v20261228", set()
@@ -95,6 +107,9 @@ class Sky:
         self.key, self.used = "a-key-of-mine-123", 0            # Rainbow Weather's; what was asked with it
         self.free = 10000                       # and how much it gives for nothing
         self.foreign = True                     # RainViewer's tiles may be looked into by a page from elsewhere
+        self.places, self.enough = 0, None      # what was asked of Open-Meteo; and that it has had enough: "Minutely", "Hourly" or "Daily"
+        self.lately, self.minute = [], (600, 0.0)               # [(when, how many)]; no more than so many places in so many seconds (0: any)
+        self.models, self.gusts = ("ecmwf_ifs", ""), True
         self.asked = []
         sky = self
 
@@ -117,7 +132,7 @@ class Sky:
         self.server = ThreadingHTTPServer(("127.0.0.1", 0), Answers)
         self.at = "http://127.0.0.1:%d" % self.server.server_port
         self.env = {"TROPOTAB_SWPC": self.at + "/swpc", "TROPOTAB_RADAR": self.at + "/rain.json", "TROPOTAB_GIBS": self.at + "/gibs",
-                    "TROPOTAB_DUCTING": self.at + "/dx", "TROPOTAB_RAINBOW": self.at + "/bow"}
+                    "TROPOTAB_DUCTING": self.at + "/dx", "TROPOTAB_RAINBOW": self.at + "/bow", "TROPOTAB_WIND": self.at + "/wind"}
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
 
     def __enter__(self):
@@ -156,6 +171,8 @@ class Sky:
             if (now - t) // 600 in self.gone:
                 im = Image.new("RGBA", (512, 512))
             return r.say(self.file(im), "image/png", **({} if self.foreign else {"Access_Control_Allow_Origin": "https://elsewhere.example"}))
+        if p == "/wind":
+            return self.blows(r, q)
         if p.startswith("/bow/"):
             if r.headers.get("Ocp-Apim-Subscription-Key") != self.key:
                 return r.say(b'{ "statusCode": 401, "message": "Access denied" }', "application/json", 401)
@@ -215,6 +232,37 @@ class Sky:
                 more["Last_Modified"] = time.strftime("%a, %d %b %Y 18:05:00 GMT", time.gmtime(time.time() - back * 86400))
             return r.say(self.file(im), "image/png", **more)
         return r.say(b"no such page", "text/plain", 404)
+
+    def blows(self, r, q):
+        """Open-Meteo's answer: a place's, or a list of them, each with its hours from this one on"""
+        def no(why, code=400):
+            return r.say(json.dumps({"error": True, "reason": why}).encode(), "application/json", code)
+        la, lo = [float(v) for v in q["latitude"].split(",")], [float(v) for v in q["longitude"].split(",")]
+        what, n = q["hourly"].split(","), int(q["forecast_hours"])
+        if len(r.path) > 8000 or not 0 < len(la) == len(lo) <= 1000:
+            return no("Parameter 'latitude' and 'longitude' must have the same number of elements")
+        if q.get("models", "") not in self.models:
+            return no("Data corrupted at path ''. Cannot initialize MultiDomains from invalid String value %s." % q["models"])
+        if set(what) != {"wind_speed_10m", "wind_direction_10m", "wind_gusts_10m"} or q["timeformat"] != "unixtime" or q["cell_selection"] != "nearest":
+            return no("Data corrupted at path ''. Cannot initialize ForecastVariable from invalid String value.")
+        now = time.monotonic()
+        self.lately = [(t, n_) for t, n_ in self.lately if now - t < self.minute[1]]
+        enough = self.enough or sum(n_ for _, n_ in self.lately) >= self.minute[0] and "Minutely"
+        if enough:
+            return no("%s API request limit exceeded. Please try again %s." % (enough, {"Minutely": "in one minute", "Hourly": "in the next hour", "Daily": "tomorrow"}[enough]), 429)
+        self.places += len(la)
+        self.lately.append((now, len(la)))
+        t0, out = int(time.time() // 3600 * 3600), []
+        for i, (a, o) in enumerate(zip(la, lo)):
+            rows = [wind((t0 + 3600 * h - time.time()) / 3600, a, o) for h in range(n)]
+            out.append(dict({"location_id": i} if i else {}, latitude=round(a, 2), longitude=round(o, 2), generationtime_ms=0.1, utc_offset_seconds=0, timezone="GMT",
+                            timezone_abbreviation="GMT", elevation=0.0, hourly_units={"time": "unixtime", "wind_speed_10m": "km/h", "wind_direction_10m": "°", "wind_gusts_10m": "km/h"},
+                            hourly={"time": [t0 + 3600 * h for h in range(n)], "wind_speed_10m": [round(v[0], 1) for v in rows], "wind_direction_10m": [round(v[1]) for v in rows],
+                                    "wind_gusts_10m": [round(v[2], 1) if self.gusts else None for v in rows]}))
+        data = json.dumps(out if len(out) > 1 else out[0]).encode()
+        if "gzip" in (r.headers.get("Accept-Encoding") or ""):
+            return r.say(gzip.compress(data), "application/json", Content_Encoding="gzip")
+        return r.say(data, "application/json")
 
     @staticmethod
     def newest():

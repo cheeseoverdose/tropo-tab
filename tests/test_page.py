@@ -287,7 +287,7 @@ class TestPage(Pages):
         self.assertEqual(pg.evaluate("document.querySelector('#ct-list b').textContent"), "Sam")
         self.assertIn("on T-Display P4", pg.evaluate("document.querySelector('#ct-list small').textContent"))
         self.until(pg, "S.unread.chat === 0 && document.getElementById('n-msg').hidden", 15)
-        pg.locator("#ct-name").fill("Nathan")
+        pg.locator("#ct-name").fill("Kim")
         pg.locator("#ct-text").fill("Bring bait <b>please</b> \U0001f41f")
         pg.locator("#ct-send").tap()
         self.until(pg, "document.querySelectorAll('#ct-list .bub.out').length === 1")
@@ -295,7 +295,7 @@ class TestPage(Pages):
         while len(p4.state()["posts"]) < 2 and time.monotonic() < end:
             time.sleep(0.05)
         p = p4.state()["posts"][-1]
-        self.assertEqual((p["who"], p["what"], p["text"]), ("Nathan", "tablet", "Bring bait <b>please</b> \U0001f41f"))
+        self.assertEqual((p["who"], p["what"], p["text"]), ("Kim", "tablet", "Bring bait <b>please</b> \U0001f41f"))
         self.assertEqual(pg.evaluate("[document.getElementById('ct-text').value, document.querySelector('#ct-list .out span').textContent]"), ["", p["text"]])
         # Photos: one that is on the phone or the tablet, one from the P4, and one of the camera's
         def photo(colour, size=(1600, 1200)):
@@ -312,7 +312,7 @@ class TestPage(Pages):
         while not (p4.state()["posts"][-1]["photo"] or {}).get("here") and time.monotonic() < end:
             time.sleep(0.05)
         p = p4.state()["posts"][-1]
-        self.assertEqual((p["text"], p["who"], p["photo"]), ("", "Nathan", {"w": 1280, "h": 960, "here": True}))
+        self.assertEqual((p["text"], p["who"], p["photo"]), ("", "Kim", {"w": 1280, "h": 960, "here": True}))
         self.assertGreater(Image.open(io.BytesIO(p4.photo(p["id"]))).getpixel((600, 400))[2], 180)
         p4.post("What is this?", who="Sam", photo=photo((190, 90, 20), (900, 1600)))
         self.until(pg, "(i => i && i.naturalWidth === 360 && i.naturalHeight === 640)(document.querySelector('#ct-list .bub:not(.out) img'))", 15)
@@ -350,7 +350,7 @@ class TestPage(Pages):
             pg.locator("#ct-list .out a.del").first.tap()
             pg.locator("#ask-ok").tap()
             self.until(pg, "document.querySelectorAll('#ct-list .bub.out').length === %d" % left, 10)
-        self.assertNotIn("Nathan", [p["who"] for p in p4.state()["posts"]])
+        self.assertNotIn("Kim", [p["who"] for p in p4.state()["posts"]])
         self.assertEqual(bad, [])
 
     @staticmethod
@@ -505,6 +505,286 @@ class TestPage(Pages):
         pg.locator("#wx-rad .sky-play").tap()
         self.assertIn("newest", pg.locator("#wx-rad .sky-bar b").inner_text())
         self.assertTrue(any(a.endswith("/2/1_1.png") for a in sky.asked))
+        self.assertEqual(bad, [])
+
+    BOXES = {"n": (174.4, -38.65, 178.8, -35.95), "i": (171.9, -41.85, 179.1, -34.25), "z": (160.2, -47.9, 179.9, -30.5)}
+
+    @staticmethod
+    def on(box, lat, lon, merc=True):
+        """Where that is on one of the weather's maps: across and down, 0 to 1"""
+        y = (lambda d: math.asinh(math.tan(math.radians(d)))) if merc else (lambda d: d)
+        return (lon - box[0]) / (box[2] - box[0]), (y(box[3]) - y(lat)) / (y(box[3]) - y(box[1]))
+
+    @staticmethod
+    def at(box, x, y):
+        """... and the other way: (latitude, longitude)"""
+        a, b = (math.asinh(math.tan(math.radians(d))) for d in (box[3], box[1]))
+        return math.degrees(math.atan(math.sinh(a + (b - a) * y))), box[0] + (box[2] - box[0]) * x
+
+    def test_the_wind_map(self):
+        """The colour is the one that the legend has for the wind there, and the arrows point where it blows to: now, at any hour of the slider's,
+        and while it is played; it is read off where you are, and where the map is tapped; gusts; and each of the three maps"""
+        sky = pretend_weather.Sky()
+        self.addCleanup(sky.__exit__)
+        you = (-37.45, 176.9)
+        with mock.patch.dict(os.environ, sky.env):
+            h = self.tablet(online=True, free=False, gps={"has": True, "seen": 9, "used": 8, "fix": {"lat": you[0], "lon": you[1]}})
+        pg, bad = self.page(h, "/")
+        self.until(pg, "typeof tropoWind !== 'undefined' && !!gfix")
+        pg.locator("#tab-wx").tap()
+        pg.locator("#wx-seg [data-p=wind]").tap()
+        self.until(pg, "!!tropoWind.state().span", 20)
+        t0 = pg.evaluate("tabWeather.MAPS.wind && fetch('/tab/wind/n.json').then(r => r.json()).then(j => j.at)")
+        self.assertLess(abs(t0 - time.time()), 30)
+        steps = [(v, tuple(int(c[i:i + 2], 16) for i in (0, 2, 4))) for v, c in pg.evaluate("tropoWind.STEPS")]
+        ramp = [(v / 2, tuple(a[i] + (b[i] - a[i]) * (v / 2 - p) / (q - p) for i in range(3))) for (p, a), (q, b) in zip(steps, steps[1:]) for v in range(2 * p, 2 * q)]
+        blows = lambda t, la, lo: pretend_weather.wind((t - t0) / 3600, la, lo)                                               # noqa: E731
+
+        def shot():
+            pg.evaluate("void scrollTo(0, 0)")                  # (out from under the page's head)
+            return Image.open(io.BytesIO(pg.locator("#wx-wind .sky-map").screenshot())).convert("RGB")
+
+        def strong(im, x, y):
+            """How strong the wind is by the colour there: of the dots round about that are of the legend's colours, the middle one"""
+            got = []
+            for dx in range(-16, 17, 2):
+                for dy in range(-16, 17, 2):
+                    c = im.getpixel((min(im.width - 1, max(0, int(x * im.width) + dx)), min(im.height - 1, max(0, int(y * im.height) + dy))))
+                    far, v = min((sum(abs(a - b) for a, b in zip(c, r)), v) for v, r in ramp)
+                    if far < 12:
+                        got.append(v)
+            self.assertGreater(len(got), 60)
+            return sorted(got)[len(got) // 2]
+
+        def arrow(im, x, y):
+            """Which way the arrow there points, in degrees; None when it isn't all on the map, or under your own name"""
+            a = np.asarray(im).astype(int)
+            n, cx, cy = 20, int(x * im.width), int(y * im.height)
+            if not (n < cx < im.width - n and n < cy < im.height - n):
+                return None
+            ys, xs = np.nonzero(a[cy - n:cy + n, cx - n:cx + n].min(axis=2) > 225)
+            if not 30 < len(xs) < 330 or np.hypot(xs - n, ys - n).max() > 19.5 or np.hypot(xs.mean() - n, ys.mean() - n) > 5:
+                return None
+            xs, ys = xs - xs.mean(), ys - ys.mean()
+            w, v = np.linalg.eigh(np.cov(xs, ys))
+            along = xs * v[0, 1] + ys * v[1, 1]                 # (the head is the heavy end)
+            sign = -1 if (along.max() + along.min()) / 2 > 0 else 1
+            return math.degrees(math.atan2(sign * v[0, 1], -sign * v[1, 1])) % 360
+
+        def holds(view, t, gust=False):
+            """The colours and the arrows of the picture that is there are the pretend wind's at that time"""
+            im, box, seen = shot(), self.BOXES[view], 0
+            if os.environ.get("KEEP"):
+                pg.screenshot(path=os.path.join(os.environ["KEEP"], "wind-%s-%d%s.png" % (view, round((t - t0) / 3600), "-gusts" if gust else "")), full_page=True)
+            for x, y in ((0.08, 0.12), (0.5, 0.08), (0.93, 0.2), (0.6, 0.45), (0.95, 0.9), (0.1, 0.9)):
+                s, _, g = blows(t, *self.at(box, x, y))
+                self.assertAlmostEqual(strong(im, x, y), min(119, g if gust else s), delta=5, msg=(view, round((t - t0) / 3600), x, y))
+            clear = "for (const k of ['over', 'me', 'say']) tabWeather.MAPS.wind[k].style.visibility = '%s'"
+            pg.evaluate(clear % "hidden")                       # (the coast is as white as they are)
+            im = shot()
+            pg.evaluate(clear % "")
+            for x, y in pg.evaluate("tropoWind.state().arrows"):
+                way, (s, d, _) = arrow(im, x, y), blows(t, *self.at(box, x, y))
+                if way is not None and s > 5:
+                    seen += 1
+                    self.assertLess(abs((way - d - 180 + 180) % 360 - 180), 16, (view, round((t - t0) / 3600), x, y, way, d))
+            self.assertGreater(seen, 0.7 * pg.evaluate("tropoWind.state().arrows.length"))
+        said = lambda: pg.locator("#wx-wind .wn-at p").inner_text().replace("\u00a0", " ").split("\n")                         # noqa: E731
+        clock = lambda: pg.locator("#wx-wind .rn-when").inner_text().strip().split("\n")                                       # noqa: E731
+        points = ("north", "north-east", "east", "south-east", "south", "south-west", "west", "north-west")
+
+        def reads(t, where, name):
+            """What is read off that place at that time"""
+            s, d, g = blows(t, *where)
+            a, b, c = said()
+            self.assertRegex(a, "^" + name + "$")
+            m = re.fullmatch(r"(\d+) km/h from the ([a-z-]+)", b), re.fullmatch(r"(\d+) knots, gusts (\d+) km/h \((\d+) knots\)", c)
+            self.assertTrue(all(m), (b, c))
+            self.assertAlmostEqual(int(m[0][1]), s, delta=2)
+            self.assertLess(abs((points.index(m[0][2]) * 45 - d + 180) % 360 - 180), 25)
+            for got, want in ((m[1][1], s / 1.852), (m[1][2], g), (m[1][3], g / 1.852)):
+                self.assertAlmostEqual(int(got), want, delta=2.5)
+        self.assertEqual((pg.evaluate("tropoWind.state().at"), clock()[0]), (None, "Now"))
+        holds("n", time.time())
+        reads(time.time(), you, "Where you are")
+        # Any hour: it goes to the full one when the slider is let go; and back to now
+        slide, hour = pg.locator("#wx-wind input[type=range]"), lambda n: int(t0 // 3600 + n) * 3600
+        for n in (14, 26, 119):
+            slide.evaluate("(e, t) => { e.value = t; e.dispatchEvent(new Event('input')); }", hour(n) + 1100)
+            self.assertEqual(pg.evaluate("tropoWind.state().at"), hour(n) + 1100)
+            slide.evaluate("e => e.dispatchEvent(new Event('change'))")
+            self.assertEqual(pg.evaluate("tropoWind.state().at"), hour(n))
+            nz = pg.evaluate("t => [new Intl.DateTimeFormat('en-NZ', { timeZone: 'Pacific/Auckland', hour: 'numeric', hour12: true }).format(t * 1000), new Intl.DateTimeFormat('en-NZ', { timeZone: 'Pacific/Auckland', weekday: 'short' }).format(t * 1000)]", hour(n))
+            self.assertEqual(clock()[0], nz[0])
+            self.assertTrue(clock()[1].startswith(nz[1]) or clock()[1] in ("Today", "Tomorrow"), clock())
+            holds("n", hour(n))
+            reads(hour(n), you, "Where you are")
+        for late in (0, 300, 2700, 3900):                       # (let go at its left end, that is now at any minute of the hour)
+            if late:
+                pg.evaluate("s => { const d = Date.now; Date.now = () => d() + 1000 * s; tropoWind.paint(); Date.now = d; }", late)
+            slide.evaluate("(e, s) => { const d = Date.now; Date.now = () => d() + 1000 * s; e.value = 0; for (const n of ['input', 'change']) e.dispatchEvent(new Event(n)); window.got = [tropoWind.state().at, document.querySelector('#wx-wind .rn-when b').textContent]; Date.now = d; }", late)
+            self.assertEqual(pg.evaluate("got"), [None, "Now"], late)
+        pg.evaluate("tropoWind.paint()")
+        # Played, four hours a second, and stopped at a full hour
+        play = pg.locator("#wx-wind .sky-play")
+        play.tap()
+        time.sleep(1.5)
+        a = pg.evaluate("tropoWind.state()")
+        self.assertTrue(a["playing"] and time.time() + 2 * 3600 < a["at"] < time.time() + 9 * 3600, a)
+        play.tap()
+        a = pg.evaluate("tropoWind.state()")
+        self.assertEqual((a["playing"], a["at"] % 3600), (False, 0))
+        # A finger on the map: the wind there, by the nearest town's name, with a ring; the cross takes it off, and so does one on yourself
+        pg.evaluate("t => tropoWind.to(t)", hour(8))
+        b = pg.locator("#wx-wind .sky-map").bounding_box()
+        there = (-36.25, 177.6)
+        tap = lambda la, lo: (lambda x, y: pg.touchscreen.tap(b["x"] + x * b["width"], b["y"] + y * b["height"]))(*self.on(self.BOXES["n"], la, lo))        # noqa: E731
+        tap(*there)
+        self.until(pg, "!document.querySelector('.wn-pin').hidden", 5)
+        reads(hour(8), there, "16[0-3] km north-west of Hicks Bay")
+        tap(-37.78, 175.30)
+        self.assertEqual(said()[0], "Hamilton")
+        pg.locator(".wn-at > button").tap()
+        self.assertTrue(pg.evaluate("document.querySelector('.wn-pin').hidden && document.querySelector('.wn-at > button').hidden"))
+        reads(hour(8), you, "Where you are")
+        tap(*there)
+        tap(*you)
+        self.assertEqual((said()[0], pg.evaluate("tropoWind.state().picked")), ("Where you are", None))
+        # Gusts, which are kept to on the other maps
+        pg.locator("#wx-wind [data-w=gust]").tap()
+        holds("n", hour(8), gust=True)
+        reads(hour(8), you, "Where you are")
+        self.assertEqual(sky.places, 442)
+        pg.locator("#wx-wind [data-v=i]").tap()
+        self.until(pg, "tropoWind.state().maps.includes('i')", 20)
+        holds("i", hour(8), gust=True)
+        pg.locator("#wx-wind [data-w=wind]").tap()
+        holds("i", hour(8))
+        pg.locator("#wx-wind [data-v=z]").tap()
+        self.until(pg, "tropoWind.state().maps.includes('z')", 20)
+        holds("z", hour(8))
+        reads(hour(8), you, "Where you are")                    # (of the finest forecast there is of that place: the near map's)
+        self.assertEqual(sky.places, 442 + 374 + 360)
+        self.assertIn("Weather data by Open-Meteo.com (CC BY 4.0), from the worldwide model of the European weather centre", pg.locator("#wx-wind > .note").last.inner_text())
+        self.assertEqual(bad, [])
+        # Away from the internet: what is here stands, and says how old it is; and once it has run out, that
+        h.close()
+        folder = os.path.join(self.tmp.name, "data", "weather")
+
+        def older(s):
+            for path in [os.path.join(folder, "wind.json")] + [os.path.join(folder, "wind", k + ".json") for k in "niz"]:
+                with open(path) as f:
+                    j = json.load(f)
+                j.update({k: j[k] - s for k in ("at", "from", "n", "i", "z") if k in j})
+                with open(path, "w") as f:
+                    json.dump(j, f)
+        for late, words in ((3 * 3600, "Not on the internet: this forecast is from 3 h ago"),
+                            (6 * 86400, "The tablet isn't on the internet. The forecast that was here has run out.")):
+            older(late)
+            with mock.patch.dict(os.environ, sky.env):
+                h = self.tablet(online=False, gps={"has": False})
+            pg, bad = self.page(h, "/")
+            self.until(pg, "typeof tropoWind !== 'undefined' && !!S")
+            pg.evaluate("localStorage.setItem('wx.part', 'wind')")
+            pg.reload()
+            self.until(pg, "typeof tropoWind !== 'undefined' && !!S && S.pi")
+            pg.locator("#tab-wx").tap()
+            self.until(pg, "document.querySelector('#wx-wind .sky-say').textContent === %s" % json.dumps(words), 25)
+            if late < 86400:
+                t0 -= late
+                holds("n", time.time())
+                self.assertEqual("".join(said()), "Tap the map to read the wind there")
+            self.assertEqual(bad, [])
+            h.close()
+        # Nothing yet, and nothing to be had
+        shutil.rmtree(folder)
+        sky.enough = "Daily"
+        with mock.patch.dict(os.environ, sky.env):
+            h = self.tablet(online=True, free=False)
+        pg, bad = self.page(h, "/")
+        self.until(pg, "typeof tropoWind !== 'undefined' && !!S")
+        pg.locator("#tab-wx").tap()
+        pg.locator("#wx-seg [data-p=wind]").tap()
+        self.until(pg, "document.querySelector('#wx-wind .sky-say').textContent === 'Open-Meteo has given as much as it does in a day. Trying again in a while.'", 20)
+        self.assertTrue(pg.evaluate("document.querySelector('#wx-wind .sky-play').disabled"))
+        self.assertEqual(bad, [])
+
+    def test_where_you_are_on_the_weather_maps(self):
+        """The blue dot on the wind, the radar and the satellite: where the GPS says, by its name, which lies over no town's; it goes along; a ring once
+        no GPS says so any more; and what is said when it is off the map, and when there is none"""
+        sky = pretend_weather.Sky()
+        self.addCleanup(sky.__exit__)
+        fix = lambda la, lo: {"has": True, "seen": 9, "used": 8, "fix": {"lat": la, "lon": lo}}                                  # noqa: E731
+        with mock.patch.dict(os.environ, sky.env):
+            h = self.tablet(online=True, free=False, gps={"has": False})
+        pg, bad = self.page(h, "/")
+        self.until(pg, "typeof tropoWind !== 'undefined' && !!S")
+        pg.locator("#tab-wx").tap()
+        words = lambda k: pg.locator("#wx-%s .sky-where" % k).inner_text() if pg.locator("#wx-%s .sky-where" % k).is_visible() else ""         # noqa: E731
+
+        def part(k):
+            pg.locator("#wx-seg [data-p=%s]" % k).tap()
+            self.until(pg, "tabWeather.MAPS.%s.W > 0" % k, 10)
+            time.sleep(0.3)
+
+        def blue(k, la, lo, view="n"):
+            """Whether the dot is there"""
+            im = Image.open(io.BytesIO(pg.locator("#wx-%s .sky-map" % k).screenshot())).convert("RGB")
+            x, y = self.on(self.BOXES[view], la, lo, k != "sat")
+            c = im.getpixel((int(x * im.width), int(y * im.height)))
+            return c[0] < 70 and 100 < c[1] < 170 and c[2] > 220
+        part("wind")
+        self.assertTrue(words("wind").startswith("Where you are shows here once there is a position"))
+        self.assertFalse(pg.locator("#wx-wind .sky-me").is_visible())
+        home = (-37.71, 175.21)
+        pg.evaluate("go('s-sum')")                              # (remembered on any page, for when no GPS says so)
+        h.given(gps=fix(*home))
+        self.until(pg, "JSON.parse(localStorage.getItem('wx.at') || '{}').lat === %r" % home[0], 20)
+        pg.evaluate("go('s-wx')")
+        self.until(pg, "!document.querySelector('#wx-wind .sky-me').hidden", 5)
+        for k in ("wind", "rad", "sat"):
+            part(k)
+            self.assertTrue(blue(k, *home), k)
+            self.assertEqual((pg.locator("#wx-%s .sky-me b" % k).inner_text(), words(k)), ("You", ""))
+            if os.environ.get("KEEP"):
+                pg.screenshot(path=os.path.join(os.environ["KEEP"], "you-%s.png" % k))
+        # On the way
+        h.given(gps=fix(-36.76, 175.98))
+        self.until(pg, "gfix && gfix.lon === 175.98", 10)
+        time.sleep(5.5)
+        self.assertTrue(blue("sat", -36.76, 175.98) and not blue("sat", *home))
+        part("rad")
+        self.assertTrue(blue("rad", -36.76, 175.98))
+        # Its name is on the map, and over no town's, wherever that is
+        odd = pg.evaluate("""(() => { const L = drawGpsLink.L, was = gfix, out = []; let r = 7; const dice = () => (r = r * 16807 % 2147483647) / 2147483647;
+            for (const k of ["rad", "wind", "sat"]) { document.querySelector(`#wx-seg [data-p=${k}]`).click(); const C = tabWeather.MAPS[k], q = C.W / C.map.clientWidth, spots = tabWeather.towns().map(t => [t[1], t[2]]);
+              for (let i = 0; i < 200; i++) spots.push([-38.6 + 2.6 * dice(), 174.45 + 4.3 * dice()]);
+              for (const [lat, lon] of spots) { gfix = { lat, lon }; C.moved(); if (C.me.hidden) continue; const [a, b, c, d] = C.mine;
+                const over = C.boxes.reduce((n, [x0, y0, x1, y1]) => n + Math.max(0, Math.min(c, x1) - Math.max(a, x0)) * Math.max(0, Math.min(d, y1) - Math.max(b, y0)), 0) / q / q;
+                if (over > 40 || a < 0 || b < 0 || c > C.W || d > C.H) out.push([k, lat, lon, over, a, b, c, d]); } }
+            gfix = was; return out; })()""")
+        self.assertEqual(odd, [], len(odd))
+        # No GPS any more: a ring, and how long ago; also after the page has been opened again
+        part("wind")
+        h.given(gps={"has": True, "seen": 2})
+        self.until(pg, "document.querySelector('#wx-wind .sky-me b').textContent === 'You were here'", 40)
+        self.assertRegex(words("wind"), r"^The ring is where you were (\d+ s|1 min) ago\. No GPS has a position now\.$")
+        self.assertFalse(blue("wind", -36.76, 175.98))
+        pg.reload()
+        self.until(pg, "typeof tropoWind !== 'undefined' && !!S")
+        pg.locator("#tab-wx").tap()
+        self.until(pg, "document.querySelector('#wx-wind .sky-me b').textContent === 'You were here'", 10)
+        if os.environ.get("KEEP"):
+            pg.screenshot(path=os.path.join(os.environ["KEEP"], "you-were.png"))
+        # Off this map, but on another; and off all of them
+        h.given(gps=fix(-43.6, 172.7))
+        self.until(pg, "/^You are off this map/.test(document.querySelector('#wx-wind .sky-where').textContent)", 20)
+        self.assertEqual(words("wind"), "You are off this map: New Zealand has it.")
+        pg.locator("#wx-wind [data-v=z]").tap()
+        self.until(pg, "!document.querySelector('#wx-wind .sky-me').hidden", 10)
+        self.assertTrue(blue("wind", -43.6, 172.7, "z"))
+        h.given(gps=fix(-33.86, 151.2))
+        self.until(pg, "document.querySelector('#wx-wind .sky-where').textContent === 'You are off this map.'", 20)
         self.assertEqual(bad, [])
 
     def test_the_weather_tab(self):
