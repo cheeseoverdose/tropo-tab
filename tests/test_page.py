@@ -1229,6 +1229,32 @@ class TestPage(Pages):
         self.assertFalse(pg.locator(".ty-map").is_visible())
         self.assertEqual(bad, [])
 
+    def test_a_map_in_full_screen(self):
+        """Every map with the button for it, upright and sideways, on the tablet and on a computer: all of the screen to its last row, over the bars; and as large as it was
+        once it is put back"""
+        sky = pretend_weather.Sky()
+        self.addCleanup(sky.__exit__)
+        with mock.patch.dict(os.environ, sky.env):
+            h = self.tablet(online=True, free=False, gps={"has": True, "seen": 9, "used": 8, "fix": {"lat": -36.80, "lon": 175.80}})
+        for size, app in (((601, 893), True), ((893, 601), True), ((1400, 850), False)):
+            pg, bad = self.page(h, "/", size=size, app=app)
+            self.until(pg, "typeof tropoToday !== 'undefined' && !!S && !!gfix")
+            for box, go in (("#g-mapbox", "go('s-gps')"), ("#ap-mapbox", "go('s-aprs')"), ("#ty-mapbox", "go('s-wx'); tropoToday.map(true)")):
+                pg.evaluate("void (() => { %s; })()" % go)
+                self.until(pg, "document.querySelector('%s canvas').offsetWidth > 200" % box, 20)
+                large = lambda: pg.evaluate("b => (r => [r.width, r.height].map(Math.round))(document.querySelector(b).getBoundingClientRect())", box)            # noqa: E731, B023
+                was = large()
+                pg.locator(box + " [data-a=full]").click()
+                got = pg.evaluate("""b => { const e = document.querySelector(b), r = e.getBoundingClientRect(), W = innerWidth, H = innerHeight;
+                    const under = [[3, 3], [W - 3, 3], [3, H - 3], [W - 3, H - 3], [W / 2, H - 3], [3, H / 2], [120, H / 2], [W / 2, 60]].filter(([x, y]) => !e.contains(document.elementFromPoint(x, y)));
+                    return [r.left, r.top, W - r.right, H - r.bottom].map(Math.round).concat(under); }""", box)
+                self.assertEqual(got, [0, 0, 0, 0], (size, box))
+                self.until(pg, "(e => { const c = e.querySelector('canvas').getBoundingClientRect(); return Math.abs(c.height - innerHeight) < 1.5 && Math.abs(c.width - innerWidth) < 1.5; })(document.querySelector('%s'))" % box, 5)
+                pg.locator(box + " [data-a=full]").click()
+                self.assertEqual(large(), was, (size, box))
+            self.assertEqual(bad, [])
+            pg.close()
+
     def test_the_tides_and_the_moon(self):
         """Springs a day or two after the new and the full moon, neaps after the half ones; the moon as it stands here, lit on its left while it grows"""
         sky = pretend_weather.Sky()

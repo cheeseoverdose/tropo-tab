@@ -4,6 +4,9 @@
   .grid { grid-template-columns:repeat(4, 1fr); }
   .tmap { height:min(62vh, 760px); }
 }
+/* A map in full screen has all of the screen: whatever height it has on its page doesn't count then, and what it stands in doesn't hold it under the bars */
+.tmap.tm-full { height:auto !important; min-height:0 !important; }
+.tm-noscroll .ty-map, .tm-noscroll #g-mapcard, .tm-noscroll .ap-mapcard { position:static !important; }
 /* What the camera sees, upright: as much of the screen as leaves the buttons under it on it */
 @media (min-width: 580px) and (max-width: 999px) and (orientation: portrait) { .live canvas { max-height:56vh; } }
 /* A sixth on the bar, the weather; and on the tablet itself a seventh, the web */
