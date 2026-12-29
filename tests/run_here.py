@@ -21,10 +21,15 @@ PI = os.path.join(TOP, "tropo-pi", "pi")
 sys.path.insert(0, os.path.join(TOP, "tropo-pi", "tests"))
 
 
-class Here:
-    """The app running: .address, .key, .files; .given(usb=[...]) changes what the tablet has"""
+# Whom the programs ask while the tablet is online, some of them by themselves: NOAA, AMSAT, NZART, the weather's. From a test nobody, unless it says whom
+ASKED = ["TROPOTAB_" + n for n in ("SWPC", "RADAR", "RAINBOW", "GIBS", "DUCTING", "WIND", "SEA", "ALGAE")] + \
+        ["TROPO_" + n for n in ("SAT_KEPS", "SAT_ISS", "SAT_CELESTRAK", "SAT_STATUS", "NZART_MAPS", "NZART_PLANS")]
 
-    def __init__(self, files=None, radio=None, python=sys.executable, more=None):
+
+class Here:
+    """The app running: .address, .key, .files; .given(usb=[...]) changes what the tablet has. asks: it may ask the real ones"""
+
+    def __init__(self, files=None, radio=None, python=sys.executable, more=None, asks=False):
         self.own = None if files else tempfile.TemporaryDirectory(prefix="tropo-tab-")
         self.files = files or self.own.name
         self.radio = radio
@@ -33,8 +38,7 @@ class Here:
         for n in ("ready.json",):
             if os.path.exists(os.path.join(self.files, n)):
                 os.remove(os.path.join(self.files, n))
-        # (what watches for solar storms asks NOAA by itself while the tablet is online: not from a test, unless it says whom)
-        env = dict({"TROPOTAB_SWPC": "http://127.0.0.1:9"}, **os.environ)
+        env = dict({} if asks else {n: "http://127.0.0.1:9" for n in ASKED}, **os.environ)
         env.update(TROPOTAB_FAKE="fake_tablet", TROPOTAB_FILES=self.files, TROPOTAB_PI=PI,
                    PYTHONPATH=os.pathsep.join([HERE, os.path.join(TOP, "app", "src", "main", "python")]), PYTHONUNBUFFERED="1")
         self.p = subprocess.Popen([python, "-c", "from tropotab import panel; panel.main()"], env=env, start_new_session=True)
@@ -99,12 +103,11 @@ def main():
     ap.add_argument("--files")
     ap.add_argument("--no-radio", action="store_true")
     a = ap.parse_args()
-    os.environ.setdefault("TROPOTAB_SWPC", "https://services.swpc.noaa.gov/products")       # (somebody looks at the page)
     sim, radio = os.path.join(a.firmware, "tests", "host", "navSim"), None
     if not a.no_radio and os.path.exists(sim):
         import stand_in_radio
         radio = stand_in_radio.StandIn(a.firmware)
-    with Here(a.files, radio) as h:
+    with Here(a.files, radio, asks=True) as h:
         print("Tropo Tab at %s/ (cookie tab=%s)" % (h.address, h.key), flush=True)
         try:
             h.p.wait()
