@@ -40,7 +40,7 @@ class TestFields(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         self.net = {"online": True, "free": True}
-        for what, name, v in ((weather, "FOLDER", self.tmp.name), (droid, "network", lambda: self.net), (fields, "ALGAE", self.sky.env["TROPOTAB_ALGAE"].split())):
+        for what, name, v in ((weather, "FOLDER", self.tmp.name), (droid, "network", lambda: self.net), (fields, "ALGAE", self.sky.env["TROPOTAB_ALGAE"].split()), (fields, "MINUTE", 1 << 30)):
             p = mock.patch.object(what, name, v)
             p.start()
             self.addCleanup(p.stop)
@@ -64,34 +64,34 @@ class TestFields(unittest.TestCase):
         for _ in range(5):
             f.view("wind", "n")
         asked = [a for a in sky.asked if a.startswith("/wind")]
-        self.assertEqual((sky.places, len(asked)), (26 * 17, 3))
+        self.assertEqual((sky.places, len(asked)), (22 * 14, 3))
         self.assertTrue(all("&models=ecmwf_ifs&" in a and "&cell_selection=nearest" in a and len(a) < 3000 for a in asked), asked[0])
         j = self.read("wind", "n")
-        self.assertEqual((j["nx"], j["ny"], j["box"], j["from"] % 3600, 0 <= time.time() - j["from"] < 3700, len(j["what"]["speed"]["rows"])), (26, 17, [174.4, -38.65, 178.8, -35.95], 0, True, 121))
-        for h, row, col in ((0, 0, 0), (0, 16, 25), (30, 3, 20), (120, 9, 1)):
-            s, d, g = pretend_weather.wind((j["from"] + 3600 * h - j["at"]) / 3600, -35.95 - 2.7 * row / 16, 174.4 + 4.4 * col / 25)
-            k = row * 26 + col
+        self.assertEqual((j["nx"], j["ny"], j["box"], j["from"] % 3600, 0 <= time.time() - j["from"] < 3700, len(j["what"]["speed"]["rows"])), (22, 14, [174.4, -38.65, 178.8, -35.95], 0, True, 121))
+        for h, row, col in ((0, 0, 0), (0, 13, 21), (30, 3, 17), (120, 9, 1)):
+            s, d, g = pretend_weather.wind((j["from"] + 3600 * h - j["at"]) / 3600, -35.95 - 2.7 * row / 13, 174.4 + 4.4 * col / 21)
+            k = row * 22 + col
             for name, want, off in (("speed", s, 0.3), ("gust", g, 0.4)):
                 self.assertAlmostEqual(j["what"][name]["rows"][h][k] / j["what"][name]["by"], want, delta=off)
             self.assertLess(abs((j["what"]["way"]["rows"][h][k] - d + 180) % 360 - 180), 1.5)
         # The others, a minute apart, for some while after somebody has looked
         f.due()
-        self.assertFalse(until(lambda: sky.places > 442, 0.4))
-        for name, places in (("i", 442 + 374), ("z", 442 + 374 + 360)):
+        self.assertFalse(until(lambda: sky.places > 308, 0.4))
+        for name, places in (("i", 308 + 374), ("z", 308 + 374 + 360)):
             f.asked -= 66
             f.due()
             self.assertTrue(until(lambda: name in f.view("wind", "n")["maps"]), name)
             self.assertEqual(sky.places, places)
         f.asked -= 66
         f.due()
-        self.assertFalse(until(lambda: sky.places > 1176, 0.4))
+        self.assertFalse(until(lambda: sky.places > 1042, 0.4))
         # Older than three hours, the one in sight is asked for again, the others not yet; and none once nobody looks any more
         f.index.update({"wind-n": f.index["wind-n"] - 3 * 3600 - 1, "wind-i": f.index["wind-i"] - 3 * 3600 - 1})
         f.seen["wind"] -= fields.SEEN_S
         f.due()
-        self.assertFalse(until(lambda: sky.places > 1176, 0.4))
+        self.assertFalse(until(lambda: sky.places > 1042, 0.4))
         f.view("wind", "n")
-        self.assertTrue(until(lambda: sky.places == 1176 + 442 and not f.going))
+        self.assertTrue(until(lambda: sky.places == 1042 + 308 and not f.going))
         self.net["online"] = False
         f = fields.Fields()
         self.assertEqual((sorted(f.view("wind", "z")["maps"]), f.view("wind", "z")["busy"]), (["i", "n", "z"], False))
@@ -130,13 +130,32 @@ class TestFields(unittest.TestCase):
             self.assertIn("isn't what it was", f.error["wind"])
 
     def test_two_maps_in_a_minute(self):
-        """More places than anybody gets in a minute: the rest of the second map comes in the next one"""
+        """More places than anybody gets in a minute: the second map waits for the next one, and a spot that is picked meanwhile doesn't. When there is
+        less left than was thought (the app was started again, say), the rest of the map comes in the next minute too"""
         sky, f = self.sky, fields.Fields()
         sky.minute = (600, 1.5)
-        f.map_get("wind", "n")
-        with mock.patch.object(fields, "APART_S", 1.6):
+        asked = lambda: len([a for a in sky.asked if a.startswith("/wind")])                                                 # noqa: E731
+        with mock.patch.object(fields, "APART_S", 1.6), mock.patch.object(fields, "MINUTE", 540):
+            t = time.monotonic()                                                # (the near map's wind and its sea both in one)
+            f.map_get("wind", "n")
+            f.map_get("sea", "n")
+            self.assertEqual((f.error, sorted(f.index), 500 < sky.places <= 540), ({}, ["sea-n", "wind-n"], True))
+            self.assertLess(time.monotonic() - t, 1.4)
+            time.sleep(1.6)
+            f, sky.places, sky.asked[:] = fields.Fields(), 0, []
+            f.index.clear()
+            f.map_get("wind", "n")
+            f._go("wind", lambda: f.map_get("wind", "i"))
+            for k in range(8):
+                self.assertTrue(until(lambda k=k: f.place("air", -36.0 - k / 10, 176.0)["data"], 0.7), f.error)
+            self.assertEqual((asked(), sky.places, f.going), (3 + 1 + 8, 308 + 150 + 8, {"wind"}))
+            self.assertTrue(until(lambda: not f.going))
+            self.assertEqual((f.error, sorted(f.index), sky.places, asked()), ({}, ["wind-i", "wind-n"], 308 + 8 + 374, 3 + 8 + 3))
+            time.sleep(1.6)
+            f.map_get("wind", "n")
+            f.lately.clear()
             f.map_get("wind", "i")
-        self.assertEqual((f.error, sorted(k for k in f.index), sky.places, len([a for a in sky.asked if a.startswith("/wind")])), ({}, ["wind-i", "wind-n"], 442 + 374, 3 + 1 + 3))
+        self.assertEqual((f.error, asked()), ({}, 3 + 8 + 3 + 3 + 1 + 3))
 
     def test_the_sea(self):
         """Asked of the places that have a sea near alone; the swell every three hours, the current every hour; and one that it has nothing of
@@ -145,7 +164,7 @@ class TestFields(unittest.TestCase):
         f.map_get("sea", "n")
         j = self.read("sea", "n")
         wet = [p is not None for p in fields.places_of("n", wet=True)]
-        self.assertTrue(250 < sum(wet) < 380, sum(wet))
+        self.assertTrue(180 < sum(wet) <= 540 - 308, sum(wet))
         self.assertEqual(sky.places, sum(wet))
         self.assertEqual({k: (v["step"], len(v["rows"])) for k, v in j["what"].items()}, {
             "swell": (3, 41), "swell_way": (3, 41), "every": (3, 41), "chop": (3, 41), "chop_way": (3, 41), "chop_every": (3, 41), "current": (1, 121), "current_way": (1, 121), "warm": (6, 21)})

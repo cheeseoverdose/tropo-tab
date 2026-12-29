@@ -7,7 +7,7 @@
 // the finest map there is of it, whichever is shown.
 "use strict";
 (() => {
-  const T = window.tabWeather, { make, note, now, hourAt, keyOf, dayText } = T, KM = { n: 17, i: 40, z: 100 };
+  const T = window.tabWeather, { make, note, now, hourAt, keyOf, dayText } = T, KM = { n: 20, i: 40, z: 100 };
   const RATE = 4 * 3600, HOLD = 1500, N = 600, rgb = c => [0, 2, 4].map(i => parseInt(c.substr(i, 2), 16));        // seconds of weather in a second; how long it rests at the end
   // The wind's colours, which the sea's go by too: blue is little, yellow is to be thought about, red is a gale
   const STEPS = [[0, "24384d"], [0.083, "2b6496"], [0.167, "2f97a8"], [0.242, "48b478"], [0.308, "cfd84c"], [0.383, "f8b830"], [0.458, "f1812d"], [0.542, "dc3a30"], [0.65, "b52468"], [0.767, "8c2ca8"], [1, "ecd0ff"]];

@@ -1,6 +1,6 @@
-// tab-weather.js - the Weather tab, on the bar beside GPS, and what is under its row of buttons: Today, all of it at a glance (web/tab-today.js);
-// the wind and the sea (web/tab-wind.js, web/tab-sea.js); the tides, with the sun and the moon; the rain, by radar (web/tab-rain.js) and from the
-// satellite; what is of use to a radio, William Hepburn's ducting maps and the sun's storms; and the Kestrel as it was under More. It comes after
+// tab-weather.js - the Weather tab, on the bar beside GPS, and what is under its row of buttons: Today and Tomorrow, all of it at a glance
+// (web/tab-today.js); the wind and the sea (web/tab-wind.js, web/tab-sea.js); the tides, with the sun and the moon; the rain, by radar (web/tab-rain.js)
+// and from the satellite; what is of use to a radio, William Hepburn's ducting maps and the sun's storms; and the Kestrel as it was under More. It comes after
 // the page's script, tab.js, tides.js and sunmoon.js, and uses their functions. The tides, the sun and the moon are worked out here; the rest is
 // asked of the panel (weather.py, fields.py) while it is looked at, and the radar's and the satellite's pictures straight of who makes them.
 "use strict";
@@ -10,10 +10,10 @@
   const kept = k => { try { return localStorage.getItem(k); } catch (e) { return null; } };
   const keep = (k, v) => { try { if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch (e) { /* no storage */ } };
   // The buttons; and under one with several parts, those
-  const GROUPS = [["today", "Today"], ["wind", "Wind"], ["sea", "Sea"], ["tide", "Tides"], ["rain", "Rain", ["rad", "Radar"], ["sat", "Satellite"]], ["radio", "Radio", ["duct", "Ducting"], ["sun", "Solar"]], ["kes", "Kestrel"]];
+  const GROUPS = [["today", "Today"], ["next", "Tomorrow"], ["wind", "Wind"], ["sea", "Sea"], ["tide", "Tides"], ["rain", "Rain", ["rad", "Radar"], ["sat", "Satellite"]], ["radio", "Radio", ["duct", "Ducting"], ["sun", "Solar"]], ["kes", "Kestrel"]];
   const PARTS = GROUPS.flatMap(([id, name, ...more]) => more.length ? more : [[id, name]]), groupOf = id => GROUPS.find(g => g[0] === id || g.slice(2).some(p => p[0] === id));
   const P = {};                         // what each does when it is opened and left: { start, stop }
-  let part = PARTS.some(p => p[0] === kept("wx.part")) ? kept("wx.part") : "today", live = null, online = true;
+  let part = PARTS.some(p => p[0] === kept("wx.part")) ? kept("wx.part") : "today", live = null, online = true, since = "";
 
   // The time in New Zealand, wherever the tablet thinks it is: the tides, the maps and the storms are all told by it
   const f12 = new Intl.DateTimeFormat("en-NZ", { timeZone: NZ, hour: "numeric", minute: "2-digit", hour12: true }), fHour = new Intl.DateTimeFormat("en-NZ", { timeZone: NZ, hour: "numeric", hour12: true }),
@@ -62,7 +62,7 @@
   function pick(id) {
     const g = groupOf(id), more = g.slice(2).map(p => p[0]);
     if (more.length && !more.includes(id)) id = more.includes(kept("wx.last." + g[0])) ? kept("wx.last." + g[0]) : more[0];
-    part = id; keep("wx.part", id); if (more.length) keep("wx.last." + g[0], id);
+    part = id; since = keyOf(now()); keep("wx.part", id === "next" ? "today" : id); if (more.length) keep("wx.last." + g[0], id);
     if (sub.dataset.g !== g[0]) { sub.dataset.g = g[0]; sub.replaceChildren(...g.slice(2).map(p => tabButton(...p))); hid(sub, !more.length); }
     for (const b of [...seg.children, ...sub.children]) { const on = b.dataset.p === id || b.dataset.p === g[0]; b.classList.toggle("on", on); b.setAttribute("aria-selected", on); }
     for (const [p] of PARTS) hid($("wx-" + p), p !== id);
@@ -70,6 +70,7 @@
   }
   function turn() {
     const on = cur === "s-wx" && !document.hidden ? part : null;
+    if (on === "next" && since !== keyOf(now())) { pick("today"); return; }           // (left at that last night: what was tomorrow then is today)
     if (on === live) return;
     if (live && P[live].stop) P[live].stop();
     live = on;
@@ -85,9 +86,10 @@
     if (Tides.ready) for (const [i] of Tides.near(p.lat, p.lon).slice(0, 3)) { const q = Tides.place(i); l.push(far([q.name.split(/ [-(]/)[0], q.lat, q.lon])); }
     const near = l.sort((a, b) => a[1] - b[1])[0]; return !near ? "Where you tapped" : near[1] < 2.5 ? "Near " + near[0] : Math.round(near[1]) + " km " + point(near[2]) + " of " + near[0];
   }
-  // The one that was picked: one of those that there are tides for, by its name, or a spot on the map, "@latitude,longitude" with its name behind it when
-  // it is a point of your own. Else where you are, with the tides of the nearest of those. The sea is taken at the spot itself, or where you are, when
-  // that isn't on land
+  // The one that was picked: one of those that there are tides for, by its name, or a spot, "@latitude,longitude" with its name behind it when it has one: a
+  // tap on the map, a point of your own, a town. Else where you are, with the tides of the nearest of those. The sea is taken at the spot itself, or where
+  // you are, when that isn't on land. Of the towns that have no tides this one stands in the list always, and the others that the maps know are found by name
+  const INLAND = [["Hamilton", -37.787, 175.279]];
   const Place = (() => {
     let mine = kept("wx.tide"), loading = null; const heard = [];
     const load = () => loading = loading || Promise.all([fetch("/tides.json").then(r => { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); }).then(j => Tides.set(j)), coasts().catch(() => null)]).catch(e => { loading = null; throw e; });
@@ -99,20 +101,29 @@
       const own = tap || you ? { lat: at.lat, lon: at.lon } : q, wet = own !== q && !!coast && !onLand(own);
       return Object.assign({}, p, { i, mine: k >= 0 || !!tap, tap, you, title: tap ? tap.name || called(tap) : you ? "Where you are" : p.name, at: own, sea: wet ? own : q, wet, km: at.guess ? 0 : Tides.km(i, at.lat, at.lon) }); };
     const pick = name => { mine = name; keep("wx.tide", name); for (const f of heard) f(); };
-    const put = (p, name) => pick(`@${p.lat.toFixed(4)},${p.lon.toFixed(4)}` + (name ? " " + name : ""));
-    // The list to choose another from, in the card that the button opens and shuts; opens(): what is to go then
+    const kept_ = (p, name) => `@${p.lat.toFixed(4)},${p.lon.toFixed(4)}` + (name ? " " + name : ""), put = (p, name) => pick(kept_(p, name));
+    // The list to choose another from, in the card that the button opens and shuts, and is lit up while it is open; opens(): what is to go then
     function picker(button, opens) {
       const card = make("<div class='card td-places' hidden><div class='hd'><h2>Another place</h2><button>Pick on the map</button></div><input type='search' placeholder='Find a place' autocomplete='off' aria-label='Find a place'><div class='list'></div></div>"), [top, find, list] = card.children;
-      top.lastChild.onclick = () => { hid(card, true); window.tropoToday.map(true); };
-      const b = (name, small, does, on) => { const e = make("<button><span><b></b><small></small></span></button>"); e.querySelector("b").textContent = name; e.querySelector("small").textContent = small; if (on) e.classList.add("sel"); e.onclick = () => { hid(card, true); find.value = ""; does(); }; return e; };
-      const plain = s => s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+      card.show = yes => { hid(card, !yes); button.classList.toggle("on", yes); button.setAttribute("aria-expanded", yes); if (!yes) find.value = ""; };
+      card.show(false); top.lastChild.onclick = () => { card.show(false); window.tropoToday.map(true); };
+      const b = (name, small, does, on) => { const e = make("<button><span><b></b><small></small></span></button>"); e.querySelector("b").textContent = name; e.querySelector("small").textContent = small; if (on) e.classList.add("sel"); e.onclick = () => { card.show(false); does(); }; return e; };
+      const plain = s => s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, ""), away = (p, lat, lon) => Math.hypot((p.lat - lat) * 111.2, (p.lon - lon) * 111.2 * Math.cos(lat * Math.PI / 180));
+      // Those to choose from, the nearest first: { name, km, key: what is kept of it, more }
+      function those(q, at) {
+        const l = Tides.near(at.lat, at.lon).map(([i, km]) => { const p = Tides.place(i); return { name: p.name, km, key: p.name, at: p, more: p.by ? ", by the tide at " + p.by : "" }; });
+        // (a town that has tides, or was here before, isn't there twice)
+        for (const [name, lat, lon] of [...INLAND, ...(q && coast ? coast.names : [])]) { const n = plain(name); if (!n.includes(q) || l.some(p => plain(p.name).startsWith(n) && (!p.at || away(p.at, lat, lon) < 15))) continue;
+          l.push({ name, always: !q, km: away(at, lat, lon), key: kept_({ lat, lon }, name), more: ", with the tides at " + Tides.place(Tides.near(lat, lon)[0][0]).name }); }
+        return l.filter(p => plain(p.name).includes(q)).sort((a, b) => a.km - b.km).filter((p, i) => i < (q ? 40 : 20) || p.always);
+      }
       function fill() {
-        const q = plain(find.value.trim()), at = here(), all = Tides.near(at.lat, at.lon).filter(([i]) => !q || plain(Tides.place(i).name).includes(q)).slice(0, q ? 40 : 20);
+        const q = plain(find.value.trim()), at = here(), l = those(q, at);
         list.replaceChildren(...(q ? [] : [b(at.guess ? "Whichever is nearest" : "Where you are", at.guess ? "It goes by the GPS, once there is a position" : "It goes along with you", () => pick(null), !mine)]),
-          ...all.map(([i, km]) => { const p = Tides.place(i); return b(p.name, Math.round(km) + " km" + (p.by ? ", by the tide at " + p.by : ""), () => pick(p.name), mine === p.name); }));
+          ...l.map(p => b(p.name, Math.round(p.km) + " km" + p.more, () => pick(p.key), mine === p.key)), ...(l.length ? [] : [note("There is none of that name here. Pick on the map takes any spot.")]));
       }
       find.oninput = fill;
-      button.onclick = () => { hid(card, !card.hidden); if (!card.hidden) { if (opens) opens(); fill(); scrollToEl(card); } };
+      button.onclick = () => { card.show(card.hidden); if (!card.hidden) { if (opens) opens(); fill(); scrollToEl(card); } };
       return card;
     }
     return { load, now: now_, pick, put, picker, heard: f => heard.push(f), mine: () => mine };
@@ -159,7 +170,7 @@
       const n = now(), p = P_, near = Tides.turns(place, n - 32 * 3600, n + 50 * 3600);
       const k = near.findIndex(x => x.t > n), a = near[k - 1], b = near[k];
       txt($("td-name"), p.name);
-      txt($("td-where"), (p.tap ? "The nearest to the spot you picked, " + Math.max(1, Math.round(p.km)) + " km away." : p.mine ? "The place you picked." : !p.you ? "No GPS position yet, so this is Whitianga's." : "The nearest to you, " + Math.max(1, Math.round(p.km)) + " km away.") +
+      txt($("td-where"), (p.tap ? "The nearest to " + (p.tap.name || "the spot you picked") + ", " + Math.max(1, Math.round(p.km)) + " km away." : p.mine ? "The place you picked." : !p.you ? "No GPS position yet, so this is Whitianga's." : "The nearest to you, " + Math.max(1, Math.round(p.km)) + " km away.") +
         (p.by ? " It goes by the tide at " + p.by + (p.about ? ", roughly." : ".") : ""));
       const next = $("td-next"), high = near.find(x => x.t > n && x.high), low = near.find(x => x.t > n && !x.high);
       next.replaceChildren(...[high, low].sort((x, y) => x.t - y.t).map(x => { const d = make("<div><small></small><b></b><span></span></div>");
@@ -226,7 +237,7 @@
     }
     addEventListener("resize", () => { if (live === "tide" && Tides.ready) draw(); });
     Place.heard(() => { if (live === "tide") { choose(); draw(); days(); } });
-    return { start: go_, stop() { clearTimeout(t); spot = null; } };
+    return { start: go_, stop() { clearTimeout(t); spot = null; }, days() { first = null; pick("tide"); Place.load().then(() => requestAnimationFrame(() => scrollToEl($("td-days").parentNode))); } };
   })();
 
   // --- The rain radar and the satellite: a simple map with their pictures of the last hours over it ---------------------------------
@@ -417,10 +428,10 @@
     cover(u, v, wanted) { const c = document.createElement("canvas"); c.width = v.W; c.height = v.H; const z = Math.min(5, VIEWS[v.view].z);
       tiles(c.getContext("2d"), v, z, (x, y) => `${radarHost}/v2/coverage/0/512/${z}/${x}/${y}/0/0_0.png`, wanted).then(ok => { if (ok && u.canvas.width === v.W && wanted()) { u.globalAlpha = 0.45; u.drawImage(c, 0, 0); u.globalAlpha = 1; } }); } };
   const RADAR_BY = () => note("Radar pictures from ", link("RainViewer", "https://www.rainviewer.com/"), ", New Zealand's from MetService. Coast: LINZ (CC BY 4.0) and Natural Earth.");
-  P.rad = {}; P.wind = {}; P.sea = {}; P.today = {};
+  P.rad = {}; P.wind = {}; P.sea = {}; P.today = {}; P.next = {};
   const onLand = p => coast && coast.land.some(r => { let inside = false; for (let i = 0, j = r.length - 2; i < r.length; j = i, i += 2) if ((r[i + 1] > p.lat) !== (r[j + 1] > p.lat) && p.lon < (r[j] - r[i]) * (p.lat - r[i + 1]) / (r[j + 1] - r[i + 1]) + r[i]) inside = !inside; return inside; });
-  window.tabWeather = { VIEWS, RADAR, RADAR_BY, api, make, kept, keep, note, link, chart, offline, said, clockAt, sunAt, hourAt, keyOf, dayText, week: t => fWeek.format(t * 1000), spot, mercY, now, online: () => online, live: () => live,
-    towns: () => coast ? coast.towns : [], MAPS, Place, point, called, pick, coasts, onLand, tideKind, kindText, moonOn, moonPicture, skyOn, dayFrom,
+  window.tabWeather = { VIEWS, RADAR, RADAR_BY, api, make, kept, keep, note, link, chart, offline, said, clockAt, sunAt, hourAt, keyOf, keyPlus, dayText, week: t => fWeek.format(t * 1000), spot, mercY, now, online: () => online, live: () => live,
+    towns: () => coast ? coast.towns : [], MAPS, Place, point, called, pick, picked: () => since, tideDays: () => P.tide.days(), coasts, onLand, tideKind, kindText, moonOn, moonPicture, skyOn, dayFrom,
     put(kind, does) { P[kind] = does; if (live === kind) does.start(); },
     plain() { sky("rad", Object.assign({}, RADAR, { alpha: 0.9, again: 240000, needs: "The radar needs it.", none: "RainViewer's pictures didn't come. Trying again in a minute.", slide: "Which picture",
       async frames() { const j = await RADAR.list(); return { host: j.host, list: j.frames.map(([t, path]) => ({ t, path })) }; },

@@ -1,6 +1,6 @@
 // tides.js - high and low water round New Zealand for any day, worked out in the page with no network: Tropo Deck's tidecalc.c in
 // JavaScript, by the same waves (tides.json, made by tools/weather_data.js). A tide is a sum of 64 waves, each at a speed of the
-// moon's or the sun's; 87 ports have waves of their own, fitted to LINZ's tables, and 105 more places go by one of those, so many
+// moon's or the sun's; 87 ports have waves of their own, fitted to LINZ's tables, and 182 more places go by one of those, so many
 // minutes earlier or later. Times are Unix seconds, heights metres above chart datum.
 "use strict";
 const Tides = (() => {

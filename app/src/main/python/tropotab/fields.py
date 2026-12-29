@@ -9,7 +9,8 @@
 #                from the days about it (public). How clear the water is follows from that (web/tab-sea.js)
 #
 # Asked while somebody looks: the map in sight first, the others after it, a minute apart; and kept, so that all of it is there away from the
-# internet. Open-Meteo gives nobody more than 600 places in a minute and 10,000 in a day.
+# internet. Open-Meteo gives nobody more than 600 places in a minute and 10,000 in a day. The near map's wind and sea go into one minute together, so
+# that neither waits for the other; and the maps leave the last few of a minute's to the spots that somebody picks.
 
 import calendar
 import json
@@ -28,8 +29,9 @@ ALGAE = os.environ.get("TROPOTAB_ALGAE", "https://coastwatch.noaa.gov/erddap/gri
                        "https://coastwatch.pfeg.noaa.gov/erddap/griddap/nesdisVHNnoaaSNPPnoaa20NRTchlaGapfilledDaily").split()
 
 # The maps (web/tab-weather.js has the same three): west, south, east, north; and how many places across and down
-MAPS = {"n": ((174.4, -38.65, 178.8, -35.95), 26, 17), "i": ((171.9, -41.85, 179.1, -34.25), 17, 22), "z": ((160.2, -47.9, 179.9, -30.5), 18, 20)}
+MAPS = {"n": ((174.4, -38.65, 178.8, -35.95), 22, 14), "i": ((171.9, -41.85, 179.1, -34.25), 17, 22), "z": ((160.2, -47.9, 179.9, -30.5), 18, 20)}
 HOURS, AT_ONCE, APART_S, SEEN_S = 121, 150, 65, 900         # how far ahead; so many places in one question; from one map to the next
+MINUTE = 540 if "open-meteo.com" in FORECAST else 1 << 30   # so many places all the maps together ask for in a minute (a test's own service has no such limit)
 OF_WIND = (("wind_speed_10m", "speed", "km/h"), ("wind_direction_10m", "way", "°"), ("wind_gusts_10m", "gust", "km/h"))
 OF_SEA = (("swell_wave_height", "swell", "m"), ("swell_wave_direction", "swell_way", "°"), ("swell_wave_period", "every", "s"),
           ("wind_wave_height", "chop", "m"), ("wind_wave_direction", "chop_way", "°"), ("wind_wave_period", "chop_every", "s"),
@@ -178,7 +180,7 @@ class Fields:
         self.index = weather._kept(os.path.join(weather.FOLDER, "fields.json"), {})     # {"wind-n": when it was fetched, ...}; "model wind": ...
         self.on, self.seen = {}, {}             # which map of each kind is looked at, and when it last was
         self.asked, self.rest, self.error = -1e9, {}, {}
-        self.going, self.wet = set(), {}
+        self.going, self.wet, self.lately = set(), {}, []       # what is being fetched; ...; [when, how many places] were asked for in the last minute
 
     def _go(self, name, f):
         with self.lock:
@@ -222,6 +224,8 @@ class Fields:
             q = dict({"latitude": ",".join("%.3f" % la for la, _ in places), "longitude": ",".join("%.3f" % lo for _, lo in places),
                       "hourly": ",".join(k for k, _, _ in of), "models": model, "timeformat": "unixtime"}, **more)
             url = whose + "?" + "&".join("%s=%s" % kv for kv in q.items() if kv[1])
+            with self.lock:
+                self.lately.append((time.monotonic(), len(places)))
             j = json.loads(weather.fetch(url, "Open-Meteo", 16 << 20, timeout=40, headers={"Accept-Encoding": "gzip"})[0])
             return j if isinstance(j, list) else [j]
         model = self.index.get("model " + key, KINDS["wind"][3] if key == "wind" else "")
@@ -240,6 +244,17 @@ class Fields:
             got = ask("")
             self.index["model " + key] = ""
             return got
+
+    def _room(self, n):
+        """Waits until a map may ask for n places more"""
+        while True:
+            now = time.monotonic()
+            with self.lock:
+                self.lately = [(t, k) for t, k in self.lately if now - t < APART_S]
+                had = self.lately[:]
+            if not had or sum(k for _, k in had) + n <= MINUTE:
+                return
+            time.sleep(max(0.02, had[0][0] + APART_S - now))
 
     def _wrong(self, key, e):
         """Why it didn't come, for the page; and it isn't asked again for a while"""
@@ -289,13 +304,14 @@ class Fields:
             got = []
             for k in range(0, len(wanted), AT_ONCE):
                 for last in (False, True):
+                    self._room(len(wanted[k:k + AT_ONCE]))
                     try:
                         got += self._ask(whose, of, wanted[k:k + AT_ONCE], more, kind)
                         break
                     except WeatherError as e:
                         if last or e.code != 429 or "inutely" not in e.said:
                             raise
-                    time.sleep(APART_S)         # (two maps right after each other were too many places for one minute: the rest in the next)
+                    time.sleep(APART_S)         # (more than its minute's, as it counts them, all the same: the rest in the next)
             if len(got) != len(wanted):
                 raise ValueError("%d places of %d" % (len(got), len(wanted)))
             each = iter(got)

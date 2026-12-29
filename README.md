@@ -125,11 +125,12 @@ None of this leaves the tablet, but for what you send by radio yourself.
 
 ## The weather
 
-**Weather**, on the bar beside GPS, has seven buttons:
+**Weather**, on the bar beside GPS, has eight buttons:
 
 | | What it shows | From |
 |---|---|---|
 | **Today** | all of it for one place at a glance: wind, swell and chop, current, tide, the water, rain and cloud, air pressure, the moon, and the sun's day as a ring of 24 hours with dawn, sunrise, sunset and dusk; each a button to where there is more of it; the week ahead by three hours, in rows; and a curve of the pressure | the same as below |
+| **Tomorrow** | the same for tomorrow, from dawn to dusk: from how much to how much wind and which way it turns, the gusts, which hours have the least; swell, chop and current; all of the day's tides; how much rain and when; the sun, the moon; and the day hour by hour, in rows | the same as below |
 | **Wind** | how strong it blows, in colours with their legend in knots and in km/h, and which way, by arrows all over the map: now, and hour by hour for five days; gusts too | the European weather centre's forecast, by way of [Open-Meteo](https://open-meteo.com/) (CC BY 4.0) |
 | **Sea** | a map of the swell (its height, where it comes from, the interval), of the chop, of the current and where it goes, of the water's temperature: five days of each; and of how much algae is in the water, with how clear it is | Météo-France's and others' forecasts by way of [Open-Meteo](https://open-meteo.com/); the algae from [NOAA CoastWatch](https://coastwatch.noaa.gov/)'s satellites |
 | **Tides** | the next high and low, the sea's height now and through the day ahead (a finger on the curve reads it off), springs or neaps; dawn, sunrise, sunset and dusk, the moon, and the highs and lows of any day | worked out on the tablet with no internet, for 269 places round New Zealand, from LINZ's tide tables (87 of them, 1.4 minutes and 3.3 cm off those on the whole) and its Nautical Almanac of 2026-27; sun and moon to a minute or two. Not for navigation |
@@ -137,8 +138,9 @@ None of this leaves the tablet, but for what you send by radio yourself.
 | **Radio** | **Ducting**: how far VHF and UHF may carry, in forecast maps for six days and the past week's; a tap on the map is the next one. **Solar**: storms of the sun's, now and for three days ahead, with what they do to GPS and to HF radio | William R. Hepburn's [DX Info Centre](https://www.dxinfocentre.com/tropo_aus.html), only once it is switched on; [NOAA's Space Weather Prediction Center](https://www.swpc.noaa.gov/) |
 | **Kestrel** | the DROP's readings, and the bridge that passes them to the radio | the tablet's Bluetooth |
 
-All of it is for one place. That is where you are; or one that you pick, for before you are there: from the list of places with tides, on Today or on
-Tides, or **any spot on a map**. *Pick on the map*, on Today, opens the GPS page's map there, with its layers and your own points, and with the South Island,
+All of it is for one place. That is where you are; or one that you pick, for before you are there: from the list of places, on Today, Tomorrow or Tides,
+or **any spot on a map**. In the list are the places with tides that are nearest, and Hamilton; any other of them, and the towns that the map knows, are
+found by name. *Pick on the map*, on Today and Tomorrow, opens the GPS page's map there, with its layers and your own points, and with the South Island,
 which the GPS page hasn't got. A tap on it is the place: the wind and the swell there stand at the pin, all the rest in the tiles, and another tap is
 another place. The air is taken right there, and so is the sea, where that isn't land; the tides are those of the nearest place that has some, and Today says
 which, and how far off it is.
@@ -154,7 +156,7 @@ position ([above](#where-you-are)). When none has one any more it is a ring, whe
 
 **The wind and the sea are forecasts**, of models of the whole world that know it in squares of 8 or 9 km: not what is measured, and behind a hill, in a
 bay or a channel it can be quite another. A slider goes through the five days, or they are played. Under the map is what there is at your place; a tap
-on the map reads it off there. The tablet has the wind of 442 places on the near map, one every 17 km or so, of 374 on the North Island's and 360 on
+on the map reads it off there. The tablet has the wind of 308 places on the near map, one every 20 km or so, of 374 on the North Island's and 360 on
 New Zealand's, and the sea of those of them that have some; and works out what lies between. It is fetched when the page is opened, the wind anew after
 three hours and the sea after six, the other two maps some minutes after the one that is looked at; and stays on the tablet. So open them before a trip:
 the days ahead are there without internet too. Open-Meteo is free for what earns no money, up to 10,000 places a day.
