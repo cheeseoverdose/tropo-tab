@@ -190,9 +190,14 @@ class TestFields(unittest.TestCase):
         f = fields.Fields()
         self.assertTrue(f.place("air", -36.83, 175.70)["data"] and not f.place("air", -36.83, 175.70)["busy"])
         self.assertIsNone(f.place("air", -45.0, 170.0)["data"])
-        for k in range(30):
+        for k in range(fields.PLACES_KEPT + 5):
             f.place_get("air", -40.0 - k / 10, 172.0)
         self.assertEqual(len(os.listdir(os.path.join(self.tmp.name, "places"))), fields.PLACES_KEPT)
+        # The air and the sea of a place come at once: a file that the other one has just put in its place, or taken away, is no harm
+        there = os.listdir(os.path.join(self.tmp.name, "places"))
+        with mock.patch("tropotab.fields.os.listdir", return_value=there + ["gone.json", "sea_-36.60_176.05.json.part"]):
+            f.place_get("air", -47.0, 168.0)
+        self.assertTrue(f.place("air", -47.0, 168.0)["data"])
 
     def test_the_algae(self):
         """The newest day, of all three maps; the other server when the first has none; and an answer that is another"""

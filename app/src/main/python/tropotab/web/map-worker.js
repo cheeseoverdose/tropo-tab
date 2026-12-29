@@ -6,7 +6,7 @@
 importScripts("/map.js", "/map-wasm.js");
 const { BM, RES0, TILE, OX, OY, PACKS, readBasemap, lineClass, contourEvery, contourLook } = TropoMap.lib;
 
-let C = null, top = 0, B = null, heights = false;
+let C = null, top = 0, B = null, heights = false, rest = null, all = null;
 const at = {};                          // where the lines and the rings lie in the C's memory
 const bytes = () => new Uint8Array(C.memory.buffer);
 // Room in the C's memory, for good
@@ -30,7 +30,7 @@ async function begin(q) {
   let what = "base";
   try {
     B = readBasemap(await (await get(q.base)).arrayBuffer());
-    write();
+    write(); spread();
     const o = B.rings.find(g => g.outline);
     postMessage({ base: o ? o.box : null });
     what = "topo";
@@ -58,16 +58,32 @@ function write() {
     const p = at.rings / 4 + 8 * i;
     F.set(r.box, p); I.set([r.cls, r.outline ? 1 : 0, f, r.xy.length / 2], p + 4);
     F.set(r.xy, at.xy / 4 + f);
-    f += r.xy.length;
+    r.at = f; f += r.xy.length;
   });
 }
+// The same for a map that has the rest of the country too (map-fast.js, widen()): one edge round everything in place of the basemap's own, so that
+// it is sea all round; the other coasts in it, as rings and as lines; and their towns among the basemap's
+function widen(q) { rest = q; all = null; spread(); }
+function spread() {
+  if (!rest || !B) return;
+  const boxOf = xy => { const b = [1e9, 1e9, -1e9, -1e9]; for (let i = 0; i < xy.length; i += 2) { b[0] = Math.min(b[0], xy[i]); b[1] = Math.min(b[1], xy[i + 1]); b[2] = Math.max(b[2], xy[i]); b[3] = Math.max(b[3], xy[i + 1]); } return b; };
+  const E = 4e6, more = rest.coasts.map(xy => { const o = new Float32Array(xy.length + 2); o.set(xy); o.set([xy[0], xy[1]], xy.length); return { cls: 0, xy: o }; });          // (each closed, as a line has to be)
+  const rings = [{ cls: 0, outline: true, xy: new Float32Array([-E, -E, E, -E, E, E, -E, E]) }, ...B.rings.filter(r => !r.outline), ...more], fresh = rings.filter(r => r.at === undefined);
+  const p = { rings: room(32 * rings.length), lines: room(40 * more.length), xy: room(4 * fresh.reduce((s, r) => s + r.xy.length, 0)), start: room(4) }, F = new Float32Array(C.memory.buffer), I = new Int32Array(C.memory.buffer);
+  let f = (p.xy - at.xy) / 4;
+  for (const r of fresh) { F.set(r.xy, at.xy / 4 + f); r.at = f; r.box = boxOf(r.xy); f += r.xy.length; }
+  rings.forEach((r, i) => { const k = p.rings / 4 + 8 * i; F.set(r.box, k); I.set([r.cls, r.outline ? 1 : 0, r.at, r.xy.length / 2], k + 4); });
+  I[p.start / 4] = 0; more.forEach((r, i) => { const k = p.lines / 4 + 10 * i; F.set(r.box, k); I.set([BM.COAST, 0, r.at, r.xy.length / 2, (p.start - at.starts) / 4, 1], k + 4); });
+  all = { rings: p.rings, nRings: rings.length, lines: p.lines, nLines: more.length, base: Object.assign({}, B, { points: B.points.concat(rest.towns.map(t => { const [x, y] = TropoMap.lib.grid(t.lat, t.lon); return { kind: BM.TOWN, cls: t.cls, x, y, h: 0, name: t.name, la: t.lat, lo: t.lon }; })) }) };
+}
 
-// --- A square, as TropoMap.render() draws it: {key, z, tx, ty, d (dots to a pixel), c (the colours), bare (no contour lines)} ---
+// --- A square, as TropoMap.render() draws it: {key, z, tx, ty, d (dots to a pixel), c (the colours), bare (no contour lines), wide (the rest of the country too)} ---
 function square(q) {
   const r = RES0 * Math.pow(2, q.z), T = TILE * r, px = Math.round(TILE * q.d), k = px / T, d = px / TILE, pad = 30 * r, c = q.c, lc = lineClass(r);
+  const R = q.wide && all || at;
   C.begin(px, q.tx * T, (q.ty + 1) * T, k, rgba(c.nodata));
-  if (C.rings(at.rings, at.nRings, at.xy, lc, 1, pad)) C.ink(0, rgba(c.land));
-  if (C.rings(at.rings, at.nRings, at.xy, lc, 0, pad)) C.ink(0, rgba(c.water));
+  if (C.rings(R.rings, R.nRings, at.xy, lc, 1, pad)) C.ink(0, rgba(c.land));
+  if (C.rings(R.rings, R.nRings, at.xy, lc, 0, pad)) C.ink(0, rgba(c.water));
   const every = heights && !q.bare ? contourEvery(r) : 0;
   if (every) {
     const [thin, w, thick, wi] = contourLook(r, c);
@@ -78,6 +94,7 @@ function square(q) {
     if (C.strokes(at.lines, at.nLines, at.xy, at.starts, kinds.reduce((a, b) => a | 1 << b, 0), most, width * d, on * d, off * d, pad)) C.ink(0, rgba(color));
   };
   line([BM.COAST, BM.LAKE], lc, c.shore, 0.8);
+  if (R === all && C.strokes(R.lines, R.nLines, at.xy, at.starts, 1 << BM.COAST, lc, 0.8 * d, 0, 0, pad)) C.ink(0, rgba(c.shore));
   line([BM.RIVER], Math.min(lc, 1), c.river, r < 100 ? 1.6 : 1.1);
   if (lc >= 2) line([BM.RIVER], 3, c.river, r < 20 ? 1.1 : 0.8);
   line([BM.ROAD], lc, c.road, 1.2, 4, 3);
@@ -95,7 +112,7 @@ function names(q) {
   let m = maps.get(q.id);
   if (!m) { m = Object.create(TropoMap.prototype); m.widths = new Map(); m.over = {}; maps.set(q.id, m); }
   Object.assign(m.over, q.over);
-  Object.assign(m, { view: q.view, w: q.w, h: q.h, dpr: q.d, c: q.c, base: B, topo: heights, pack: q.pack ? PACKS[q.pack] : null, seaOn: q.pack === "sea",
+  Object.assign(m, { view: q.view, w: q.w, h: q.h, dpr: q.d, c: q.c, base: q.wide && all ? all.base : B, topo: heights, pack: q.pack ? PACKS[q.pack] : null, seaOn: q.pack === "sea",
     seaZ: q.seaZ, credit: { offsetWidth: q.credit[0], offsetHeight: q.credit[1] }, layer: { offsetWidth: q.layer } });
   const w = Math.round(q.w * q.d), h = Math.round(q.h * q.d);
   if (!sheet || sheet.width !== w || sheet.height !== h) {
@@ -153,5 +170,5 @@ async function tiles(q) {               // {name, keys, dark, turn}
   postMessage({ tiled: true });
 }
 
-const DO = { begin, square, names, pack, tiles };
+const DO = { begin, widen, square, names, pack, tiles };
 onmessage = e => { const q = e.data, r = DO[q.do](q); if (r && r.catch) r.catch(x => postMessage({ fault: String(x && x.message || x) })); };

@@ -50,16 +50,9 @@
     return F;
   }
 
-  // Where the sea has nothing to say of a place, and other words that both maps have
-  const POINTS = ["north", "north-east", "east", "south-east", "south", "south-west", "west", "north-west"], point = d => POINTS[Math.round(d / 45) % 8], KN = 1.852;
+  // Words that both maps have
+  const { point, called } = T, KN = 1.852;
   const knots = v => { const k = v / KN; return (k < 3 && k > 0 ? k.toFixed(1).replace(/\.0$/, "") : Math.round(k)) + "\u00a0knot" + (k.toFixed(1) === "1.0" ? "" : "s"); }, kmh = v => Math.round(v) + "\u00a0km/h";
-  // A place by the town that is nearest: "12 km north of Whitianga"
-  function called(p) {
-    const far = ([, la, lo]) => { const y = (p.lat - la) * 111.2, x = (p.lon - lo) * 111.2 * Math.cos(la * Math.PI / 180); return [Math.hypot(x, y), (Math.atan2(x, y) * 180 / Math.PI + 360) % 360]; };
-    const near = T.towns().map(t => [t[0], ...far(t)]).sort((a, b) => a[1] - b[1])[0];
-    return !near ? "Where you tapped" : near[1] < 2.5 ? near[0] : Math.round(near[1]) + " km " + point(near[2]) + " of " + near[0];
-  }
-
   // --- The page of one ------------------------------------------------------------------------------------------------------------------
   // o: { kind: its part of the tab; base: chart()'s colours, cut: the land lies over the colours; layers: [{ id, name, of: which of fields.py's kinds, what, log, way, much, to, min, top,
   // steps: its colours by how far between those, legend: [[unit, [[how much, what is written there], ...]], ...] (one above the bar, one under it), most: how much has the longest arrow, calm: how little has none, still: it is one picture, of a day }],

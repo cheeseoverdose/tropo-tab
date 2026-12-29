@@ -34,6 +34,10 @@ LINZ = {
                   (1814616900, 0.6), (1814639640, 2.1), (1814661660, 0.4), (1814685060, 2.2), (1814706780, 0.5)],
     "Tauranga": [(1843436160, 1.9), (1843457760, 0.4), (1843480860, 2.0), (1843503240, 0.4), (1843526160, 1.9), (1843547760, 0.4), (1843570680, 1.9),
                  (1843593060, 0.3), (1843616160, 1.9), (1843637760, 0.4), (1843660440, 1.9), (1843682940, 0.3)],
+    # On 27 and 28 December 2026: Tauranga's table, by what the Nautical Almanac of 2026-27 has for Whangamatā (high water 6 minutes sooner, low
+    # water 8, a mean level of 1.1 m for 1.13, a range of 1.06 times as much)
+    "Whangamatā": [(1798296960, 0.01), (1798320420, 2.13), (1798342380, 0.11), (1798364880, 2.02),
+                   (1798386480, 0.01), (1798410000, 2.13), (1798432020, 0.11), (1798454520, 1.92)],
 }
 TIDES = """
 const T = require(process.argv[1] + "/tides.js"); T.set(JSON.parse(require("fs").readFileSync(process.argv[1] + "/tides.json")));
@@ -75,7 +79,7 @@ class TestTides(unittest.TestCase):
             for (t, m), x in zip(rows, mine):
                 self.assertLess(abs(x["t"] - t), 6 * 60, (name, t, x))
                 self.assertLess(abs(x["m"] - m), 0.11, (name, t, x))
-        self.assertEqual((got["places"], got["bad"]), (192, []))
+        self.assertEqual((got["places"], got["bad"]), (269, []))
         self.assertEqual(got["near"][0][0], "Whitianga")
         self.assertAlmostEqual(got["half"], 0, places=6)
 

@@ -494,7 +494,7 @@ class TestPage(Pages):
         # Rainbow Weather's calls run out in the middle of it: that is said, and what lies ahead is worked out here, as without
         pg.locator("#rn-in").fill(sky.key)
         pg.locator("#rn-form button").tap()
-        self.until(pg, "/free calls of Rainbow Weather are used up/.test(document.getElementById('rn-say').textContent) && tropoRain.state().done", 40)
+        self.until(pg, "/free calls of Rainbow Weather are used up/.test(document.getElementById('rn-say').textContent) && tropoRain.state().done && tropoRain.state().list.every(p => p.real)", 40)
         s = pg.evaluate("tropoRain.state()")
         self.assertTrue(all(p["real"] for p in s["list"]) and s["span"]["b"] >= now + 3600, s)
         n = len([a for a in sky.asked if a.startswith("/bow/")])
@@ -649,9 +649,9 @@ class TestPage(Pages):
         tap = lambda la, lo: (lambda x, y: pg.touchscreen.tap(b["x"] + x * b["width"], b["y"] + y * b["height"]))(*self.on(self.BOXES["n"], la, lo))        # noqa: E731
         tap(*there)
         self.until(pg, "!document.querySelector('#wx-wind .wn-pin').hidden", 5)
-        reads(hour(8), there, "16[0-3] km north-west of Hicks Bay")
+        reads(hour(8), there, "14[4-6] km north of Whakaari / White Island")
         tap(-37.78, 175.30)
-        self.assertEqual(said()[0], "Hamilton")
+        self.assertEqual(said()[0], "Near Hamilton")
         pg.locator("#wx-wind .wn-at > button").tap()
         self.assertTrue(pg.evaluate("document.querySelector('#wx-wind .wn-pin').hidden && document.querySelector('#wx-wind .wn-at > button').hidden"))
         reads(hour(8), you, "Where you are")
@@ -822,7 +822,7 @@ class TestPage(Pages):
         self.until(pg, "tropoToday.state().D.air && tropoToday.state().D.sea && tropoToday.state().green && !tropoToday.state().busy", 30)
         tile = lambda k: pg.locator(".ty[data-t=%s]" % k).inner_text().replace("\u00a0", " ").split("\n")                        # noqa: E731
         near = lambda a, b, off: self.assertAlmostEqual(float(re.search(r"[\d.]+", a)[0]), b, delta=off, msg=a)              # noqa: E731
-        self.assertEqual((pg.locator("#ty-name").inner_text(), pg.locator("#ty-where").inner_text()), ("Where you are", "The tides and the sea are Raglan's, 32 km away."))
+        self.assertEqual((pg.locator("#ty-name").inner_text(), pg.locator("#ty-where").inner_text()), ("Where you are", "The tides and the sea are for Raglan, 32 km away."))
 
         def right(air, sea_):
             """What stands there is what is pretended for those two places"""
@@ -837,7 +837,7 @@ class TestPage(Pages):
             near(tile("rain")[2], a["cloud_cover"], 6)
         right((-37.75, 175.24), (-37.8, 174.87))
         self.assertRegex(tile("tide")[1] + " " + tile("tide")[2], r"^(Rising High|Falling Low) \d+:\d\d [ap]m, \d\.\d m$")
-        self.assertRegex(tile("sun")[1], r"^(Sets|Rises) \d+:\d\d [ap]m$")
+        self.assertRegex(pg.locator(".ty[data-t=sun] svg").get_attribute("aria-label"), r"^The sun (today|tomorrow): dawn \d:\d\d am, sunrise \d:\d\d am, sunset \d:\d\d pm, dusk \d+:\d\d pm$")
         self.assertRegex(tile("moon")[2], r"^\d+ % lit$")
         self.assertRegex(tile("water")[2], r"^Clear to about \d+ m$")
         self.assertEqual([t[0] for t in map(tile, ("wind", "swell", "current", "tide", "water", "rain", "press", "sun", "moon"))], ["Wind", "Swell", "Current", "Tide", "Water", "Rain and cloud", "Air pressure", "Sun", "Moon"])
@@ -845,7 +845,7 @@ class TestPage(Pages):
         # Another place, for all of it: its own air then too
         pg.locator("#ty-other").tap()
         pg.locator("#wx-today .td-places input").fill("whitianga")
-        pg.locator("#wx-today .td-places button").first.tap()
+        pg.locator("#wx-today .td-places .list button").first.tap()
         self.until(pg, "tropoToday.state().at.mine && tropoToday.state().D.air && tropoToday.state().D.sea && !tropoToday.state().busy", 20)
         self.assertEqual((pg.locator("#ty-name").inner_text(), pg.locator("#ty-where").inner_text()), ("Whitianga", "The place you picked, for the whole tab."))
         right((-36.833, 175.7), (-36.833, 175.7))
@@ -907,6 +907,158 @@ class TestPage(Pages):
             self.assertEqual(bad, [])
             h.close()
 
+    def test_the_suns_ring(self):
+        """The sun's day on a ring of 24 hours, noon at the top: held against what a watch showed on 29 December 2026, to the minute or so; the
+        parts of the ring begin and end where its times say, and the mark is where the time is; and in the evening it is tomorrow's"""
+        sky = pretend_weather.Sky()
+        self.addCleanup(sky.__exit__)
+        h, pg, bad, keep = self.sea_and_sky(sky, gps=(-37.75, 175.28))
+        pg.locator("#tab-wx").tap()
+        self.until(pg, "!!tropoToday.state().at && !tropoToday.state().busy", 30)
+
+        def ring(hour):
+            """At that hour of that day: the words on it by their kind, and where its parts are, in hours"""
+            pg.evaluate("""h => { const real = window.realNow = window.realNow || Date.now.bind(Date), off = Date.parse("2026-12-29T00:00:00+13:00") + h * 3600000 - real(); Date.now = () => real() + off; tropoToday.paint(); }""", hour)
+            return pg.evaluate("""(() => { const s = document.querySelector(".ty-sun svg"), at = (x, y) => ((Math.atan2(x, -y) * 12 / Math.PI + 12) % 24 + 24) % 24;
+                const parts = [...s.querySelectorAll("path.night, path.dim, path.day")].map(p => { const d = p.getAttribute("d").match(/-?[\\d.]+/g).map(Number), n = p.getTotalLength(); return [p.getAttribute("class"), at(d[0], d[1]), at(d[7], d[8]), n / (2 * Math.PI * d[2]) * 24]; });
+                const m = s.querySelector("path.now:not(.o)").getAttribute("d").match(/-?[\\d.]+/g).map(Number);
+                return { words: ["d", "s", "t", "u"].map(c => [...s.querySelectorAll("text." + c)].map(t => t.textContent)), parts, now: at(m[0], m[1]), hours: [...s.querySelectorAll("text.o")].map(t => [t.textContent, at(Number(t.getAttribute("x")), Number(t.getAttribute("y")) - 4)]) }; })()""")
+        minutes = lambda c, pm=0: int(c.split(":")[0]) * 60 + int(c.split(":")[1]) + 720 * pm                                 # noqa: E731
+        r = ring(16 + 39 / 60)
+        self.assertEqual(r["words"][:2], [["Today"], ["Sunrise", "Sunset", "Dawn", "Dusk"]])
+        rise, down, dawn, dusk = (minutes(v, k % 2) for k, v in enumerate(r["words"][2] + r["words"][3]))
+        for mine, watch in ((rise, "5:58"), (down, "20:43"), (dawn, "5:27"), (dusk, "21:14")):
+            self.assertLessEqual(abs(mine - minutes(watch)), 1, (r["words"], watch))
+        noon = (rise + down) / 120                                                  # (which has a mark of its own, as wide as a quarter of an hour)
+        want = [("night", dusk / 60, dawn / 60), ("dim", dawn / 60, rise / 60), ("day", rise / 60, noon), ("dim", noon, noon), ("day", noon, down / 60), ("dim", down / 60, dusk / 60)]
+        for (kind, a, b, n), (k, x, y) in zip(r["parts"], want):
+            self.assertEqual(kind, k)
+            self.assertTrue(abs(a - x) < 0.21 and abs(b - y) < 0.21, (kind, a, b, x, y))
+            self.assertAlmostEqual(n, (y - x) % 24, delta=0.4)
+        self.assertEqual(len(r["parts"]), len(want))
+        self.assertAlmostEqual(r["now"], 16.65, delta=0.05)
+        self.assertEqual([t for t, _ in r["hours"]], ["00", "01", "02", "03", "04", "05", "06", "07", "08", "09", "10", "11", "12", "01", "02", "03", "04", "05", "06", "07", "08", "09", "10", "11"])
+        self.assertTrue(all(min(abs(a - k), 24 - abs(a - k)) < 0.02 for k, (_, a) in enumerate(r["hours"])), r["hours"])
+        keep("ring")
+        self.assertEqual([ring(q)["words"][0] for q in (2, 5.5, 21, 21.5, 23.9)], [["Today"], ["Today"], ["Today"], ["Tomorrow"], ["Tomorrow"]])
+        self.assertAlmostEqual(ring(21.5)["now"], 21.5, delta=0.05)
+        self.assertEqual(bad, [])
+
+    def test_any_spot_on_the_map(self):
+        """A button opens a map; a tap on it is the place, for the whole tab: the weather there stands at the pin and in the tiles, another tap is another place. Two taps
+        are a step closer in, a point of your own is that point, and the rest of the country is on this map, and on no other"""
+        sky = pretend_weather.Sky()
+        self.addCleanup(sky.__exit__)
+        h, pg, bad, keep = self.sea_and_sky(sky, gps=(-36.80, 175.80))
+        st, _ = h.ask("/api/places", {"name": "The hapuku hole", "kind": "fish", "lat": round(-37.0321 * 1e7), "lon": round(176.2204 * 1e7), "note": ""})
+        self.assertEqual(st, 200)
+        pg.locator("#tab-wx").tap()
+        come = "tropoToday.state().D.air && tropoToday.state().D.sea && !tropoToday.state().busy"
+        self.until(pg, come, 30)
+        self.assertEqual((pg.locator("#ty-name").inner_text(), pg.locator("#ty-where").inner_text()), ("Where you are", "The tides are for Whitianga, 10 km away."))
+        self.assertFalse(pg.locator(".ty-map").is_visible())
+        pg.locator("#ty-pick").tap()
+        still = "(m => m.on === true && !m.need && !m.asked && !m.come && !m.naming)(mapFast.state())"
+        self.until(pg, still, 40)
+        pg.evaluate("void scrollTo(0, 0)")
+        M = "tropoToday.state().map"
+        where = lambda la, lo: pg.evaluate("([la, lo]) => { const m = %s, g = TropoMap.lib.grid(la, lo), b = m.el.getBoundingClientRect(); return [b.left + m.sx(g[0]), b.top + m.sy(g[1])]; }" % M, [la, lo])        # noqa: E731
+        pin = lambda: pg.evaluate("(b => [b.left + b.width / 2, b.top + b.height / 2])(document.querySelector('.ty-pin i').getBoundingClientRect())")          # noqa: E731
+        tile = lambda k: pg.locator(".ty[data-t=%s]" % k).inner_text().replace("\u00a0", " ").split("\n")                        # noqa: E731
+        said = lambda: pg.locator(".ty-pin span").inner_text().replace("\u00a0", " ").split("\n")                             # noqa: E731
+        near = lambda a, b: all(abs(x - y) < 2.5 for x, y in zip(a, b))                                                      # noqa: E731
+        self.assertTrue(near(pin(), where(-36.80, 175.80)))
+        self.assertTrue(80 < pg.evaluate("%s.w * %s.view.r / 1000" % (M, M)) < 130)
+
+        def tap(la, lo, wait=True):
+            pg.touchscreen.tap(*where(la, lo))
+            if wait:
+                self.until(pg, "(p => p.tap && Math.abs(p.at.lat - %f) < 0.004 && Math.abs(p.at.lon - %f) < 0.004)(tropoToday.state().at)" % (la, lo), 10)
+                self.until(pg, come, 20)
+        # On the sea: its own wind and its own sea, and the nearest tides
+        tap(-36.62, 176.05)
+        self.assertEqual((pg.locator("#ty-name").inner_text(), pg.locator("#ty-where").inner_text()), ("10 km east of Red Mercury Island", "The spot you picked on the map. The tides are for Huruhi Harbour - Great Mercury Island, 25 km away."))
+        a, w = pretend_weather.air(0, -36.62, 176.05), pretend_weather.sea(0, -36.62, 176.05)
+        self.assertAlmostEqual(float(re.search(r"[\d.]+", tile("wind")[1])[0]), a["wind_speed_10m"] / 1.852, delta=1.2)
+        self.assertAlmostEqual(float(re.search(r"[\d.]+", tile("swell")[1])[0]), w["swell_wave_height"], delta=0.12)
+        self.assertAlmostEqual(float(re.search(r"[\d.]+", tile("water")[1])[0]), w["sea_surface_temperature"], delta=0.3)
+        self.assertEqual(said()[0], tile("wind")[1])
+        self.assertRegex(said()[1], r"^swell %s, \d+ °C(, rain)?$" % re.escape(tile("swell")[1]))
+        self.assertTrue(near(pin(), where(-36.62, 176.05)))
+        keep("spot")
+        # The pin stays on its spot as the map is moved, and goes when that is out of sight
+        pg.evaluate("(m => { m.view.x += 60 * m.view.r; m.view.y -= 40 * m.view.r; m.moved(); })(%s)" % M)
+        pg.wait_for_timeout(300)
+        self.assertTrue(near(pin(), where(-36.62, 176.05)))
+        # Two taps: closer in, and the same place
+        r = pg.evaluate(M + ".view.r")
+        x, y = where(-36.9, 175.98)
+        pg.touchscreen.tap(x, y)
+        pg.touchscreen.tap(x, y)
+        pg.wait_for_timeout(700)
+        self.assertAlmostEqual(pg.evaluate(M + ".view.r"), r / 2, places=3)
+        self.assertAlmostEqual(pg.evaluate("tropoToday.state().at.at.lat"), -36.62, delta=0.004)
+        pg.evaluate("(m => { const g = TropoMap.lib.grid(-37.0, 176.0); m.center(g[0], g[1], 190); })(%s)" % M)
+        pg.wait_for_timeout(300)
+        # On land: the sea is the nearest tides' place's, and the pin doesn't speak of a swell
+        tap(-37.1, 175.70)
+        self.assertRegex(pg.locator("#ty-where").inner_text(), r"^The spot you picked on the map\. The tides and the sea are for [A-Z][^,]+, \d+ km away\.$")
+        self.assertRegex(said()[1], r"^\d+ °C(, rain)?$")
+        # A point of your own has its name
+        self.until(pg, "%s.over.places.length === 1" % M, 10)
+        pg.touchscreen.tap(*where(-37.0321, 176.2204))
+        self.until(pg, "document.getElementById('ty-name').textContent === 'The hapuku hole'", 10)
+        self.until(pg, come, 20)
+        # The other parts of the tab are for it too
+        self.weather(pg, "wind")
+        self.until(pg, "document.querySelector('#wx-wind .wn-at small').textContent === 'The hapuku hole'", 30)
+        self.weather(pg, "sea")
+        self.until(pg, "document.querySelector('#wx-sea .wn-at small').textContent === 'The hapuku hole' && document.querySelector('#wx-sea .wn-at b').textContent.startsWith('Swell')", 40)
+        self.weather(pg, "tide")
+        self.assertRegex(pg.locator("#td-name").inner_text() + ": " + pg.locator("#td-where").inner_text(), r"^[A-Z].+: The nearest to the spot you picked, 2\d km away\.")
+        # From the list of places, back to the map; which is where it was
+        pg.locator("#td-other").tap()
+        pg.locator("#wx-tide .td-places .hd button").tap()
+        self.assertEqual(pg.evaluate("[tropoWx.part(), document.querySelector('.ty-map').hidden]"), ["today", False])
+        # The rest of the country: land, and the sea round it; the GPS page's own map has neither
+        pg.evaluate("(m => { m.view.r = 3000; const g = TropoMap.lib.grid(-42.3, 173.5); m.center(g[0], g[1]); })(%s)" % M)
+        pg.wait_for_timeout(400)
+        self.until(pg, still, 40)
+        pg.wait_for_timeout(300)
+        pg.evaluate("void scrollTo(0, 0)")
+
+        def seen(m, la, lo):
+            im = Image.open(io.BytesIO(pg.locator(m).screenshot())).convert("RGB")
+            b = pg.locator(m).bounding_box()
+            x, y = pg.evaluate("([m, la, lo]) => { const g = TropoMap.lib.grid(la, lo); return [m === '#ty-mapbox' ? tropoToday.state().map : gmap].map(m => [m.sx(g[0]), m.sy(g[1])])[0]; }", [m, la, lo])
+            return im.getpixel((int(x * im.width / b["width"]), int(y * im.height / b["height"])))
+        land, water, none = (0x15, 0x1b, 0x18), (0x10, 0x30, 0x4a), (0x0b, 0x0f, 0x12)
+        for la, lo, want in ((-44.1, 170.6, land), (-43.0, 172.2, land), (-43.4, 175.0, water), (-42.2, 169.5, water), (-39.0, 175.9, land), (-39.0, 172.6, water)):
+            self.assertLess(max(abs(p - q) for p, q in zip(seen("#ty-mapbox", la, lo), want)), 8, (la, lo, seen("#ty-mapbox", la, lo), want))
+        keep("spot-country")
+        tap(-43.0, 172.2)
+        self.assertRegex(pg.locator("#ty-name").inner_text(), r"^\d+ km [a-z-]+ of Christchurch$|Hanmer Springs$")
+        pg.evaluate("go('s-gps')")
+        self.until(pg, "!!gmap && gmap.w > 0", 10)
+        pg.evaluate("(m => { m.view.r = 3000; const g = TropoMap.lib.grid(-42.3, 173.5); m.center(g[0], g[1]); })(gmap)")
+        pg.wait_for_timeout(400)
+        self.until(pg, still, 40)
+        pg.wait_for_timeout(300)
+        for la, lo, want in ((-44.1, 170.6, none), (-43.4, 175.0, none), (-39.0, 175.9, land), (-39.0, 172.6, water)):
+            self.assertLess(max(abs(p - q) for p, q in zip(seen("#g-mapbox", la, lo), want)), 8, (la, lo))
+        # It is kept; and there is a way back to where you are
+        pg.reload()
+        self.until(pg, "typeof tropoToday !== 'undefined' && !!S && !!gfix")
+        pg.locator("#tab-wx").tap()
+        self.until(pg, "/Christchurch|Hanmer/.test(document.getElementById('ty-name').textContent)", 10)
+        pg.locator("#ty-pick").tap()
+        pg.locator("#ty-here").tap()
+        self.until(pg, "document.getElementById('ty-name').textContent === 'Where you are'", 10)
+        self.assertFalse(pg.locator("#ty-here").is_visible())
+        pg.locator("#ty-shut").tap()
+        self.assertFalse(pg.locator(".ty-map").is_visible())
+        self.assertEqual(bad, [])
+
     def test_the_tides_and_the_moon(self):
         """Springs a day or two after the new and the full moon, neaps after the half ones; the moon as it stands here, lit on its left while it grows"""
         sky = pretend_weather.Sky()
@@ -927,8 +1079,8 @@ class TestPage(Pages):
         # The days: each with its moon, and the sun's hours there
         pg.evaluate("(e => { e.value = '2026-12-31'; e.dispatchEvent(new Event('change')); })(document.getElementById('td-date'))")
         said = pg.evaluate("[...document.querySelectorAll('#td-days .td-day p')].map(p => p.textContent)")
-        self.assertRegex(said[0], r"^Last quarter at [78]:\d\d am · (Neap tides · )?sun (5:59|6:00) am to 8:39 pm$")
-        self.assertRegex(said[1], r"^Waning crescent · Neap tides · sun 6:0[01] am to 8:39 pm$")
+        self.assertRegex(said[0], r"^Last quarter at [78]:\d\d am · (Neap tides · )?sun (5:59|6:00) am to 8:(39|40) pm$")
+        self.assertRegex(said[1], r"^Waning crescent · Neap tides · sun 6:0[01] am to 8:(39|40) pm$")
         self.assertEqual(pg.evaluate("document.querySelectorAll('#td-sky .sk-next > div').length"), 4)
         self.assertRegex(pg.locator("#td-kind").inner_text(), r"^(Spring tides|Neap tides|Between .+, getting (bigger|smaller))\. About \d\.\d m from low to high\.$")
         keep("tides-moon")
@@ -1059,7 +1211,7 @@ class TestPage(Pages):
         self.assertIn("The nearest to you", pg.locator("#td-where").inner_text())
         pg.locator("#td-other").tap()
         pg.locator("#wx-tide .td-places input").fill("opotiki")
-        pg.locator("#wx-tide .td-places button").first.tap()
+        pg.locator("#wx-tide .td-places .list button").first.tap()
         self.assertEqual(pg.locator("#td-name").inner_text(), "Ōpōtiki Wharf")
         first = pg.evaluate("document.getElementById('td-date').value")
         pg.locator("#td-on").tap()

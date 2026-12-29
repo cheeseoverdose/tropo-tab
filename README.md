@@ -129,16 +129,19 @@ None of this leaves the tablet, but for what you send by radio yourself.
 
 | | What it shows | From |
 |---|---|---|
-| **Today** | all of it for one place at a glance: wind, swell and chop, current, tide, the water, rain and cloud, air pressure, sun and moon, each a button to where there is more of it; the week ahead by three hours, in rows; and a curve of the pressure | the same as below |
+| **Today** | all of it for one place at a glance: wind, swell and chop, current, tide, the water, rain and cloud, air pressure, the moon, and the sun's day as a ring of 24 hours with dawn, sunrise, sunset and dusk; each a button to where there is more of it; the week ahead by three hours, in rows; and a curve of the pressure | the same as below |
 | **Wind** | how strong it blows, in colours with their legend in knots and in km/h, and which way, by arrows all over the map: now, and hour by hour for five days; gusts too | the European weather centre's forecast, by way of [Open-Meteo](https://open-meteo.com/) (CC BY 4.0) |
 | **Sea** | a map of the swell (its height, where it comes from, the interval), of the chop, of the current and where it goes, of the water's temperature: five days of each; and of how much algae is in the water, with how clear it is | Météo-France's and others' forecasts by way of [Open-Meteo](https://open-meteo.com/); the algae from [NOAA CoastWatch](https://coastwatch.noaa.gov/)'s satellites |
-| **Tides** | the next high and low, the sea's height now and through the day ahead (a finger on the curve reads it off), springs or neaps; first and last light, sunrise and sunset, the moon, and the highs and lows of any day | worked out on the tablet with no internet, for 192 places round New Zealand, from LINZ's tide tables: 1.4 minutes and 3.3 cm off them, on the whole; sun and moon to a minute or two. Not for navigation |
+| **Tides** | the next high and low, the sea's height now and through the day ahead (a finger on the curve reads it off), springs or neaps; dawn, sunrise, sunset and dusk, the moon, and the highs and lows of any day | worked out on the tablet with no internet, for 269 places round New Zealand, from LINZ's tide tables (87 of them, 1.4 minutes and 3.3 cm off those on the whole) and its Nautical Almanac of 2026-27; sun and moon to a minute or two. Not for navigation |
 | **Rain** | **Radar**: rain over Coromandel and the Bay of Plenty, the North Island or New Zealand, over a simple map: the last two hours and an hour ahead, moving smoothly. **Satellite**: cloud over the same, the last three hours, every half hour, by day and by night | MetService's radars, by way of [RainViewer](https://www.rainviewer.com/), and the way on from there worked out on the tablet; Japan's Himawari, by NASA's [GIBS](https://www.earthdata.nasa.gov/gibs) |
 | **Radio** | **Ducting**: how far VHF and UHF may carry, in forecast maps for six days and the past week's; a tap on the map is the next one. **Solar**: storms of the sun's, now and for three days ahead, with what they do to GPS and to HF radio | William R. Hepburn's [DX Info Centre](https://www.dxinfocentre.com/tropo_aus.html), only once it is switched on; [NOAA's Space Weather Prediction Center](https://www.swpc.noaa.gov/) |
 | **Kestrel** | the DROP's readings, and the bridge that passes them to the radio | the tablet's Bluetooth |
 
-All of it is for one place. That is where you are, with the tides and the sea of the nearest place on the coast; or one that you pick, on Today or on
-Tides, for before you are there.
+All of it is for one place. That is where you are; or one that you pick, for before you are there: from the list of places with tides, on Today or on
+Tides, or **any spot on a map**. *Pick on the map*, on Today, opens the GPS page's map there, with its layers and your own points, and with the South Island,
+which the GPS page hasn't got. A tap on it is the place: the wind and the swell there stand at the pin, all the rest in the tiles, and another tap is
+another place. The air is taken right there, and so is the sea, where that isn't land; the tides are those of the nearest place that has some, and Today says
+which, and how far off it is.
 
 A solar storm that GPS may feel, grade 3 of 5 and up, is also said at the top of the Summary, with a mark on the bar, from the time it is
 forecast until it is over. The tablet asks for the forecast every three hours while it is on the internet, and away from it the last

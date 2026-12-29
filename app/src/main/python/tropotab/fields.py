@@ -41,7 +41,7 @@ STEP = {"swell": 3, "swell_way": 3, "every": 3, "chop": 3, "chop_way": 3, "chop_
 # what: (whose; what of; what it can't do without; which model; how long one serves in sight, and out of it)
 KINDS = {"wind": (FORECAST, OF_WIND, "speed way", "ecmwf_ifs", 3 * 3600, 6 * 3600), "sea": (MARINE, OF_SEA, "", "", 6 * 3600, 12 * 3600)}
 PLACES = {"air": (FORECAST, OF_AIR, "ecmwf_ifs"), "sea": (MARINE, OF_SEA, "")}
-BEFORE, AHEAD, PLACE_S, PLACES_KEPT = 72, 169, 3600, 24     # hours of a place back and ahead; how long that serves; how many are kept
+BEFORE, AHEAD, PLACE_S, PLACES_KEPT = 72, 169, 3600, 60     # hours of a place back and ahead; how long that serves; how many are kept
 GRID = 0.05                                                 # one place's serves for so many degrees round it
 ALGAE_S = 12 * 3600
 COARSE = {"n": 1, "i": 1, "z": 3}                           # of the satellite's squares of 9 km every so many
@@ -348,8 +348,17 @@ class Fields:
         folder = os.path.join(weather.FOLDER, "places")
         weather._keep(os.path.join(folder, key + ".json"), json.dumps(out, separators=(",", ":")).encode())
         self.error.pop(key, None)
-        for old in sorted((os.path.join(folder, n) for n in os.listdir(folder)), key=os.path.getmtime)[:-PLACES_KEPT]:
-            os.unlink(old)
+
+        def when(path):                 # (a place's air and its sea come at once: the other one may be changing its file just now)
+            try:
+                return os.path.getmtime(path)
+            except OSError:
+                return time.time()
+        for old in sorted((os.path.join(folder, n) for n in os.listdir(folder) if n.endswith(".json")), key=when)[:-PLACES_KEPT]:
+            try:
+                os.unlink(old)
+            except OSError:
+                pass
 
     def place(self, kind, lat, lon):
         """{"data": what is known of the place, or None, "busy", "error"}: hour by hour from three days ago to seven ahead"""

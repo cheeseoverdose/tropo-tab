@@ -8,7 +8,7 @@
   window.tropoWind = X.page({
     kind: "wind", base: { sea: "#24384d", land: "#24384d", line: "#f4f8fa", halo: "#0a1014b0" }, layers: [layer("wind", "Wind", "speed"), layer("gust", "Gusts", "gust")], ready: () => T.Place.load(),
     // The place that was picked for the whole tab, else where you are
-    home() { const p = T.spot(), q = T.Place.mine() && Tides.ready ? T.Place.now() : null; return q && q.mine ? { lat: q.lat, lon: q.lon, name: q.name } : p && { lat: p.lat, lon: p.lon, name: p.live ? "Where you are" : "Where you were last" }; },
+    home() { const p = T.spot(), q = T.Place.mine() && Tides.ready ? T.Place.now() : null; return q && q.mine ? { lat: q.at.lat, lon: q.at.lon, name: q.title } : p && { lat: p.lat, lon: p.lon, name: p.live ? "Where you are" : "Where you were last" }; },
     read(get, l, p, t) {
       const f = get("wind"); if (!f) return null;
       const s = f.read("speed", p, t), g = f.has("gust") ? Math.max(s, f.read("gust", p, t)) : null, to = f.goes("way", "speed", false, p, t), calm = s < 2;

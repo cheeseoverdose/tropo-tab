@@ -1,4 +1,4 @@
-// map-fast.js - the flat maps (the GPS page's and the APRS page's), so that they move under a finger on a tablet: TropoMap, as the
+// map-fast.js - the flat maps (the GPS page's, the APRS page's, the weather's), so that they move under a finger on a tablet: TropoMap, as the
 // Pi's map.js has it, with its drawing taken over. There the page's own thread draws every square, every name and every photo anew
 // for each picture, and on this tablet that is a tenth of a second and more, each time. Here
 //
@@ -24,6 +24,7 @@
   let on = null, why = "";              // null: no map yet; "soon"; true; false: this browser can't
   let ready = null, lost = false, naming = false, need = [], colourKeys = new WeakMap();
   const all = new Set(), hands = [], asked = new Map(), come = [], told = {};
+  let rest = null;                      // of the country, for a map that goes beyond the basemap's: widen()
 
   // --- The glass: one canvas for all the maps on the page, in the one that shows ---
   const glass = document.createElement("canvas");
@@ -139,6 +140,7 @@
         h.w.onmessage = e => heard(h, e.data);
         h.w.onerror = e => { e.preventDefault(); fail(e.message || "the worker didn't start"); };
         h.w.postMessage({ do: "begin", base, topo });
+        if (rest) h.w.postMessage(rest);
         hands.push(h);
       }
       setTimeout(() => { if (on === "soon") fail("the workers didn't start"); }, 20000);
@@ -237,6 +239,13 @@
       this.topo = true;
       this.flush(); this.say("");
     } catch (e) { this.say("No contour lines: " + e.message); }
+  };
+  // From here on this map has the sea all round, with what lies in it beyond the basemap: coasts, [Float32Array of the grid's x, y, x, y ...], and
+  // towns, [{ name, lat, lon, cls }] (the weather's map, where a spot is picked: web/tab-today.js)
+  P.widen = function (coasts, towns) {
+    this.wide = true; rest = { do: "widen", coasts, towns };
+    for (const h of hands) h.w.postMessage(rest);
+    this.flush();
   };
   P.resize = function () {
     if (on === false) return was.resize.call(this);
@@ -352,12 +361,12 @@
   // Which squares to have made: those in sight, the middle first, unless the photos cover them all; then, while there is nothing
   // better to do, a few from further out, and those round the edge: for where the map is dragged to next
   P.plan = function (z, T, [x0, x1, y0, y1], now) {
-    const bare = !!this.pack && !this.close || !this.topo, look = (bare ? "b" : "t") + this.tdpr + colours(this.c), v = this.eye;
+    const bare = !!this.pack && !this.close || !this.topo, wide = !!this.wide, look = (bare ? "b" : "t") + (wide ? "w" : "") + this.tdpr + colours(this.c), v = this.eye;
     need = []; this.missing = 0;
     const add = (z, x, y) => {
       const key = z + "/" + x + "/" + y, s = squares.get(key);
       if (s) s.used = now;
-      if (!s || s.look !== look) need.push({ do: "square", key, look, z, tx: x, ty: y, d: this.tdpr, bare, c: this.c, off: Math.hypot((x + 0.5) * T - v.x, (y + 0.5) * T - v.y) });
+      if (!s || s.look !== look) need.push({ do: "square", key, look, z, tx: x, ty: y, d: this.tdpr, bare, wide, c: this.c, off: Math.hypot((x + 0.5) * T - v.x, (y + 0.5) * T - v.y) });
     };
     if (!this.covered) {
       for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) add(z, x, y);
@@ -479,7 +488,7 @@
   P.names = function (now) {
     if (naming) return;
     const v = this.view, l = this.last, o = this.over, over = {};
-    const page = [this.w, this.h, this.dpr, this.layerId, SEA.dark, SEA.info && SEA.info.v, this.close, this.seaOn ? this.seaZ : "", !!this.base, !!this.topo].join();
+    const page = [this.w, this.h, this.dpr, this.layerId, SEA.dark, SEA.info && SEA.info.v, this.close, this.seaOn ? this.seaZ : "", !!this.base, !!this.topo, !!this.wide].join();
     let news = !l || l.page !== page;
     for (const k of OVER) {
       if (l && l.over[k] === o[k]) continue;
@@ -499,7 +508,7 @@
     this.last = { page, view: { ...v }, over: { ...(l ? l.over : null), ...over } };
     const h = hands[0], P = this.pack && !this.close ? this.pack.name : "";
     h.jobs++;
-    h.w.postMessage({ do: "names", id: this.id, view: this.last.view, w: this.w, h: this.h, d: this.dpr, c: this.c, pack: P, seaZ: this.seaZ, over,
+    h.w.postMessage({ do: "names", id: this.id, view: this.last.view, w: this.w, h: this.h, d: this.dpr, c: this.c, pack: P, seaZ: this.seaZ, wide: !!this.wide, over,
       credit: [this.credit.offsetWidth, this.credit.offsetHeight], layer: this.layer.offsetWidth });
   };
   // Where you are: the dot of TropoMap.pins(), a small picture of its own

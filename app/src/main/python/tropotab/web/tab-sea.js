@@ -35,7 +35,7 @@
   window.tropoSea = X.page({
     kind: "sea", base: { sea: "#1a2834", land: "#2b343c", lake: "#222a31", line: "#dfe7eb", halo: "#0a1014a0", cut: true, tall: { n: 0.44 } }, layers, more, moreFor: "algae", ready: () => T.Place.load(),
     // Where you are when that is on the water; else off the place that the tides are for
-    home() { const p = T.spot(); if (p && p.live && !T.onLand(p) && !T.Place.mine()) return { lat: p.lat, lon: p.lon, name: "Where you are" }; if (!Tides.ready) return null; const q = T.Place.now(); return { lat: q.lat, lon: q.lon, name: "Off " + q.name }; },
+    home() { const p = T.spot(); if (p && p.live && !T.onLand(p) && !T.Place.mine()) return { lat: p.lat, lon: p.lon, name: "Where you are" }; if (!Tides.ready) return null; const q = T.Place.now(); return { lat: q.sea.lat, lon: q.sea.lon, name: q.wet ? q.title : "Off " + q.name }; },
     read(get, l, p, t) {
       if (T.onLand(p) && !p.name) return { what: "That is land" };
       const f = get("sea"), a = get("algae"), has = k => f && f.has(k), much = k => has(k) ? f.read(k, p, t) : null, goes = (k, of, to) => has(k) ? f.goes(k, of, to, p, t) : null, green = a && a.read("green", p, a.from);
