@@ -258,10 +258,11 @@ def panel_doing(text):
     _call(_j("PanelService").doing, text)
 
 
-def panel_state(text, busy, stay, lily=False):
+def panel_state(text, busy, stay, lily=False, drop=False):
     """What the notification says; whether something is under way; whether the app is to stay on; whether it is a LilyGO radio
-    that is on the cable, which nothing on that cable can key"""
-    _call(_j("PanelService").state, text, bool(busy), bool(stay), bool(lily))
+    that is on the cable, which nothing on that cable can key; whether a Kestrel DROP is about, for the readings of which the
+    tablet is to wake now and then"""
+    _call(_j("PanelService").state, text, bool(busy), bool(stay), bool(lily), bool(drop))
 
 
 def at_boot(yes=None):

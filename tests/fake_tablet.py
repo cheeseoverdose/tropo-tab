@@ -389,8 +389,8 @@ def panel_doing(text):
     _tell("doing.json", text)
 
 
-def panel_state(text, busy, stay, lily=False):
-    _tell("state.json", {"text": text, "busy": busy, "stay": stay, "lily": lily})
+def panel_state(text, busy, stay, lily=False, drop=False):
+    _tell("state.json", {"text": text, "busy": busy, "stay": stay, "lily": lily, "drop": drop})
 
 
 def at_boot(yes=None):

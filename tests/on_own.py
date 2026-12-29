@@ -348,6 +348,11 @@ def kestrel(d):
         press("power")
         drop("--public", "--temp", "9.87")
         step("found and read with the screen off, in %.0f s" % reads(9.87, 240))
+        # (the tablet sleeps between two readings then, and wakes for the next: what the weather will do is told from hours of them)
+        d.until(lambda: sh("dumpsys alarm | grep -m1 tropo.tab.WAKE", check=False).strip(), bool, 60, "that it is to wake for the next reading")
+        k = d.ask("/api/tab/weather/kestrel")
+        assert k["rows"] and k["rows"][-1][1] > 1000 and k["judge"]["head"] in ("Listening", "No reading from the Kestrel"), k
+        step("it wakes for the next one; %d of them kept, and it says: %s" % (len(k["rows"]), k["judge"]["head"]))
         press("power")
     finally:
         while there:

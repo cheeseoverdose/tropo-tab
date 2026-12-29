@@ -12,7 +12,7 @@ import threading
 import time
 import traceback
 
-from . import boards, cards, door, droid, fields, jobs, log, own, page, patches, paths, position, proc, serialport, settings, tiles, update, weather, webp, worker
+from . import boards, cards, door, droid, fields, foretell, jobs, log, own, page, patches, paths, position, proc, serialport, settings, tiles, update, weather, webp, worker
 
 PORTS = range(8088, 8099)           # the panel's own address on the tablet: the first of these that is free
 OTHERS = 8080                       # ... and on its Wi-Fi, while it is open to other devices
@@ -118,7 +118,7 @@ class Panel:
         self.door = door.Door(paths.DATA)
         self.pages = page.Pages(folder)
         self.updates = update.Updates(self.tablet.about)
-        self.weather, self.fields = weather.Weather(), fields.Fields()
+        self.weather, self.fields, self.drop = weather.Weather(), fields.Fields(), foretell.Log(os.path.join(paths.DATA, "weather", "kestrel.db"))
         self.fetching = None
         self.guest = None                   # the second server, while the panel is open to other devices
         proc.add(systemctl=self.programs.ctl, journalctl=self._journal,
@@ -243,7 +243,7 @@ class Panel:
 
         for name, kind in (("tab.css", "text/css"), ("tab.js", "text/javascript"), ("tab-head.js", "text/javascript"),
                            ("tab-unit.js", "text/javascript"), ("tab-boards.js", "text/javascript"), ("tab-own.js", "text/javascript"), ("tab-save.js", "text/javascript"),
-                           ("tab-gps.js", "text/javascript"), ("tab-weather.js", "text/javascript"), ("tab-rain.js", "text/javascript"), ("rain-worker.js", "text/javascript"),
+                           ("tab-gps.js", "text/javascript"), ("tab-weather.js", "text/javascript"), ("tab-rain.js", "text/javascript"), ("rain-worker.js", "text/javascript"), ("tab-kestrel.js", "text/javascript"),
                            ("tab-field.js", "text/javascript"), ("tab-wind.js", "text/javascript"), ("tab-sea.js", "text/javascript"), ("tab-today.js", "text/javascript"),
                            ("sunmoon.js", "text/javascript"),
                            ("tides.js", "text/javascript"), ("tides.json", "application/json"),
@@ -345,8 +345,12 @@ class Panel:
         @app.route("/api/tab/weather/<part>", methods=["GET", "POST"])
         def api_tab_weather(part):
             """What the Weather tab shows from the internet: sun, radar, rainbow (POST {"key"}), satellite (?kind=ir or day), ducting (POST {"on"});
-            wind, sea and algae (?map=n, i or z: which of their maps are here, and that one looked at); place (?kind=air or sea&lat=&lon=)"""
+            wind, sea and algae (?map=n, i or z: which of their maps are here, and that one looked at); place (?kind=air or sea&lat=&lon=);
+            and, from no internet at all, kestrel: what the DROP by itself says of the weather to come, and its last day's readings"""
             w = self.weather
+            if part == "kestrel":
+                now = time.time()
+                return ok(now=now, judge=self.drop.judge(now), rows=[[t, p, a, d] for t, p, a, _, d in self.drop.rows(now - 86400)])
             if part == "sun":
                 return ok(**w.sun_view())
             own = self.door.known() == "app"
@@ -560,7 +564,9 @@ class Panel:
         import radio_panel
         while True:
             try:
-                st, lily = self.tp.bridge_status().get("gps") or {}, False
+                says = self.tp.bridge_status()
+                st, lily = says.get("gps") or {}, False
+                self.drop.add(says.get("reading"))
                 cables = droid.usb_list()
                 job = radio_panel.jobs.job
                 if job is not None and job.finished is None:
@@ -572,8 +578,8 @@ class Panel:
                 elif cables:
                     line = "The cable is in: no answer from the radio"
                 else:
-                    line = "No cable"
-                droid.panel_state(line, self.busy(), settings.get("stay"), lily)
+                    line = "No cable" if not self.drop.about() else "Listening to the Kestrel"
+                droid.panel_state(line, self.busy(), settings.get("stay"), lily, self.drop.about())
             except Exception:
                 traceback.print_exc()
             time.sleep(4)

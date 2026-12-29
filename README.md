@@ -141,7 +141,7 @@ None of this leaves the tablet, but for what you send by radio yourself.
 | **Tides** | the next high and low, the sea's height now and through the day ahead (a finger on the curve reads it off), springs or neaps; dawn, sunrise, sunset and dusk, the moon, and the highs and lows of any day | worked out on the tablet with no internet, for 269 places round New Zealand, from LINZ's tide tables (87 of them, 1.4 minutes and 3.3 cm off those on the whole) and its Nautical Almanac of 2026-27; sun and moon to a minute or two. Not for navigation |
 | **Rain** | **Radar**: rain over Coromandel and the Bay of Plenty, the North Island or New Zealand, over a simple map: the last two hours and an hour ahead, moving smoothly. **Satellite**: cloud over the same, the last three hours, every half hour, by day and by night | MetService's radars, by way of [RainViewer](https://www.rainviewer.com/), and the way on from there worked out on the tablet; Japan's Himawari, by NASA's [GIBS](https://www.earthdata.nasa.gov/gibs) |
 | **Radio** | **Ducting**: how far VHF and UHF may carry, in forecast maps for six days and the past week's; a tap on the map is the next one. **Solar**: storms of the sun's, now and for three days ahead, with what they do to GPS and to HF radio | William R. Hepburn's [DX Info Centre](https://www.dxinfocentre.com/tropo_aus.html), only once it is switched on; [NOAA's Space Weather Prediction Center](https://www.swpc.noaa.gov/) |
-| **Kestrel** | the DROP's readings, and the bridge that passes them to the radio | the tablet's Bluetooth |
+| **Kestrel** | what the DROP by itself says of the weather to come: a headline, rain, wind, how sure it is and why; its readings now and of the last 24 hours; and the bridge that passes them to the radio | the DROP, by the tablet's Bluetooth: no internet |
 
 All of it is for one place. That is where you are; or one that you pick, for before you are there: from the list of places, on Today, Tomorrow or Tides,
 or **any spot on a map**. In the list are the places with tides that are nearest, and Hamilton; any other of them, and the towns that the map knows, are
@@ -170,6 +170,14 @@ the days ahead are there without internet too. Open-Meteo is free for what earns
 the open ocean (Morel and others, 2007): how deep a white disc could be seen. Close in, surf and rivers make it worse, so Today says when there has been
 a swell of 2 m or 25 mm of rain in the last three days. The satellites can't tell a toxic algae from a harmless one either: there is a button to
 [MPI's shellfish warnings](https://www.mpi.govt.nz/fishing-aquaculture/recreational-fishing/where-unsafe-to-collect-shellfish/shellfish-biotoxin-alerts).
+
+**What the Kestrel says is a barometer's judgment, and nobody's forecast**: how fast the pressure falls or rises, how damp the air is, and whether it has
+just turned (`foretell.py` has the rules, all of them). It sees some 12 hours ahead, and knows nothing of what no pressure tells, such as a sea breeze or a
+shower in the hills. Held against a real record, every hour of 2013 at three airports of New York, for none of New Zealand was to be had: it rained within
+12 hours after 14 of 100 hours of any kind, after 78 of 100 that it calls *Strong wind and rain are coming* or a gale, 56 of *Rain is on its way*, 31 of
+*Rain may be on its way*, 6 of *Settled and dry* and 4 of *Getting better*. It begins an hour after the DROP's first reading and is of use after three. With its
+screen off the tablet wakes for a reading every ten minutes, for as long as the DROP is about. Air in a house or a tent is warmer and drier than the weather's: it goes
+best by a DROP that hangs outside in the shade. One that is carried up or down a hill is found out by how fast the pressure goes, and that is left out of it.
 
 **What the radar shows is not all seen by a radar**, and it says so of every moment. MetService's radars look every 7½ minutes, but it
 gives others a free picture only about once an hour. The tablet finds out which of RainViewer's times, one every ten minutes, bring something
@@ -281,6 +289,7 @@ python3 tests/run_here.py --firmware ../tropo      # the page, at the address it
 | `tests/test_position.py` | where you are when no radio says: the tablet's own receiver, a phone's sentences over a network, and which goes first |
 | `tests/test_weather.py` | the tides against LINZ's own tables, and all that is asked of NOAA, RainViewer, Rainbow Weather, NASA and the DX Info Centre, of pretend ones (`pretend_weather.py`) that answer as those do; and in `rain_try.js` how the radar's pictures are worked on |
 | `tests/test_fields.py` | the same for the wind, the sea and the algae; and the sun and the moon against an almanac. `test_page.py` goes through the Weather tab itself with all of them: the colours, the arrows and the numbers are held against the weather that was pretended |
+| `tests/test_foretell.py` | what the Kestrel by itself says of the weather: each of its judgments from readings that mean that; the air's own daily tide, a DROP carried up a hill, gaps |
 | `tests/test_boards.py` | Tropo put on a T-Beam and a T-Deck: a pretend board with a flash, the first time, again, the wrong one, a cable that fails; the writing also by the ESP32-S3's own ROM, in Espressif's emulator |
 | `tests/test_unit.py` | the switch between the radios, in Chrome: each one's pages and no other's, plugged in, swapped and unplugged, and a T-Beam Supreme's and a T-Display P4's settings and messages through the page |
 | `tests/on_device.py` | the app itself, on an emulator |

@@ -1,5 +1,6 @@
 package tropo.tab;
 
+import android.app.AlarmManager;
 import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
@@ -38,6 +39,9 @@ public final class PanelService extends Service {
     private static final int NOTE = 1, LOW = 2;
     private static final int LOW_PERCENT = 15;
     private static final long IDLE_MS = 15 * 60000L;
+    /** For the Kestrel DROP's readings the tablet wakes every so often, for so long: the bridge asks for one every 15 seconds */
+    private static final String WAKE = "tropo.tab.WAKE";
+    private static final long READING_MS = 10 * 60000L, AWAKE_MS = 40000L;
 
     /** Where the panel is ("http://127.0.0.1:8088"), once it answers; what the page needs to be let in; how the start goes */
     static volatile String address, pass;
@@ -45,14 +49,15 @@ public final class PanelService extends Service {
     static volatile String failed;
     private static volatile boolean on;
     /** Whether the page is on the screen; whether Python has something under way; whether the user wants it kept running;
-     *  whether what answers on the cable is a LilyGO radio, on a USB cable and not a programming cable */
+     *  whether what answers on the cable is a LilyGO radio, on a USB cable and not a programming cable; whether a Kestrel DROP is about */
     static volatile boolean visible;
-    private static volatile boolean busy, stay, lily;
+    private static volatile boolean busy, stay, lily, drop;
     private static volatile String line = "";
 
     private final Handler main = new Handler(Looper.getMainLooper());
     private static volatile PanelService it;
-    private PowerManager.WakeLock awake;
+    private PowerManager.WakeLock awake, reading;
+    private PendingIntent alarm;                    // set for the next reading, with the screen off
     private WifiManager.WifiLock wifi;
     private WifiManager.MulticastLock everybody;    // with it Android lets in what is sent to everybody on the Wi-Fi (Tropo Chat)
     private long idleFrom;
@@ -89,12 +94,13 @@ public final class PanelService extends Service {
     }
 
     /** What the notification says (the cable, the radio), whether something is under way, whether it is to stay on, whether a
-     *  LilyGO radio is what is on the cable */
-    public static void state(String says, boolean isBusy, boolean toStay, boolean isLily) {
+     *  LilyGO radio is what is on the cable, whether a DROP is about */
+    public static void state(String says, boolean isBusy, boolean toStay, boolean isLily, boolean isDrop) {
         line = says == null ? "" : says;
         busy = isBusy;
         stay = toStay;
         lily = isLily;
+        drop = isDrop;
     }
 
     // --- The service ------------------------------------------------------------------------------------------------------
@@ -105,13 +111,15 @@ public final class PanelService extends Service {
         on = true;
         address = pass = failed = null;
         doing = "Starting";
-        busy = stay = lily = false;
+        busy = stay = lily = drop = false;
         line = "";
         channels();
         startForeground(NOTE, note());
         PowerManager p = (PowerManager) getSystemService(POWER_SERVICE);
         awake = p.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "tropotab:radio");
         awake.setReferenceCounted(false);
+        reading = p.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "tropotab:kestrel");
+        reading.setReferenceCounted(false);
         WifiManager w = (WifiManager) getApplicationContext().getSystemService(WIFI_SERVICE);
         wifi = w == null ? null : w.createWifiLock(WifiManager.WIFI_MODE_FULL, "tropotab:page");
         if (wifi != null) wifi.setReferenceCounted(false);
@@ -122,6 +130,7 @@ public final class PanelService extends Service {
         f.addAction(UsbManager.ACTION_USB_DEVICE_DETACHED);
         f.addAction(Intent.ACTION_BATTERY_CHANGED);
         f.addAction(Usb.ALLOWED);
+        f.addAction(WAKE);
         // (From Android 14 on an app has to say whether other apps may send it these: only Android itself, and this app)
         if (Build.VERSION.SDK_INT >= 33) registerReceiver(news, f, Context.RECEIVER_NOT_EXPORTED);
         else registerReceiver(news, f);
@@ -178,7 +187,9 @@ public final class PanelService extends Service {
         it = null;
         main.removeCallbacks(look);
         unregisterReceiver(news);
+        sleep();
         awake.release();
+        reading.release();
         if (wifi != null) wifi.release();
         if (everybody != null) everybody.release();
         super.onDestroy();
@@ -190,6 +201,10 @@ public final class PanelService extends Service {
         @Override
         public void onReceive(Context c, Intent i) {
             String a = i.getAction();
+            if (WAKE.equals(a)) {
+                alarm = null;
+                reading.acquire(AWAKE_MS);
+            }
             if (UsbManager.ACTION_USB_DEVICE_ATTACHED.equals(a)) Usb.ask(c);
             if (!Intent.ACTION_BATTERY_CHANGED.equals(a)) main.postDelayed(now, 300);
             else battery();
@@ -220,13 +235,35 @@ public final class PanelService extends Service {
             if (visible || Tablet.charging(this)) everybody.acquire();
             else everybody.release();
         }
-        if (cable || busy || stay || visible || address == null || Owner.has(this)) idleFrom = SystemClock.elapsedRealtime();
+        // (what holds the tablet awake lets the bridge read the DROP all the while; else it sleeps in between)
+        if (!drop || cable || busy || visible) sleep();
+        else if (alarm == null) wake();
+        if (cable || busy || stay || visible || drop || address == null || Owner.has(this)) idleFrom = SystemClock.elapsedRealtime();
         else if (SystemClock.elapsedRealtime() - idleFrom > IDLE_MS) {
             quit(this);
             return;
         }
         NotificationManager m = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
         m.notify(NOTE, note());
+    }
+
+    /** With its screen off the tablet sleeps, and the DROP's readings would stop with it: it wakes for the next one. What the
+     *  weather will do is told from hours of them (tropotab/foretell.py) */
+    private void wake() {
+        AlarmManager m = (AlarmManager) getSystemService(ALARM_SERVICE);
+        if (m == null) return;
+        alarm = PendingIntent.getBroadcast(this, 2, new Intent(WAKE).setPackage(getPackageName()), PendingIntent.FLAG_IMMUTABLE);
+        long at = SystemClock.elapsedRealtime() + READING_MS;
+        // (from Android 12 on an exact one needs a permission: there it may come some minutes later)
+        if (Build.VERSION.SDK_INT >= 31) m.setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, at, alarm);
+        else m.setExactAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, at, alarm);
+    }
+
+    private void sleep() {
+        if (alarm == null) return;
+        AlarmManager m = (AlarmManager) getSystemService(ALARM_SERVICE);
+        if (m != null) m.cancel(alarm);
+        alarm = null;
     }
 
     /**

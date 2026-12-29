@@ -63,6 +63,7 @@ jobs:
           python tests/test_install.py
       - run: python tests/test_weather.py
       - run: python tests/test_fields.py
+      - run: python tests/test_foretell.py
       - run: python tests/test_position.py
       - run: python tests/test_tab.py
         env:

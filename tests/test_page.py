@@ -1564,6 +1564,55 @@ class TestPage(Pages):
         self.assertEqual(pg.evaluate("document.getElementById('w-t').textContent"), "21.3°")
         self.assertEqual(bad, [])
 
+    def test_what_the_kestrel_says(self):
+        """The weather to come by the DROP alone, on its page: it listens at first; with a day of readings it says what they mean, with why, and draws them;
+        a touch reads a time off. The readings that come in are kept, and the app says that it is to wake for them"""
+        import sqlite3
+        import test_foretell
+        h = self.tablet()
+        pg, bad = self.page(h, "/")
+        self.until(pg, "typeof tropoKestrel !== 'undefined' && !!S && !!S.bridge.reading")
+        self.weather(pg, "kes")
+        of = "[...document.querySelectorAll('#wx-kes .card')].filter(c => c.offsetParent).map(c => c.querySelector('h2').textContent)"
+        self.until(pg, "!!tropoKestrel.state() && document.getElementById('kf-head').textContent === 'Listening'", 20)
+        self.assertEqual(pg.evaluate(of), ["The weather to come, by the Kestrel", "Kestrel DROP", "Weather to the radio"])
+        self.assertFalse(pg.locator(".kf-three").is_visible())
+        # A day of readings that end in what the pretend DROP measures: 1013.2 hPa, 21.34 and 12.4 degrees
+        now = time.time()
+        last = 1013.2 - test_foretell.foretell.tide(now)
+        day = test_foretell.rows([(30, last + 5), (3, last + 4.4), (0, last)], [(20, 14), (8, 24), (0, 21.34)], [(20, 9), (0, 12.4)], now=now - 330)
+        db = sqlite3.connect(os.path.join(h.files, "data", "weather", "kestrel.db"), timeout=20)
+        kept = db.execute("SELECT press, temp, dew FROM readings").fetchall()
+        db.executemany("INSERT OR IGNORE INTO readings VALUES (?, ?, ?, ?, ?)", [(int(t), *more) for t, *more in day])
+        db.commit()
+        db.close()
+        self.assertTrue(kept and set(kept) == {(1013.2, 21.34, 12.4)}, kept)
+        pg.evaluate("tropoKestrel.look()")
+        self.until(pg, "document.getElementById('kf-head').textContent === 'Strong wind and rain are coming'", 10)
+        self.assertEqual(pg.evaluate("[...document.querySelectorAll('.kf-three > div')].map(d => d.innerText.split('\\n').map(x => x.trim()).filter(x => x))"),
+                         [["Rain, next 12 hours", "Very likely"], ["Wind", "Strong"], ["How sure", "Quite", "30 hours of readings"]])
+        self.assertEqual(pg.evaluate("document.querySelector('.kf-head').className"), "kf-head kf-bad")
+        why = pg.evaluate("[...document.querySelectorAll('#kf-why li')].map(e => e.textContent)")
+        self.assertRegex(why[0], r"^The pressure has fallen 4\.[2-5] hPa in 3 hours$")
+        self.assertIn("The air is dry: 21 °C, and it would be full of water at 12 °C (its dew point)", why)
+        self.assertEqual(pg.evaluate(of), ["The weather to come, by the Kestrel", "Kestrel DROP", "The last 24 hours", "Weather to the radio"])
+        said = "[...document.querySelectorAll('#kf-day .h')].map(e => e.textContent)"
+        self.assertEqual(pg.evaluate(said), ["1013.2", "21.3", "12.4"])
+        self.assertTrue(pg.evaluate("[...document.querySelectorAll('#kf-day path.l')].every(p => p.getAttribute('d').match(/M/g).length === 1 && p.getAttribute('d').match(/L/g).length > 270)"))
+        if os.environ.get("KEEP"):
+            pg.screenshot(path=os.path.join(os.environ["KEEP"], "kestrel-says.png"), full_page=True)
+        # Eight hours ago it was at its warmest
+        pg.locator("#kf-day").scroll_into_view_if_needed()
+        b = pg.locator("#kf-day svg").nth(1).bounding_box()
+        pg.locator("#kf-day svg").nth(1).dispatch_event("pointerdown", {"clientX": b["x"] + 40 + (b["width"] - 92) * 16 / 24, "clientY": b["y"] + 60, "pointerType": "touch", "buttons": 1})
+        self.assertRegex(pg.locator("#kf-day .note").inner_text(), r"^At \d+:\d\d")
+        self.assertAlmostEqual(float(pg.evaluate(said)[1]), 24, delta=0.3)
+        self.assertEqual(pg.evaluate("document.documentElement.scrollWidth - innerWidth"), 0)
+        with open(os.path.join(h.files, "state.json")) as f:
+            st = json.load(f)
+        self.assertEqual((st["drop"], st["text"]), (True, "Listening to the Kestrel"))
+        self.assertEqual(bad, [])
+
     def test_the_card_as_a_finger_loads_it(self):
         h = self.tablet(cards=[card(os.path.join(self.tmp.name, "card"), (200, 40, 160))])
         pg, bad = self.page(h, "/")
