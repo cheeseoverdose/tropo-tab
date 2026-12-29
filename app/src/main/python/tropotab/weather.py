@@ -217,17 +217,22 @@ def wind_of(places):
                 return v[late // 3600:]
         raise KeyError(what)
     speed, way = [of(p, "wind_speed") for p in places], [of(p, "wind_direction") for p in places]
-    n, most = 0, min(map(len, speed + way))     # as far as every place has it
-    while n < most and all(s[n] is not None and d[n] is not None for s, d in zip(speed, way)):
+    a, n, most = 0, 0, min(map(len, speed + way))       # from the first hour that every place has, for as long as they do
+    whole = [all(s[h] is not None and d[h] is not None for s, d in zip(speed, way)) for h in range(most)]
+    while a < most and not whole[a]:
+        a += 1
+    while a + n < most and whole[a + n]:
         n += 1
     if n < 12:
         raise ValueError("nothing in it")
-    try:
+    try:                                        # (where one gust is missing, the hour's beside it, or the wind itself)
         gust = [of(p, "wind_gusts") for p in places]
-        gust = [[int(round(g[h] * 10)) for g in gust] for h in range(n)]
+        if sum(g[h] is None for g in gust for h in range(a, a + n)) > n * len(places) // 4:
+            raise KeyError("wind_gusts")
+        gust = [[int(round(next(v for v in (g[h], *g[max(a, h - 1):h], *g[h + 1:a + n][:1], s[h]) if v is not None) * 10)) for g, s in zip(gust, speed)] for h in range(a, a + n)]
     except (KeyError, IndexError, TypeError):
         gust = None
-    return first, [[int(round(s[h] * 10)) for s in speed] for h in range(n)], [[int(round(d[h])) % 360 for d in way] for h in range(n)], gust
+    return first + 3600 * a, [[int(round(s[h] * 10)) for s in speed] for h in range(a, a + n)], [[int(round(d[h])) % 360 for d in way] for h in range(a, a + n)], gust
 
 
 class Weather:

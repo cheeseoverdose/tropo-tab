@@ -351,7 +351,10 @@ class TestFetched(unittest.TestCase):
         for wrong in ([], [at(t0, day, unit="mp/h")], [at(t0, day), at(t0 + 60, day)], [at(t0, day[:11])], [at(t0, [None] * 24)]):
             with self.assertRaises(ValueError):
                 weather.wind_of(wrong)
-        self.assertIsNone(weather.wind_of([at(t0, day, gust=[1.0] * 23 + [None])])[3])
+        # (an hour that is missing at the start is left out; one gust that is, is the hour's beside it, or the wind; and with most of them gone there are none)
+        t, s, d, g = weather.wind_of([at(t0, [None] + day[1:], gust=[None, None, None, 50.0] + [60.0] * 19 + [None])])
+        self.assertEqual((t, len(s), s[0], [v[0] for v in g[:4]], g[-1]), (t0 + 3600, 23, [10], [10, 500, 500, 600], [600]))
+        self.assertIsNone(weather.wind_of([at(t0, day, gust=[1.0] * 12 + [None] * 12)])[3])
 
     def test_what_comes_packed(self):
         """A packed answer is unpacked, and no more of it than was wanted"""
