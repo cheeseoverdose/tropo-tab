@@ -170,7 +170,7 @@
       if (k === "up") on = true;
       ready[k].ok(j[k]); wake();
     } else if (j.baseFault || j.topoFault) ready[j.baseFault ? "base" : "topo"].no(new Error(j.baseFault || j.topoFault));
-    else if (j.detail) document.documentElement.classList.add("topo-detail");
+    else if (j.detail) document.documentElement.classList.add("topo-detail", ...(j.sea ? ["topo-sea"] : []));
     else if (j.square) { h.jobs--; asked.delete(j.square); come.push(j); feed(); wake(); }
     else if (j.names !== undefined) { h.jobs--; come.unshift(j); feed(); wake(); }
     else if (j.tile) { come.push(j); wake(); }

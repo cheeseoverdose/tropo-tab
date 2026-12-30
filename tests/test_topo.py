@@ -63,11 +63,40 @@ def island(folder):
         "roads": [([nztm([(-11, -7.5), (0, -7), (11, -7.5)])], "State Highway 99", None), ([nztm([(1, -7), (2, -3), (10, -2.5)])], "Nowhere Road", None),
                   ([nztm([(10, -2.5), (10.5, -6)])], "Short Lane", None)],
         "huts": [([nztm([(-8, 5.5)])], "Tūī Hut", None), ([nztm([(-8.05, 5.52)])], "Tūī Hut", None), ([nztm([(2, 5)])], "", None)],
+        "names": [([nztm([at])], name, of) for name, of, at in (
+            ("Nowhere Harbour", "Bay", (1, 9)), ("Small Bay", "Bay", (2, 9)), ("Small Bay", "Bay", (2.1, 9)), ("A Rock", "Rock", (0, 12)), ("The Island", "Island", (0, 0)), ("Some Hill", "Hill", (1, 1)),
+            ("Lost Point", "Point", (12, 8)), ("Nowhere Marine Reserve", "Marine Reserve", (-4, 9)), ("No Fish High Protection Area", "Marine Feature", (-6, 9)), ("Small Boat Harbour", "Bay", (3, 9)),
+            ("Nowhere Islands", "Island", (-20, 9)), ("Top Reef", "Reef", (6, 12)))],
     }
     for name, l in what.items():
         with open(os.path.join(folder, name + ".ndjson"), "w", encoding="utf-8") as f:
             for g, n, w in l:
                 f.write(json.dumps({"g": g, "name": n, "what": w}) + "\n")
+
+
+def sea(path):
+    """The sea round it as depths.py would have it: 3 m deeper with every kilometre from the shore on three of its sides, nothing known on the fourth (the west, but for the shore); a
+    bank off the north side dries, a hole off the east one is 60 m deep. North of the shore it was surveyed, elsewhere that is an estimate. And what is in it by name"""
+    import depths
+    levels = []
+    for level in depths.LEVELS:
+        cell, every, got = level["cell"], level["every"], {}
+        for r in range(math.floor(spot(0, -40)[1] / cell), math.floor(spot(0, 40)[1] / cell) + 1):
+            for c in range(math.floor(spot(-40, 0)[0] / cell), math.floor(spot(40, 0)[0] / cell) + 1):
+                x, y = c * cell + every * np.arange(cell // every + 1.0), r * cell + every * np.arange(cell // every + 1.0)
+                e, n = (v / 1000 for v in np.meshgrid(x - spot(0, 0)[0], y - spot(0, 0)[1]))
+                far = np.maximum(np.abs(e) - 12, np.abs(n) - 8)
+                z = 0.5 - 3 * far
+                z[np.hypot(e - 2, n - 11) < 1] = 0.7
+                z[np.hypot(e - 18, n) < 1] = -60
+                z[((e < -12.5) & (np.abs(n) < 9)) | (far < -0.3)] = np.nan
+                z[far > 24] = np.nan
+                a = depths.made(z, n > 8, x[0], y[0], level)
+                if a:
+                    got[c, r] = a
+        levels.append(dict(level, land=False, cells=got))
+    made.write(path, levels, {"names": [spot(0, 15) + ["Nowhere Bay", 0, 130], spot(4, 10) + ["Made-up Reef", 1, 40], spot(9, 14) + ["12 m", 4, 40],
+                                  spot(-3, -12) + ["Nowhere Marine Reserve", 5, 40]]}, {"bands": depths.BANDS})
 
 
 def unpacked(b):
@@ -194,15 +223,15 @@ class TheFile(unittest.TestCase):
             with zipfile.ZipFile(apk, "w") as z:
                 z.writestr("classes.dex", b"x" * 12345)
                 if how is not None:
-                    i = zipfile.ZipInfo(detail.PACK)
+                    i = zipfile.ZipInfo(detail.PACKS["land"])
                     i.compress_type, i.extra = how, struct.pack("<HH3x", 0xD935, 3)         # (what aligns it)
                     z.writestr(i, raw)
                 z.writestr("resources.arsc", b"y" * 999)
-            env = {k: v for k, v in os.environ.items() if k != "TROPOTAB_DETAIL"}
-            with mock.patch.dict(os.environ, env, clear=True), mock.patch.object(droid, "apk", lambda: apk, create=True), mock.patch.object(detail, "_open", None), \
+            env = {k: v for k, v in os.environ.items() if not k.startswith("TROPOTAB_DETAIL")}
+            with mock.patch.dict(os.environ, env, clear=True), mock.patch.object(droid, "apk", lambda: apk, create=True), mock.patch.dict(detail._open, clear=True), \
                     contextlib.redirect_stdout(io.StringIO()) as said:
-                d = detail.has()
-                self.assertIs(detail.has(), d)
+                d = detail.has("land")
+                self.assertIs(detail.has("land"), d)
             self.assertEqual((d is not None, bool(said.getvalue())), (want, not want), (how, said.getvalue()))
             if d:
                 self.addCleanup(d.f.close)
@@ -210,6 +239,82 @@ class TheFile(unittest.TestCase):
                 self.addCleanup(one.f.close)
                 l = d.head["levels"][0]
                 self.assertEqual([d.cell(0, l["col"] + 1, l["row"]), d.several("places")], [one.cell(0, l["col"] + 1, l["row"]), one.several("places")])
+
+    def test_the_sea(self):
+        """depths.py: areas of what is deeper than so much, whole across the cells; a square of the 3D sea floor's map read as its own page reads it; what a name is shown as"""
+        import depths
+        from tropotab import detail
+        path = os.path.join(self.tmp.name, "sea.twd")
+        sea(path)
+        d = detail.Detail(path)
+        self.addCleanup(d.f.close)
+        self.assertEqual((d.head["bands"], [l["land"] for l in d.head["levels"]]), (depths.BANDS, [False] * 4))
+        l_bands = [l["bands"] for l in depths.LEVELS]
+        for i, l in enumerate(d.head["levels"]):
+            km2, km, says = {}, {}, {}
+            for r in range(l["row"], l["row"] + l["rows"]):
+                for c in range(l["col"], l["col"] + l["cols"]):
+                    b = d.cell(i, c, r)
+                    for what, g in (unpacked(b)[1] if b else {}).items():
+                        if what >= made.LAND:
+                            km2[what] = km2.get(what, 0) + sum(made.area(p * l["unit"]) for p in g) / 1e6
+                        for deep, p in g if what < made.LAND else ():
+                            says.setdefault(what, set()).add(int(deep))
+                            km[what, deep] = km.get((what, deep), 0) + made.length(p * l["unit"]) / 1000
+            # (all to 24 km out, but for the west's; deeper than 10 m from 3.5 km out; the hole, the bank)
+            ring = lambda far: (24 + 2 * far) * (16 + 2 * far)                                                                # noqa: E731
+            want = {depths.KNOWN: ring(24) - 18 * 23.5 - ring(-0.3), depths.DEEP + 2: ring(24) - ring(3.5) - 18 * 20.5, depths.DEEP + 5: ring(24) - ring(16.833) - 18 * 7.167 + math.pi}
+            for what, a in want.items():
+                if i < 3 or what == depths.DEEP + 5:
+                    self.assertAlmostEqual(km2[what] / a, 1, delta=[0.003, 0.004, 0.01, 0.03][i], msg=(i, what))
+            # Its lines: a survey's to the north, with more of them close in; an estimate's round the rest; none far out
+            if i == 3:
+                self.assertEqual(km, {})
+                continue
+            plain = {b for b in depths.BANDS if b < 72 and depths.BANDS.index(b) in l_bands[i]}
+            self.assertEqual(says, {depths.SURE: plain | ({15, 25, 40} if i < 2 else set()), depths.ABOUT: plain, **({depths.SURE + depths.BETWEEN: {b for b in depths.FINER if b < 72}} if i == 0 else {})})
+            # (at 10 m: 3.5 km out, round three sides but for the west's; round the bank to the north of it)
+            self.assertAlmostEqual(km[depths.SURE, "10"] / 37.36, 1, delta=[0.01, 0.01, 0.03][i])
+            self.assertAlmostEqual(km[depths.ABOUT, "10"] / 53, 1, delta=[0.01, 0.01, 0.03][i])
+        with tempfile.TemporaryDirectory() as tmp:
+            os.makedirs(os.path.join(tmp, "t"))
+            S = depths.Map3d.S
+            y, x = np.mgrid[:S, :S]
+            h = np.where((x > 300) & (y < 100), 65535, 20000 + 3 * x - 5 * y + ((x * y) % 7))
+            q = (np.diff(np.diff(h, axis=0, prepend=0), axis=1, prepend=0) + 32768) % 65536 - 32768
+            z = np.where(q < 0, -2 * q - 1, 2 * q)
+            kind = np.where(x < 20, 251, np.where(y > 400, 6, 1)).astype(np.uint8)
+            Image.fromarray(np.vstack([(z >> 8 & 255).astype(np.uint8), (z & 255).astype(np.uint8), kind])).save(os.path.join(tmp, "t", "4_1_2.png"))
+            with open(os.path.join(tmp, "about.json"), "w") as f:
+                json.dump({"world": {"x": 0, "y": 0, "from": 0, "step": [0.01] * 3 + [0.02] * 2 + [0.1] * 7, "offset": [299] * 3 + [600] * 2 + [4000.05] * 7}}, f)
+            with open(os.path.join(tmp, "tiles.json"), "w") as f:
+                json.dump([[4, 1, 2, -300.0, -150.0]], f)
+            m = depths.Map3d(tmp)
+            got, k = m.square(4, 1, 2)
+            on = (h != 65535) & (kind != 251)
+            self.assertTrue((np.isfinite(got) == on).all() and np.allclose(got[on], h[on] * 0.02 - 600, atol=1e-3))
+            # A place on it: cell (100, 200) counted from its corner, the north at the top
+            e, n = np.array([[8192 + 16 * 100.5]]), np.array([[3 * 8192 - 16 * 200.0]])
+            v, w = m.over(e, n, (4,))
+            self.assertAlmostEqual(float(v[0, 0]), float(got[206, 106:108].mean()), delta=0.01)
+            self.assertEqual(int(w[0, 0]), 1)
+            self.assertTrue(np.isnan(m.over(e + 1e5, n, (4,))[0]).all())
+            island(tmp)
+            want = [("The Island", 2, 260), ("Nowhere Harbour", 0, 130), ("Nowhere Islands", 2, 130), ("No Fish High Protection Area", 5, 40), ("Nowhere Marine Reserve", 5, 40), ("Small Bay", 0, 30),
+                    ("Small Boat Harbour", 0, 30), ("A Rock", 1, 24), ("Lost Point", 2, 14)]
+            self.assertEqual([tuple(n[2:]) for n in depths.names(tmp, tmp)], sorted(want + [("Top Reef", 1, 40)], key=lambda n: (-n[2], n[0])))
+            # With what the 3D map has of its own: a pinnacle takes its reef's place on the list; a depth is cut off, not rounded; what is there already isn't there twice
+            from rasterio.warp import transform
+            def there(*at):
+                e, n = spot(*at)
+                return [v[0] for v in transform("EPSG:2193", "EPSG:32760", [e + made.OX], [n + made.OY])]
+            with open(os.path.join(tmp, "pinnacles.json"), "w") as f:
+                json.dump([["Tōp Reef", 1, *there(6, 12.5), 9.99, 20, 0], ["Top Reef 2", 1, *there(6, 12.7), 36.9, 7, 2], ["", 0, *there(8, 12), 61.5, 7, 0]], f)
+            with open(os.path.join(tmp, "names.json"), "w") as f:
+                json.dump([["A Rock", "", *there(0, 12.1), "r", 2], ["Made-up Pin", "dive map: 12 m", *there(9, 12), "r", 2], ["", "", *there(9, 13), "+", 3], ["5 m", "", *there(9, 13), "s", 3]], f)
+            got = depths.names(tmp, tmp)
+            self.assertEqual([tuple(n[2:]) for n in got], sorted(want + [("Tōp Reef 9.9 m", 4, 40), ("36 m", 4, 10), ("61 m", 4, 4), ("Made-up Pin (dive map: 12 m)", 1, 24), ("", 1, 12)], key=lambda n: (-n[2], n[1] == 4, n[0])))
+            self.assertLess(math.dist([n[:2] for n in got if n[2] == "61 m"][0], spot(8, 12)), 1)
 
     def test_lines_that_go_on(self):
         """LINZ's lines end at every fork: those of one name are one line again, whichever way each was drawn; where three meet they stay apart; a ring is no trouble"""
@@ -243,7 +348,8 @@ class Services(http.server.BaseHTTPRequestHandler):
             out = {"error": {"code": 500, "message": "busy"}}
         else:
             a, b = [int(v) for v in re.findall(r"FID [<>]= (\d+)", q["where"])]
-            shape = lambda g: {"x": g[0][0][0], "y": g[0][0][1]} if kind.endswith("Point") else {"rings" if kind.endswith("Polygon") else "paths": g}       # noqa: E731
+            shape = lambda g: ({"x": g[0][0][0], "y": g[0][0][1]} if kind.endswith("Point") else {"points": g[0]} if kind.endswith("point") else  # noqa: E731
+                               {"rings" if kind.endswith("Polygon") else "paths": g})
             out = {"features": [{"geometry": shape(j["g"]), "attributes": {name or "x": j["name"], what or "y": j["what"]}} for i, j in enumerate(l) if a <= 7 * i <= b][:3]}
         b = gzip.compress(json.dumps(out).encode())
         self.send_response(200)
@@ -273,7 +379,7 @@ class Fetched(unittest.TestCase):
                 key, l = which.split("/")[0], read(src, name)
                 if name == "water":
                     l = [j for j in l if bool(j["what"]) == bool(what)]
-                Services.data[key] = ("esriGeometry" + {"rivers": "Polyline", "roads": "Polyline", "huts": "Point"}.get(name, "Polygon"), l * (5 if name == "rivers" else 1),
+                Services.data[key] = ("esriGeometry" + {"rivers": "Polyline", "roads": "Polyline", "huts": "Point", "names": "Multipoint"}.get(name, "Polygon"), l * (5 if name == "rivers" else 1),
                                       "full_road_name" if name == "roads" else "name", what)
                 names.setdefault(name, []).extend(l * (5 if name == "rivers" else 1))
             s = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Services)
@@ -322,7 +428,7 @@ class OnTheMap(Pages):
         x, y = at
         want = [int(colour[i:i + 2], 16) for i in (1, 3, 5)]
         got = np.median(a[y - 2:y + 3, x - 2:x + 3].reshape(-1, 3), axis=0)
-        self.assertLess(np.abs(got - want).max(), most, "%s is there, not %s" % (got, colour))
+        self.assertLess(np.abs(got - want).max(), most, "%s is at dot %s, not %s" % (got, at, colour))
 
     def test_the_island(self):
         tmp = tempfile.TemporaryDirectory(prefix="tropo-topo-")
@@ -331,7 +437,9 @@ class OnTheMap(Pages):
         path = os.path.join(tmp.name, "island.twd")
         with mock.patch.object(sys, "argv", ["detail.py", tmp.name, path]):
             made.main()
-        with mock.patch.dict(os.environ, TROPOTAB_DETAIL=path):
+        wet = os.path.join(tmp.name, "sea.twd")
+        sea(wet)
+        with mock.patch.dict(os.environ, TROPOTAB_DETAIL_LAND=path, TROPOTAB_DETAIL_SEA=wet):
             h = self.tablet()
         pg, bad = self.page(h, "/", None, (800, 1128))
         self.until(pg, "typeof tropoTab !== 'undefined'")
@@ -350,7 +458,7 @@ class OnTheMap(Pages):
                 self.is_(a, dot(x, y), green[what])
             for x, y in ((-4.5, 2.5), (10, -5), (-11, 6)):
                 self.is_(a, dot(x, y), col["land"])
-            for x, y in ((3, -5.6), (12.6, 0), (0, 8.7)):
+            for x, y in ((3, -5.6), (-12.8, 6)):                    # (a lake; the sea where nothing is known of it)
                 self.is_(a, dot(x, y), col["water"])
             # No line where a cell ends: over the bush along a line that crosses three of them, all is one colour (the names keep off it)
             ends = [dot(-9.6, 0.2), dot(-6.4, 0.35)], [dot(-2.6, 6.6), dot(5.6, 6.6)]
@@ -362,20 +470,39 @@ class OnTheMap(Pages):
                 part = a[min(q, t) - 6:max(q, t) + 7, min(p, s) - 6:max(p, s) + 7].reshape(-1, 3)
                 want = np.array([int(col[c][i:i + 2], 16) for i in (1, 3, 5)])
                 self.assertLess(np.abs(part - want).max(axis=1).min(), 40, (r, c))
+        # How deep it is: only in the water, whatever the shore is like; nothing where nothing is known; what dries; and no line where two cells meet
+        deep = re.search(r'DEEPER = \[([^\]]*)\]', worker).group(1).replace('"', "").split(", ")
+        shallow, dries = re.search(r'SHALLOW = "(#\w+)", DRY = "(#\w+)"', worker).groups()
+        for r in (33, 60):
+            a, dot = self.look(pg, r, 6, 4)
+            for x, y, c in ((0, 8.4, shallow if r < 40 else deep[0]), (0, 9.2, deep[0]), (-5, 10.7, deep[1]), (5, 13, deep[2]), (18, 0, deep[5]), (2, 11, dries), (0, 7.6, col["land"]), (4, 6, green["native"])):
+                self.is_(a, dot(x, y), c)
+            (x0, y0), (x1, y1) = dot(6, 13), dot(17, 13)
+            row = a[np.linspace(y0, y1, 300).round().astype(int), np.linspace(x0, x1, 300).round().astype(int)]
+            self.assertEqual(int(np.abs(row - np.median(row, axis=0)).max()), 0, "at %g m a dot there is a line across the sea" % r)
+            # At 10 m a line: a whole one where it was surveyed, dashes where it is an estimate
+            for n, least, most in ((11.5, 0.97, 1), (-11.5, 0.35, 0.8)):
+                (x0, y0), (x1, _) = dot(4.5, n), dot(11, n)
+                part = a[y0 - 4:y0 + 5, x0:x1].astype(int).sum(axis=2)
+                lit = part[2:7].max(axis=0) > np.maximum(np.median(part[0]), np.median(part[8])) + 12
+                self.assertTrue(least <= lit.mean() <= most, (r, n, lit.mean()))
         # The names: the river's and the stream's along them, the hut's under it, each where nothing else has its colour
         for name, x, y, colour in (("Awa Nui River", 2, -4, (142, 203, 246)), ("Puke Stream", 1.5, 1.2, (142, 203, 246)), ("Tūī Hut", -8, 5.5, (255, 180, 84)),
-                                   ("SH99", -6, -7.2, (217, 212, 198)), ("Lake Nowhere", 3, -5, (142, 203, 246))):
+                                   ("SH99", -6, -7.2, (217, 212, 198)), ("Lake Nowhere", 3, -5, (142, 203, 246)), ("Nowhere Bay", 0, 15, (142, 203, 246)),
+                                   ("Made-up Reef", 4, 10, (243, 192, 138)), ("a depth", 8, 12, (181, 220, 238)),
+                                   ("12 m", 9, 14, (243, 192, 138)), ("Nowhere Marine Reserve", -3, -12, (244, 167, 160))):
             a, dot = self.look(pg, 12, x, y)
             n = int((np.abs(a - np.array(colour)).max(axis=2) < 24).sum())
             self.assertGreater(n, 60, name + " isn't there")
         # What its colours are, and whose it is, is behind the ⓘ: in the colours it is drawn with
         pg.locator("#g-mapbox .tm-credit").tap()
-        key = pg.locator("#g-mapbox .tm-key")
+        key = pg.locator("#g-mapbox .tm-detail .tm-key")
         self.assertTrue(key.is_visible() and pg.get_by_text("Land Cover Database").first.is_visible())
         rgb = lambda c: "rgb(%d, %d, %d)" % tuple(int(c[i:i + 2], 16) for i in (1, 3, 5))                                     # noqa: E731
         want = {"Bush": green["native"], "Mānuka, kānuka": green["manuka"], "Pine and other planted trees": green["forestry"], "Felled pine": green["felled"], "Scrub": green["scrub"],
-                "Mangroves": green["mangrove"], "Water": col["water"]}
-        got = pg.evaluate("Object.fromEntries([...document.querySelectorAll('#g-mapbox .tm-key span')].map(s => [s.textContent, getComputedStyle(s.firstChild).backgroundColor]))")
+                "Mangroves": green["mangrove"], "Water": col["water"], "dries": dries, "0–2": shallow, "2–5": deep[0], "5–10": deep[1], "10–20": deep[2], "20–30": deep[3], "30–50": deep[4],
+                "50–100": deep[5], "100–200": deep[6], "deeper": deep[7]}
+        got = pg.evaluate("Object.fromEntries([...document.querySelectorAll('#g-mapbox .tm-key span:has(i)')].map(s => [s.textContent, getComputedStyle(s.firstChild).backgroundColor]))")
         self.assertEqual({k: got[k] for k in want}, {k: rgb(v) for k, v in want.items()})
         pg.locator("#g-mapbox .tm-x").tap()
         # Far out it is the basemap's own again, with nothing broken; and the sea floor's and the photos' maps are bare
@@ -385,13 +512,13 @@ class OnTheMap(Pages):
     def test_without_it(self):
         """No such file in the app: the map as the Pi has it, and nobody complains"""
         h = self.tablet()
-        self.assertEqual([h.ask(a, raw=True)[0] for a in ("/tab/detail.json", "/tab/detail?c=places")], [404, 404])
+        self.assertEqual([h.ask(a, raw=True)[0] for a in ("/tab/detail/land.json", "/tab/detail/land?c=places", "/tab/detail/sea.json", "/tab/detail/mars.json")], [404] * 4)
         pg, bad = self.page(h, "/")
         self.until(pg, "typeof tropoTab !== 'undefined'")
         pg.evaluate("go('s-gps')")
         self.until(pg, "!!(gmap && gmap.topo) && mapFast.state().squares > 0")
         pg.locator("#g-mapbox .tm-credit").tap()
-        self.assertEqual((pg.locator("#g-mapbox .tm-about").is_visible(), pg.locator("#g-mapbox .tm-key").is_visible()), (True, False))
+        self.assertEqual((pg.locator("#g-mapbox .tm-about").is_visible(), pg.locator("#g-mapbox .tm-detail .tm-key").is_visible()), (True, False))
         self.assertEqual([b for b in bad if "404" not in b], [])
 
 

@@ -112,7 +112,7 @@ is different here:
 | Bluetooth for the Kestrel DROP | The tablet's own |
 | A USB or Pi camera | The tablet's own, back or front; what it sees is on the Camera page for as long as that is open |
 | Maps loaded from the T-Deck's card in a reader | The T-Deck's card in the tablet's slot: the sea-floor map whole, and the aerial photos as close in as the tablet has room for: always to zoom 13 (some 15 m to a dot), and each zoom after it, four times the one before, while 2.5 GB stay free. On the map they stay however close one goes, soft beyond what there is |
-| The topo map: contour lines, DOC's tracks and huts, the streams near those | The whole of the land on it: every river, stream, canal and drain with its name along it (some 370,000 of them), the coast and 40,000 lakes, ponds and wide rivers as they lie, bush, mānuka, pines, scrub and mangroves with where each ends, and every road, the state highways by their numbers. **ⓘ** in the map's corner says what the colours are |
+| The topo map: contour lines, DOC's tracks and huts, the streams near those | The whole of the land on it: every river, stream, canal and drain with its name along it (some 370,000 of them), the coast and 40,000 lakes, ponds and wide rivers as they lie, bush, mānuka, pines, scrub and mangroves with where each ends, and every road, the state highways by their numbers. The sea has its depths where they are known: the harbours' channels and flats, a colour for each step down to 1,000 m and more, depth lines every metre close in, in dashes where that is an estimate and not a survey, how deep the pinnacles' tops are, and the names of bays, reefs, rocks, points and marine reserves. **ⓘ** in the map's corner says what the colours are |
 | The 3D sea floor | The same map, fetched once over Wi-Fi (278 MB) and kept, opening at Whitianga. It is drawn in a way the tablet's chip can keep up with: each square of the ground painted once, and only shown while the map moves (`web/sea3d-light.js`). The foot of **Layers** says how fast that goes. It has fewer numbers on it than the Pi's: a depth over 50 m, and a pinnacle or a reef whose top is deeper than 60, only when it is zoomed right in, to about a kilometre across |
 | The Summary: the radio, GPS and what is new | It begins with what one wants to know before going out: the wind, the swell and the rain now, the tide, the day's fishing and the sun, for the place that Weather is set to. Each leads to its page. With no internet it has the last forecast for as long as that reaches, and what the tablet works out by itself |
 | **More > Weather station** | **Weather**, on the bar: the Kestrel and more, [below](#the-weather); and beside it **Fishing**, [an almanac](#the-fishing-almanac) |
@@ -379,11 +379,20 @@ What the topo map has here and the Pi's hasn't is in a file of its own, 21 MB, m
 rivers, lakes and roads, and what grew where in the summer of 2023/24 from the Land Cover Database. `tools/topo/detail.py` leaves out the points that nobody would miss (a shore moves by 5 m at the
 most), cuts the whole of it into cells of 8 km, and of 64 km for further out, and says how the file is laid out. It comes with the app as `assets/north-island.twd` and is read where it
 lies in there (`tropotab/detail.py`): the workers ask for the cells a square is in and draw them in C. What two areas or two cells have in common is one line in both, so nothing shows
-where they meet: a line round the bush is where the bush ends. `tests/test_topo.py` does all of it with an island that isn't there. To make the file anew:
+where they meet: a line round the bush is where the bush ends.
+
+How deep the sea is has a file of the same kind to itself, `assets/sea-depths.twd`, because what it is made from may not all be sold (see [below](#licence)). `tools/topo/depths.py` lays LINZ's surveys by ship
+and by laser over one another at every 8 m, with NIWA's estimates between them, and makes areas of so many metres out of that, and lines: whole ones where there was a survey, dashes where it
+is an estimate. The names of bays, reefs, rocks and points come with it, and the pinnacles that the 3D sea floor lists, each with its depth. It is not for navigation, and the map says so.
+
+`tests/test_topo.py` does all of it with an island that isn't there. To make the two files anew:
 
 ```
-pip install numpy "shapely>=2.1"
+pip install numpy "shapely>=2.1" scipy contourpy rasterio pillow
 python3 tools/topo/fetch.py mapdata && python3 tools/topo/detail.py mapdata app/src/main/assets/north-island.twd
+git clone --depth 1 --branch map-3d https://github.com/cheeseoverdose/tropo-pi seafloor
+python3 tools/topo/depths.py --fetch mapdata
+python3 tools/topo/depths.py mapdata seafloor/coromandel-to-tauranga app/src/main/assets/sea-depths.twd
 ```
 
 To take a newer Tropo Pi: `git -C tropo-pi pull origin main`, run the tests, commit.
@@ -431,7 +440,7 @@ python3 tests/run_here.py --firmware ../tropo      # the page, at the address it
 | `tests/test_page.py` | the page in Chrome, as a finger uses it: the bar, the camera, Tropo Chat with a pretend P4, a T-Deck's card loaded and both its maps then on the map, the 3D sea floor against the Pi's picture of it, its reading in C against the Pi's |
 | `tests/test_look.py` | how all the pages look, measured, upright and on their side: every word against what is behind it, how large what one presses is, nothing wider than the screen, and the colours that say good, watch and bad as colour-blind eyes see them |
 | `tests/test_map.py` | the flat maps as the tablet draws them against the Pi's own drawing, near and far in every layer; dragged, pinched, the chip taken away and given back; and the C by itself, against the JavaScript and the Python it takes the place of |
-| `tests/test_topo.py` | the topo map's streams, bush, roads and lakes, from what pretend map services give to what is seen: all of it there, no line where two cells meet, the names along the rivers; and the map without them |
+| `tests/test_topo.py` | the topo map's streams, bush, roads and lakes, from what pretend map services give to what is seen: all of it there, no line where two cells meet, the names along the rivers; how deep the sea is, in the same way; and the map without them |
 | `tests/test_position.py` | where you are when no radio says: the tablet's own receiver, a phone's sentences over a network, and which goes first |
 | `tests/test_weather.py` | the tides against LINZ's own tables, and all that is asked of NOAA, RainViewer, Rainbow Weather, NASA and the DX Info Centre, of pretend ones (`pretend_weather.py`) that answer as those do; and in `rain_try.js` how the radar's pictures are worked on |
 | `tests/test_fields.py` | the same for the wind, the sea and the algae; and the sun and the moon against an almanac. `test_page.py` goes through the Weather tab itself with all of them: the colours, the arrows and the numbers are held against the weather that was pretended |
@@ -475,3 +484,6 @@ until that has been tried.
 ## Licence
 
 MIT ([LICENSE](LICENSE)). What else is in the app, and under which licences: [THIRD-PARTY.md](THIRD-PARTY.md).
+
+One of those doesn't let everything be done with it: the depths of the sea on the topo map (`app/src/main/assets/sea-depths.twd`) are partly made from grids that NIWA gives out for use without charge
+and not for sale. An app that is sold has to be built without that file; the map does without it, and has everything else.

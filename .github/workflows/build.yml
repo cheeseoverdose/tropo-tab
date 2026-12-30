@@ -115,7 +115,7 @@ jobs:
       - name: The flat maps against the Pi's
         run: python tests/test_map.py
       - name: The topo map's streams, bush and roads
-        run: pip install "shapely>=2.1" && python tests/test_topo.py
+        run: pip install "shapely>=2.1" scipy contourpy rasterio && python tests/test_topo.py
       - name: The switch between the radios
         run: python tests/test_unit.py
         env:

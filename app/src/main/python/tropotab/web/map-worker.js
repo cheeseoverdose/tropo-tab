@@ -1,7 +1,7 @@
 // map-worker.js - the flat map's work, away from the page: its squares (the water, the contour lines, the lines), in C
 // (tools/map/map.c), as TropoMap.render() has the browser draw them; its names, tracks and pins, by TropoMap's own hands, on a
 // canvas of this worker's; and the tiles of the T-Deck's own maps, fetched several at a time and made into pictures here. The topo map
-// has more in it here than on the Pi: every stream, the bush, the roads (detail.py, tools/topo/detail.py), where the app has them.
+// has more in it here than on the Pi: every stream, the bush, the roads, the sea's depths (detail.py, tools/topo), where the app has them.
 // web/map-fast.js asks, and shows what comes. Two of these run beside the page: whatever they do, the map goes on moving.
 "use strict";
 importScripts("/map.js", "/map-wasm.js");
@@ -74,9 +74,10 @@ function write() {
 // The same for a map that has the rest of the country too (map-fast.js, widen()): one edge round everything in place of the basemap's own, so that
 // it is sea all round; the other coasts in it, as rings and as lines; and their towns among the basemap's
 function widen(q) { rest = q; all = null; spread(); }
+// The box that points are in
+const boxOf = xy => { const b = [1e9, 1e9, -1e9, -1e9]; for (let i = 0; i < xy.length; i += 2) { b[0] = Math.min(b[0], xy[i]); b[1] = Math.min(b[1], xy[i + 1]); b[2] = Math.max(b[2], xy[i]); b[3] = Math.max(b[3], xy[i + 1]); } return b; };
 function spread() {
   if (!rest || !B) return;
-  const boxOf = xy => { const b = [1e9, 1e9, -1e9, -1e9]; for (let i = 0; i < xy.length; i += 2) { b[0] = Math.min(b[0], xy[i]); b[1] = Math.min(b[1], xy[i + 1]); b[2] = Math.max(b[2], xy[i]); b[3] = Math.max(b[3], xy[i + 1]); } return b; };
   const E = 4e6, more = rest.coasts.map(xy => { const o = new Float32Array(xy.length + 2); o.set(xy); o.set([xy[0], xy[1]], xy.length); return { cls: 0, xy: o }; });          // (each closed, as a line has to be)
   const rings = [{ cls: 0, outline: true, xy: new Float32Array([-E, -E, E, -E, E, E, -E, E]) }, ...B.rings.filter(r => !r.outline), ...more], fresh = rings.filter(r => r.at === undefined);
   const p = { rings: room(32 * rings.length), lines: room(40 * more.length), xy: room(4 * fresh.reduce((s, r) => s + r.xy.length, 0)), start: room(4) }, F = new Float32Array(C.memory.buffer), I = new Int32Array(C.memory.buffer);
@@ -87,53 +88,65 @@ function spread() {
   all = { rings: p.rings, nRings: rings.length, lines: p.lines, nLines: more.length, base: Object.assign({}, B, { points: B.points.concat(rest.towns.map(t => { const [x, y] = TropoMap.lib.grid(t.lat, t.lon); return { kind: BM.TOWN, cls: t.cls, x, y, h: 0, name: t.name, la: t.lat, lo: t.lon }; })) }) };
 }
 
-// --- The detail: the North Island's own cells of it, fetched as they are wanted and kept while there is room. What a cell is: tools/topo/detail.py ---
+// --- The detail: the North Island's own cells of it, fetched as they are wanted and kept while there is room. What a cell is: tools/topo/detail.py; two files of them, the land's and the
+// sea's (tools/topo/depths.py) ---
 const CANAL = 4, ROAD = 8, ALONG = 12, LAND = 16, WATER = 17, NATIVE = 18, FORESTRY = 19, SCRUB = 20, MANUKA = 21, FELLED = 22, MANGROVE = 23;
+// (those of the sea: areas, and lines of so many metres, a survey's or an estimate's, and a survey's in between)
+const KNOWN = 32, DRIES = 33, DEEP = 40, SURE = 0, BETWEEN = 1, ABOUT = 4;
 // What grows there: what it is filled with, and the line where it ends. The mangroves stand in what is water at high tide: over that
 const GREEN = [[SCRUB, "#202c23", "#3d5042"], [FELLED, "#2a251a", "#65573a"], [FORESTRY, "#2a2f15", "#7a7a3c"], [MANUKA, "#22371f", "#5f8049"], [NATIVE, "#143323", "#3f7a4f"]], MARSH = "#1c4a40";
+// The sea where its depth is known: to 2 m, what dries at low water, and from 2, 5, 10, 20, 30, 50, 100, 200, 500, 1000 and 2000 m (the file says which depths those are)
+const SHALLOW = "#2f7389", DRY = "#4c4a36", DEEPER = ["#28657f", "#225873", "#1b4b66", "#163f58", "#12344b", "#0f2a3f", "#0c2234", "#0a1b2a", "#081522", "#06111b", "#050e16"], LINE = "#8ccbe6";
 const CELLS = 12 << 20;                 // bytes of them kept
-let D = null, desk = 0, fits = 0;       // its head; where a cell's lines are written for the C, and how many bytes fit there
+let D = null, SEA = null, desk = 0, fits = 0;       // the heads of the two; where a cell's lines are written for the C, and how many bytes fit there
 const cells = new Map(), coming = new Map();
 const unpacked = b => new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream("deflate-raw"))).arrayBuffer();
-async function pieces(keys) {
-  const b = await (await get("/tab/detail?c=" + keys.join(","))).arrayBuffer(), v = new DataView(b), out = [];
+async function pieces(of, keys) {
+  const b = await (await get("/tab/detail/" + of + "?c=" + keys.join(","))).arrayBuffer(), v = new DataView(b), out = [];
   let p = 0;
   for (const _ of keys) { const n = v.getUint32(p, true); out.push(n ? new Uint8Array(b, p + 4, n) : null); p += 4 + n; }
   return Promise.all(out.map(c => c && unpacked(c)));
 }
+async function head(of) {
+  const r = await fetch("/tab/detail/" + of + ".json");
+  if (!r.ok) return null;
+  const j = await r.json();
+  return Object.assign(j, { of }, JSON.parse(new TextDecoder().decode((await pieces(of, ["places"]))[0])));
+}
 async function detail() {
   if (typeof DecompressionStream === "undefined") return;
-  const r = await fetch("/tab/detail.json");
-  if (!r.ok) return;
-  const j = await r.json(), { huts, lakes } = JSON.parse(new TextDecoder().decode((await pieces(["places"]))[0]));
+  const land = await head("land");
+  if (!land) return;
+  try { SEA = await head("sea"); } catch (e) { SEA = null; }
   // (DOC's whole list, where it has one: the basemap's huts are those that were in it when that was made)
-  if (huts.length) B.points = B.points.filter(p => p.kind !== BM.HUT).concat(huts.map(([x, y, name]) => { const [la, lo] = TropoMap.lib.ungrid(x, y); return { kind: BM.HUT, cls: 2, x, y, h: 0, name, la, lo }; }));
+  if (land.huts.length) B.points = B.points.filter(p => p.kind !== BM.HUT).concat(land.huts.map(([x, y, name]) => { const [la, lo] = TropoMap.lib.ungrid(x, y); return { kind: BM.HUT, cls: 2, x, y, h: 0, name, la, lo }; }));
   for (const p of B.points) if (p.kind === BM.HUT) p.cls = 2;           // (all of them from 100 m a dot)
-  j.lakes = lakes;
-  D = j;
-  postMessage({ detail: true });
+  D = land;
+  postMessage({ detail: true, sea: !!SEA });
 }
-const levelAt = r => D ? D.levels.findIndex(l => r <= l.upto) : -1;
-// A cell: { x, y (its south-west corner), unit, b (its bytes), names, groups: what: [where, how many bytes] }
+const levelAt = (M, r) => M ? M.levels.findIndex(l => r <= l.upto) : -1;
+// A cell: { x, y (its south-west corner), side, unit, b (its bytes), names, groups: what: [where, how many bytes] }
 function cell(L, c, r, buf) {
   const b = new Uint8Array(buf), names = [], groups = {}, text = new TextDecoder();
   let p = 0;
   const count = () => { let v = 0, s = 0, a; do { a = b[p++]; v |= (a & 127) << s; s += 7; } while (a > 127); return v; };
   for (let n = count(); n > 0; n--) { const k = count(); names.push(text.decode(b.subarray(p, p + k))); p += k; }
   while (p < b.length) { const what = b[p++], n = count(); groups[what] = [p, n]; p += n; }
-  return { x: c * L.cell, y: r * L.cell, unit: L.unit, b, names, groups };
+  return { x: c * L.cell, y: r * L.cell, side: L.cell, unit: L.unit, b, names, groups };
 }
-// Those of a level in a box of the map
-async function within(l, x0, y0, x1, y1) {
-  const L = D.levels[l], of = (v, at, n) => Math.max(at, Math.min(at + n - 1, Math.floor(v / L.cell))), all = [], miss = [];
+// Those of one file, at the level for so many metres a dot, in a box of the map; none: where it has nothing that far out
+async function within(M, r, x0, y0, x1, y1) {
+  const l = levelAt(M, r);
+  if (l < 0) return [];
+  const L = M.levels[l], of = (v, at, n) => Math.max(at, Math.min(at + n - 1, Math.floor(v / L.cell))), all = [], miss = [];
   if (x1 < L.col * L.cell || x0 >= (L.col + L.cols) * L.cell || y1 < L.row * L.cell || y0 >= (L.row + L.rows) * L.cell) return [];
   for (let r = of(y0, L.row, L.rows); r <= of(y1, L.row, L.rows); r++) for (let c = of(x0, L.col, L.cols); c <= of(x1, L.col, L.cols); c++) {
-    const key = l + "/" + c + "/" + r, has = cells.get(key);
+    const at = l + "/" + c + "/" + r, key = M.of + at, has = cells.get(key);
     all.push(key);
-    if (has !== undefined) { cells.delete(key); cells.set(key, has); } else if (!coming.has(key)) miss.push([key, c, r]);
+    if (has !== undefined) { cells.delete(key); cells.set(key, has); } else if (!coming.has(key)) miss.push([key, c, r, at]);
   }
   for (let i = 0; i < miss.length; i += 48) {
-    const some = miss.slice(i, i + 48), got = pieces(some.map(m => m[0])).then(p => some.forEach(([key, c, r], k) => cells.set(key, p[k] && cell(L, c, r, p[k]))))
+    const some = miss.slice(i, i + 48), got = pieces(M.of, some.map(m => m[3])).then(p => some.forEach(([key, c, r], k) => cells.set(key, p[k] && cell(L, c, r, p[k]))))
       .finally(() => some.forEach(m => coming.delete(m[0])));
     for (const m of some) coming.set(m[0], got);
   }
@@ -160,20 +173,38 @@ function through(some, what, f) {
 
 // --- A square, as TropoMap.render() draws it: {key, z, tx, ty, d (dots to a pixel), c (the colours), bare (no contour lines), wide (the rest of the country too)} ---
 async function square(q) {
-  const r = RES0 * Math.pow(2, q.z), T = TILE * r, l = q.bare ? -1 : levelAt(r), e = 2 * r;
-  let near = null;
-  if (l >= 0) try { near = await within(l, q.tx * T - e, q.ty * T - e, (q.tx + 1) * T + e, (q.ty + 1) * T + e); } catch (x) { /* without */ }
+  const r = RES0 * Math.pow(2, q.z), T = TILE * r, l = q.bare ? -1 : levelAt(D, r), e = 2 * r, box = [q.tx * T - e, q.ty * T - e, (q.tx + 1) * T + e, (q.ty + 1) * T + e];
+  let near = null, deep = [];
+  if (l >= 0) try { [near, deep] = await Promise.all([within(D, r, ...box), within(SEA, r, ...box)]); } catch (x) { /* without */ }
   const px = Math.round(TILE * q.d), k = px / T, d = px / TILE, pad = 30 * r, c = q.c, lc = lineClass(r), R = q.wide && all || at;
   // The detail's own coast, lakes and rivers take the basemap's place where the square lies in it, all of it. Then all is land first, with the bush and the contour
   // lines on it, and the water comes over that: whatever isn't land, or is a lake's or a wide river's. So its edge is drawn once, and not across a river's mouth
   const L = near && D.levels[l], fine = !!L && !!L.land && q.tx * T >= L.col * L.cell && (q.tx + 1) * T <= (L.col + L.cols) * L.cell && q.ty * T >= L.row * L.cell && (q.ty + 1) * T <= (L.row + L.rows) * L.cell;
   const dry = fine && near.some(o => o.groups[LAND]);
+  const areas = (what, sign = 1, some = near) => through(some, what, (p, n, x, y, u) => C.ground(p, n, x, y, u, sign));
+  // How deep it is: the bands' colours, and the lines, whole ones where there was a survey and dashes where it is an estimate. part: only where the water is that was in the first
+  // mask when both were kept (C.keep()); else all of the square is
+  const depths = part => {
+    const put = color => { if (part) C.through(); C.ink(0, rgba(color)); };
+    const fill = (what, color) => { if (areas(what, 1, deep)) { C.spread(0, 0); put(color); } };
+    const runs = (what, width, on = 0, off = 0) => { if (through(deep, what, (p, n, x, y, u) => C.trace(p, n, x, y, u, width * d, on * d, off * d))) put(LINE); };
+    fill(KNOWN, r <= 40 ? SHALLOW : r <= 260 ? DEEPER[0] : DEEPER[1]);          // (further out the first band is all to 5 m, and then all to 20)
+    SEA.bands.forEach((m, i) => fill(DEEP + i, DEEPER[i]));
+    fill(DRIES, DRY);
+    if (r <= 10) runs(SURE + BETWEEN, 0.16);
+    if (r <= 130) { const w = r <= 16 ? 0.42 : r <= 40 ? 0.32 : 0.2; runs(ABOUT, w, 5, 4); runs(SURE, w); }
+    if (part) C.back();
+  };
   C.begin(px, q.tx * T, (q.ty + 1) * T, k, rgba(dry ? c.land : fine ? c.water : c.nodata));
   if (!fine) {
     if (C.rings(R.rings, R.nRings, at.xy, lc, 1, pad)) C.ink(0, rgba(c.land));
-    if (C.rings(R.rings, R.nRings, at.xy, lc, 0, pad)) C.ink(0, rgba(c.water));
-  }
-  const areas = (what, sign = 1) => through(near, what, (p, n, x, y, u) => C.ground(p, n, x, y, u, sign));
+    if (C.rings(R.rings, R.nRings, at.xy, lc, 0, pad)) {
+      const wet = deep.length && C.any();
+      if (wet) C.keep();
+      C.ink(0, rgba(c.water));
+      if (wet) depths(true);
+    }
+  } else if (!dry && deep.length) depths(false);
   // (its edge fades the further out it is, where there is more edge than bush)
   if (near) for (const [what, fill, rim] of GREEN) if (areas(what)) {
     C.spread(0, r < 100 ? 1 : 0); C.ink(0, rgba(fill));
@@ -189,8 +220,14 @@ async function square(q) {
     if (C.strokes(at.lines, at.nLines, at.xy, at.starts, kinds.reduce((a, b) => a | 1 << b, 0), most, width * d, on * d, off * d, pad)) C.ink(0, rgba(color));
   };
   if (fine) {
-    const thin = (what, color, width) => { if (width && through(near, what, (p, n, x, y, u) => C.trace(p, n, x, y, u, width * d))) C.ink(0, rgba(color)); };
-    if (dry) { areas(LAND); areas(WATER, -1); C.spread(1, 1); C.ink(0, rgba(c.water)); }     // (its edge waits in the other mask)
+    const thin = (what, color, width) => { if (width && through(near, what, (p, n, x, y, u) => C.trace(p, n, x, y, u, width * d, 0, 0))) C.ink(0, rgba(color)); };
+    if (dry) {
+      areas(LAND); areas(WATER, -1); C.spread(1, 1);
+      const wet = deep.length && C.any();
+      if (wet) C.keep();
+      C.ink(0, rgba(c.water));                          // (its edge waits in the other mask)
+      if (wet) depths(true);
+    }
     if (areas(MANGROVE)) { C.spread(0, 0); C.ink(0, rgba(MARSH)); }
     // (the less important first, thinner and further into the background the further out)
     const w = r <= 4 ? [3, 2.2, 1.7, 1.3] : r <= 8 ? [2.6, 2, 1.5, 1.1] : r <= 16 ? [2.4, 1.8, 1.3, 0.8] : r <= 32 ? [2.2, 1.6, 1, 0.5] : r <= 64 ? [1.9, 1.3, 0.7] : r <= 128 ? [1.7, 1, 0.4] : [1.5, 0.7, 0];
@@ -216,7 +253,7 @@ async function square(q) {
 }
 
 // --- The names of the rivers and the roads, along them, and of the lakes, where the map's other names leave room: the great ones' from far out, a small stream's from close by ---
-const WET = "#8ecbf6", PAVED = "#d9d4c6";
+const WET = "#8ecbf6", PAVED = "#d9d4c6", SHORE = "#d3dcd5", ROCK = "#f3c08a", SHUT = "#f4a7a0", FATHOM = "#b5dcee";
 // The named lines of a cell, their points on the map's grid: [{ what, cls, name, xy }], once
 function named(c) {
   if (c.named) return c.named;
@@ -230,24 +267,46 @@ function named(c) {
       const name = count(), n = count(), xy = name ? new Float32Array(2 * n) : null;
       let x = 0, y = 0;
       for (let i = 0; i < n; i++) { x += step(); y += step(); if (xy) { xy[2 * i] = c.x + x * c.unit; xy[2 * i + 1] = c.y + y * c.unit; } }
-      if (xy) c.named.push({ road: what >= ROAD && what < ALONG, cls: what & 3, name: c.names[name - 1], xy });
+      if (xy) c.named.push({ what, road: what >= ROAD && what < ALONG, cls: what & 3, name: c.names[name - 1], xy, box: boxOf(xy) });
     }
   }
   return c.named;
 }
 // Called by TropoMap.marks() (page.py), once the towns, the peaks and the huts have theirs. free: whether a box is; placed: those that are taken; width: of a name in a font
-function along(m, some, free, placed, width) {
+function along(m, some, deep, free, placed, width) {
   const ctx = m.ctx, r = m.view.r, by = new Map(), done = new Map(), spots = [], sans = " system-ui, sans-serif";
   const shows = l => l.road ? l.cls === 0 || r <= (l.cls === 1 ? 14 : 6) : l.cls <= (r <= 22 ? 2 : r <= 90 ? 1 : 0);
   const write = (text, x, y, font, color) => { ctx.font = font; ctx.lineJoin = "round"; ctx.lineWidth = 3; ctx.strokeStyle = m.c.halo; ctx.strokeText(text, x, y); ctx.fillStyle = color; ctx.fillText(text, x, y); };
+  const box = (x, y, w, h) => { const b = [x, y - h, x + w, y + 3]; if (!free(...b)) return false; placed.push(b); return true; };
   for (const [x, y, name, size] of D.lakes) {
     if (size < 26 * r) break;                           // (the largest come first)
-    const px = m.sx(x), py = m.sy(y), font = (size > 5000 ? "italic 600 13px" : "italic 11.5px") + sans, w = width(name, font) / 2;
-    if (px < 0 || py < 0 || px > m.w || py > m.h || w > size / r || !free(px - w, py - 7, px + w, py + 6)) continue;
-    placed.push([px - w, py - 7, px + w, py + 6]);
-    write(name, px - w, py + 4, font, WET);
+    const px = m.sx(x), py = m.sy(y), font = (size > 5000 ? "italic 600 13px" : "italic 11.5px") + sans, w = width(name, font);
+    if (px < 0 || py < 0 || px > m.w || py > m.h || w > 2 * size / r || !box(px - w / 2, py + 4, w, 11)) continue;
+    write(name, px - w / 2, py + 4, font, WET);
   }
-  for (const c of some) for (const l of named(c)) if (shows(l)) { const k = l.road + "/" + l.cls + l.name; if (!by.has(k)) by.set(k, []); by.get(k).push(l); }
+  // What is in the water and by it: a bay's or a channel's name over its place, a rock's or a reef's (or how deep the top of a pinnacle is) beside its cross, an island's or a point's, or a
+  // marine reserve's, over its place
+  for (const [x, y, name, how, upto] of SEA ? SEA.names : []) {
+    if (upto < r) break;                                // (those that show from furthest out come first)
+    const px = m.sx(x), py = m.sy(y);
+    if (px < 0 || py < 0 || px > m.w || py > m.h) continue;
+    const font = (how === 0 ? upto >= 100 ? "italic 600 13px" : "italic 11.5px" : "11px") + sans, w = width(name, font);
+    if (how === 0) { if (box(px - w / 2, py + 4, w, 11)) write(name, px - w / 2, py + 4, font, WET); continue; }
+    if (how === 2 || how === 5) { if (box(px - w / 2, py + 4, w, 10)) write(name, px - w / 2, py + 4, font, how === 5 ? SHUT : SHORE); continue; }
+    // (the top of a pinnacle only where there is some room round it, and for its depth)
+    const by = how === 4 ? [22, 12] : [5, 5], at = [px + 8, px - 8 - w].find(at => name && free(at, py - 6, at + w, py + 7));
+    if (!free(px - by[0], py - by[1], px + by[0], py + by[1]) || how === 4 && at === undefined) continue;
+    const cross = how === 3 ? [[-4, -2, 4, -2], [-4, 2, 4, 2]] : [[-4, 0, 4, 0], [0, -4, 0, 4]], ink = how === 3 ? WET : ROCK;      // (a waterfall: two bars across the stream)
+    for (const [color, w] of [[m.c.halo, 4], [ink, 1.6]]) {
+      ctx.strokeStyle = color; ctx.lineWidth = w; ctx.lineCap = "round"; ctx.beginPath();
+      for (const [a, b, c, d] of cross) { ctx.moveTo(px + a, py + b); ctx.lineTo(px + c, py + d); }
+      ctx.stroke();
+    }
+    placed.push([px - 5, py - 5, px + 5, py + 5]);
+    if (at !== undefined && box(at, py + 4, w, 10)) write(name, at, py + 4, font, ink);
+  }
+  const W = m.w * r / 2, H = m.h * r / 2, seen = ({ box: b }) => b[0] < m.view.x + W && b[2] > m.view.x - W && b[1] < m.view.y + H && b[3] > m.view.y - H;
+  for (const c of some) for (const l of named(c)) if (shows(l) && seen(l)) { const k = l.road + "/" + l.cls + l.name; if (!by.has(k)) by.set(k, []); by.get(k).push(l); }
   for (const lines of by.values()) {
     const { road, cls, name } = lines[0], sign = road && cls === 0 && /^SH/.test(name), font = (sign ? "600 10px" : road ? "11px" : cls ? "italic 11.5px" : "italic 600 13px") + sans;
     const w = sign ? 26 : width(name, font) + 6;
@@ -265,6 +324,21 @@ function along(m, some, free, placed, width) {
       }
     }
   }
+  // How deep it is, on the lines themselves: few, and past 50 m only from close by; those in between closer still
+  if (r <= 64) for (const c of deep) for (const l of named(c)) {
+    const { what, name, xy } = l, depth = +name, between = what === SURE + BETWEEN;
+    if (!seen(l) || depth > (r <= 8 ? 1e4 : 50) || depth < (r <= 16 ? 2 : r <= 32 ? 5 : 10) || between && r > 3) continue;
+    const n = xy.length / 2, w = 22;
+    for (let i = 0; i < n - 1; i += 2) {
+      const xa = m.sx(xy[2 * i]), ya = m.sy(xy[2 * i + 1]);
+      if (xa < 8 || ya < 12 || xa > m.w - 8 || ya > m.h - 8) continue;
+      let j = i, xb = xa, yb = ya, go = 0;
+      while (go < w && ++j < n) { const x = m.sx(xy[2 * j]), y = m.sy(xy[2 * j + 1]), s = Math.hypot(x - xb, y - yb), f = Math.min(1, (w - go) / (s || 1)); xb += (x - xb) * f; yb += (y - yb) * f; go += s * f; }
+      if (go < w - 1) break;
+      const far = Math.hypot(xb - xa, yb - ya) / w;
+      if (far > 0.93) spots.push({ deep: true, cls: between ? 6 : 5, name, font: "600 10px" + sans, w, far, xa, ya, xb, yb });
+    }
+  }
   spots.sort((a, b) => a.cls - b.cls || b.far - a.far || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
   for (const s of spots) {
     const had = done.get(s.name) || [], mx = (s.xa + s.xb) / 2, my = (s.ya + s.yb) / 2;
@@ -280,12 +354,12 @@ function along(m, some, free, placed, width) {
       let a = Math.atan2(s.yb - s.ya, s.xb - s.xa);
       if (Math.abs(a) > Math.PI / 2) a += a > 0 ? -Math.PI : Math.PI;
       // (a little above the line, and what it takes up as boxes along it)
-      const ux = Math.cos(a), uy = Math.sin(a), x0 = mx + uy * 4, y0 = my - ux * 4, n = Math.ceil(s.w / 11);
+      const ux = Math.cos(a), uy = Math.sin(a), up = s.deep ? -3.5 : 4, x0 = mx + uy * up, y0 = my - ux * up, n = Math.ceil(s.w / 11);
       for (let i = 0; i < n; i++) { const t = (i + 0.5) / n * s.w - s.w / 2, x = x0 + ux * t + uy * 4, y = y0 + uy * t - ux * 4; boxes.push([x - 7, y - 7, x + 7, y + 7]); }
       if (!boxes.every(b => free(...b))) continue;
       ctx.save();
       ctx.translate(x0, y0); ctx.rotate(a); ctx.textAlign = "center";
-      write(s.name, 0, 0, s.font, s.road ? PAVED : WET);
+      write(s.name, 0, 0, s.font, s.deep ? FATHOM : s.road ? PAVED : WET);
       ctx.restore();
     }
     placed.push(...boxes);
@@ -297,9 +371,9 @@ function along(m, some, free, placed, width) {
 const maps = new Map();
 let sheet = null, pen = null;
 async function names(q) {
-  const v = q.view, l = q.pack ? -1 : levelAt(v.r), hw = q.w / 2 * v.r, hh = q.h / 2 * v.r;
-  let some = [];
-  if (l >= 0 && D.levels[l].land) try { some = await within(l, v.x - hw, v.y - hh, v.x + hw, v.y + hh); } catch (x) { /* without */ }
+  const v = q.view, hw = q.w / 2 * v.r, hh = q.h / 2 * v.r, box = [v.x - hw, v.y - hh, v.x + hw, v.y + hh], l = q.pack ? -1 : levelAt(D, v.r);
+  let some = [], deep = [];
+  if (l >= 0 && D.levels[l].land) try { [some, deep] = await Promise.all([within(D, v.r, ...box), v.r <= 64 ? within(SEA, v.r, ...box) : []]); } catch (x) { /* without */ }
   let m = maps.get(q.id);
   if (!m) { m = Object.create(TropoMap.prototype); m.widths = new Map(); m.over = {}; maps.set(q.id, m); }
   Object.assign(m.over, q.over);
@@ -311,7 +385,7 @@ async function names(q) {
     pen = sheet.getContext("2d", { willReadFrequently: true });
   }
   m.ctx = pen;
-  m.more = some.length ? (...a) => along(m, some, ...a) : null;
+  m.more = l >= 0 && (D.levels[l].land || SEA) ? (...a) => along(m, some, deep, ...a) : null;      // (furthest out only the largest waters)
   pen.setTransform(1, 0, 0, 1, 0, 0); pen.clearRect(0, 0, w, h); pen.setTransform(q.d, 0, 0, q.d, 0, 0);
   m.tracks(); m.trails();
   if (B || m.over.stations.length || m.pack) m.marks();

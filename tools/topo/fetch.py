@@ -8,6 +8,7 @@
 #   cover.ndjson    what grows there: bush, forestry, scrub; what: its class in 2023 (Land Cover Database 6.0, Manaaki Whenua - Landcare Research, as Eagle Technology passes it on)
 #   roads.ndjson    every road with a name or a number (LINZ, NZ Roads (Addressing))
 #   huts.ndjson     DOC's huts (Department of Conservation Te Papa Atawhai)
+#   names.ndjson    bays, channels, reefs, rocks, islands, points, waterfalls (LINZ, NZ Place Names), for depths.py; what: which of those it is
 #   sources.txt     how many, from which service
 #
 #   fetch.py --list                        the services there are
@@ -39,6 +40,7 @@ WANT = [
     ("cover", EAGLE, "New_Zealand_Land_Cover/FeatureServer/0", "Name_2023 IN (%s)" % ",".join("'%s'" % g for g in GROWS), "Name_2023"),
     ("roads", LINZ, "LINZ_NZ_Addresses_Roads/FeatureServer/0", "is_land = 'T'", None),
     ("huts", DOC, "Huts/MapServer/0", "1=1", None),
+    ("names", LINZ, "LINZ_NZ_Place_Names/FeatureServer/0", "status NOT LIKE '%Replaced%' AND status NOT LIKE '%Discontinued%' AND status NOT LIKE '%Original%'", "feat_type"),
 ]
 PAGE = 1000
 AT_ONCE = 4
@@ -100,7 +102,7 @@ def layer(url, where, what, folder, key):
             got = []
             for f in some(ids[i:i + page]):
                 g, a = f.get("geometry") or {}, f.get("attributes") or {}
-                g = g.get("rings") or g.get("paths") or ([[[g["x"], g["y"]]]] if isinstance(g.get("x"), (int, float)) else None)
+                g = g.get("rings") or g.get("paths") or ([g["points"]] if g.get("points") else [[[g["x"], g["y"]]]] if isinstance(g.get("x"), (int, float)) else None)
                 got.append({"g": g, "name": (a.get(name) or "").strip() if name else "", "what": a.get(what) if what else None})
             with open(path + ".part", "w", encoding="utf-8") as f:
                 json.dump(got, f, ensure_ascii=False, separators=(",", ":"))

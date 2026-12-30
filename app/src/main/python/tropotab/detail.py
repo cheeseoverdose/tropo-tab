@@ -1,5 +1,6 @@
-# detail.py - the topo map's detail: the coast, every river, stream, canal and drain, the bush, the roads and the huts of the North Island. It comes with the app as one file (tools/topo/detail.py
-# makes it, and says how it is laid out), which stays where it is in there: the page's workers (web/map-worker.js) are given the cells they ask for, as they lie in it.
+# detail.py - the topo map's detail: the coast, every river, stream, canal and drain, the bush and the roads of the North Island; and how deep the sea is. It comes with the app as two
+# files (tools/topo/detail.py and depths.py make them, and say how they are laid out), which stay where they are in there: the page's workers (web/map-worker.js) are given the cells they
+# ask for, as they lie in them.
 
 import json
 import os
@@ -10,11 +11,11 @@ import zipfile
 
 from . import droid
 
-PACK = "assets/north-island.twd"
+PACKS = {"land": "assets/north-island.twd", "sea": "assets/sea-depths.twd"}
 MOST = 96                               # cells to a request
 KEY = re.compile(r"^(\d)/(-?\d{1,4})/(-?\d{1,4})$")
 _lock = threading.Lock()
-_open = None
+_open = {}
 
 
 class Detail:
@@ -62,23 +63,22 @@ class Detail:
         return b"".join(out)
 
 
-def has():
-    """The map, or None: this app is without one"""
-    global _open
+def has(of):
+    """That map ("land" or "sea"), or None: this app is without it"""
     with _lock:
-        if _open is None:
-            _open = False
-            path, at = os.environ.get("TROPOTAB_DETAIL"), 0
+        if of not in _open:
+            _open[of] = None
+            path, at = os.environ.get("TROPOTAB_DETAIL_" + of.upper()), 0
             try:
                 if not path:
                     path = droid.apk()
                     with zipfile.ZipFile(path) as z:
-                        i = z.getinfo(PACK)
+                        i = z.getinfo(PACKS[of])
                         if i.compress_type != zipfile.ZIP_STORED:
                             raise ValueError("it is packed")
                         z.fp.seek(i.header_offset + 26)
                         at = i.header_offset + 30 + sum(struct.unpack("<HH", z.fp.read(4)))
-                _open = Detail(path, at)
+                _open[of] = Detail(path, at)
             except Exception as e:                      # noqa: BLE001 (whatever it is: the map is drawn without it)
-                print("The topo map is without its detail: %s" % (str(e) or type(e).__name__))
-        return _open or None
+                print("The topo map is without its detail (%s): %s" % (of, str(e) or type(e).__name__))
+        return _open[of]

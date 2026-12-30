@@ -81,15 +81,25 @@ SAYS = {
          "    ctx.strokeStyle = look[0]; ctx.lineWidth = look[1] * r; ctx.stroke(lines);\n"
          "    ctx.strokeStyle = look[2]; ctx.lineWidth = look[3] * r; ctx.stroke(index);"),
         # What the topo map has here and the Pi's hasn't (detail.py): what its colours are, as web/map-worker.js draws them, and whose it is
-        ('const CREDIT = "Sourced from LINZ, DOC. CC BY 4.0 ⓘ";', 'const CREDIT = "LINZ, Manaaki Whenua, DOC. CC BY 4.0 ⓘ";'),
+        ('const CREDIT = "Sourced from LINZ, DOC. CC BY 4.0 ⓘ";', 'const CREDIT = "LINZ, Manaaki Whenua, NIWA, DOC ⓘ";'),
         ('  "<p><b>Map data</b></p>" +\n', '  "<div class=\'tm-detail\'><p><b>What the colours are</b></p><p class=\'tm-key\'>" + [["Bush", "#143323", "#3f7a4f"], ["Mānuka, kānuka", "#22371f", "#5f8049"], ["Pine and other planted trees", "#2a2f15", "#7a7a3c"], ["Felled pine", "#2a251a", "#65573a"], '
          '["Scrub", "#202c23", "#3d5042"], ["Mangroves", "#1c4a40", "#1c4a40"], ["Water", "#10304a", "#2d6e9c"], ["River or stream", "", "#3d8fd1"], ["DOC track", "", "#efe6cf"], '
          '["Hut", "#ffb454", "#ffb454"]]\n'
          '    .map(([n, a, b]) => "<span><i style=\'" + (a ? "background:" + a + ";border-color:" + b : "height:0;border-width:0 0 3px;border-color:" + b) + "\'></i>" + n + "</span>").join("") + "</p></div>" +\n'
+         '  "<div class=\'tm-sea-detail\'><p><b>How deep the sea is</b>, in metres</p><p class=\'tm-key tm-deep\'>" + [["dries", "#4c4a36"], ["0–2", "#2f7389"], ["2–5", "#28657f"], '
+         '["5–10", "#225873"], ["10–20", "#1b4b66"], ["20–30", "#163f58"], ["30–50", "#12344b"], ["50–100", "#0f2a3f"], ["100–200", "#0c2234"], ["deeper", "#0a1b2a"]]\n'
+         '    .map(([n, a]) => "<span><i style=\'background:" + a + ";border-color:" + a + "\'></i>" + n + "</span>").join("") + "</p>" +\n'
+         '  "<p class=\'tm-key\'><span><i style=\'height:0;border-width:2px 0 0;color:#8ccbe6\'></i>surveyed</span><span><i style=\'height:0;border-width:2px 0 0;border-style:dashed;color:#8ccbe6\'></i>an estimate</span>" +\n'
+         '  "<span class=\'tm-rock\'>+ rock, reef or pinnacle</span><span class=\'tm-shut\'>Marine reserve or protection area</span></p>" +\n'
+         '  "<p>The estimates are made from older soundings, and miss rocks and pinnacles that nobody has sounded. Where the sea is as plain a blue as a lake, its depth isn\'t on this map. " +\n'
+         '  "A reserve or a protection area has only its name here, not where its limits run.</p></div>" +\n'
          '  "<p><b>Map data</b></p>" +\n'),
         ('"<p>Crown Copyright: Department of Conservation', '"<div class=\'tm-detail\'><p>On this tablet the coast, every river, stream, canal and drain, the lakes and the roads are LINZ\'s too " +\n'
          '  "(NZ Coastline, NZ River Name Lines and Polygons, NZ Lake Polygons, NZ Roads), under the same licence.</p>" +\n'
          '  "<p>Bush, forestry and scrub: the New Zealand Land Cover Database 6.0, Manaaki Whenua – Landcare Research, CC BY 4.0. It shows what grew there in the summer of 2023/24, in patches of a hectare or more.</p></div>" +\n'
+         '  "<p class=\'tm-sea-detail\'>How deep the sea is: LINZ\'s surveys by ship (1999 to 2025) and by laser from the air (2013, 2025 and 2026), CC BY 4.0. The estimates between them are NIWA\'s " +\n'
+         '  "Bay of Plenty and Hauraki Gulf grids: content provided by NIWA, for your own use and not for sale, under its Open Data Licence BY-NN-NC-SA 1.0. Further out: GMRT, CC BY 4.0. " +\n'
+         '  "Depths count from about the lowest tide. <b>Not to be used for navigation.</b></p>" +\n'
          '  "<p>Crown Copyright: Department of Conservation'),
         # The names of rivers, roads and lakes, after the towns', the peaks' and the huts' (web/map-worker.js, along())
         ("    place();\n    // The spot heights where theirs fit:", "    place();\n    if (this.more) this.more(free, placed, width);\n    // The spot heights where theirs fit:"),

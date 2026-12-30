@@ -235,34 +235,31 @@ def points(p, corner, unit, o, ring=False):
     return True
 
 
-class Cell:
-    def __init__(self):
-        self.names, self.groups = {}, {}
-
-    def bytes(self, corner, unit):
-        got, o = {}, bytearray()
-        for what, items in sorted(self.groups.items()):
-            g = bytearray()
-            for name, p in items:
-                one = bytearray()
-                if what < LAND:
-                    varint(self.names.setdefault(name, len(self.names) + 1) if name else 0, one)
-                if points(p, corner, unit, one, what >= LAND):
-                    g += one
-            if g:
-                got[what] = g
-        if not got:
-            return b""
-        varint(len(self.names), o)
-        for n in self.names:
-            b = n.encode()
-            varint(len(b), o)
-            o += b
-        for what, g in got.items():
-            o.append(what)
-            varint(len(g), o)
-            o += g
-        return deflated(bytes(o))
+def cell_bytes(groups, corner, unit):
+    """A cell as it is written. groups: {what: [(name, points)...]}"""
+    names, got, o = {}, {}, bytearray()
+    for what, items in sorted(groups.items()):
+        g = bytearray()
+        for name, p in items:
+            one = bytearray()
+            if what < LAND:
+                varint(names.setdefault(name, len(names) + 1) if name else 0, one)
+            if points(p, corner, unit, one, what >= LAND):
+                g += one
+        if g:
+            got[what] = g
+    if not got:
+        return b""
+    varint(len(names), o)
+    for n in names:
+        b = n.encode()
+        varint(len(b), o)
+        o += b
+    for what, g in got.items():
+        o.append(what)
+        varint(len(g), o)
+        o += g
+    return deflated(bytes(o))
 
 
 def deflated(b):
@@ -273,7 +270,7 @@ def deflated(b):
 def cut_up(lines, areas, level, box=None):
     """What of the lines and of the land and the water this level has, by cell; box: (x0, y0, x1, y1), sides of cells, beyond which there is nothing"""
     cell, cells, off = level["cell"], {}, level["off"]
-    put = lambda c, r, what, name, p: cells.setdefault((c, r), Cell()).groups.setdefault(what, []).append((name, p))                  # noqa: E731
+    put = lambda c, r, what, name, p: cells.setdefault((c, r), {}).setdefault(what, []).append((name, p))                  # noqa: E731
     for what, name, p in lines:
         if what & 3 <= level["most"]:
             for c, r, q in pieces(simpler(p, off), cell):
@@ -350,52 +347,57 @@ def growth(grown, levels, log=lambda s: None):
     return out
 
 
-def pack(lines, areas, grown, places, out, levels=LEVELS, box=None, log=lambda s: None):
-    """lines: [(what, name, n x 2 metres)]; areas: [(what, ring)], land and water, holes the other way round; grown: [(what, polygon)]; places: as above; box: (x0, y0, x1, y1) metres, what the map is of: there it is the whole truth about what is land. Without one it is as large as what is in it"""
-    head, body, lines, green = [], [], joined(lines), growth(grown, levels, log)
-    for level, more in zip(levels, green):
-        cell = level["cell"]
-        at = [math.floor(box[0] / cell), math.floor(box[1] / cell), math.ceil(box[2] / cell), math.ceil(box[3] / cell)] if box else None
-        cells = cut_up(lines, areas, level, [cell * v for v in at] if at else None)
-        for k, got in more.items():
-            for what, rings in got.items():
-                if rings:
-                    cells.setdefault(k, Cell()).groups[what] = [("", r) for r in rings]
-        if at:
-            col, row, end, top = at
+def write(out, levels, places, more=None, log=lambda s: None):
+    """The file. levels: [{ cell, unit, upto, land, cells: {(column, row): {what: [(name, points)]}}, box: (column, row, end, end) or none }]; more: what else its head says"""
+    head, body = [], []
+    for level in levels:
+        cell, cells = level["cell"], {k: g for k, g in level["cells"].items() if g}
+        if level.get("box"):
+            col, row, end, top = level["box"]
             cells = {k: v for k, v in cells.items() if col <= k[0] < end and row <= k[1] < top}
         else:
             cs, rs = [k[0] for k in cells] or [0], [k[1] for k in cells] or [0]
             col, row, end, top = min(cs), min(rs), max(cs) + 1, max(rs) + 1
-        cols, rows = end - col, top - row
         data, starts = [], [0]
-        for r in range(rows):
-            for c in range(cols):
-                q = cells.get((col + c, row + r))
-                b = q.bytes(np.array([(col + c) * cell, (row + r) * cell], float), level["unit"]) if q else b""
+        for r in range(row, top):
+            for c in range(col, end):
+                b = cell_bytes(cells[c, r], np.array([c * cell, r * cell], float), level["unit"]) if (c, r) in cells else b""
                 data.append(b)
                 starts.append(starts[-1] + len(b))
-        head.append({"cell": cell, "unit": level["unit"], "upto": level["upto"], "land": bool(level["off"]), "col": col, "row": row, "cols": cols, "rows": rows})
+        head.append({"cell": cell, "unit": level["unit"], "upto": level["upto"], "land": bool(level["land"]), "col": col, "row": row, "cols": end - col, "rows": top - row})
         body.append(struct.pack("<%dI" % len(starts), *starts) + b"".join(data))
         log("cells of %d m: %d, %.1f MB, the largest %d KB" % (cell, len(cells), len(body[-1]) / 1e6, max(map(len, data)) // 1024))
     h = deflated(json.dumps(places, ensure_ascii=False, separators=(",", ":")).encode())
     # (where things are depends on how long the JSON is: so it has its numbers at a width of their own)
-    top = {"made": time.strftime("%Y-%m-%d"), "levels": head, "places": {"bytes": len(h)}}
+    top = dict({"made": time.strftime("%Y-%m-%d"), "levels": head, "places": {"bytes": len(h), "at": 10 ** 9}}, **(more or {}))
     for l in head:
         l["at"] = 10 ** 9
-    top["places"]["at"] = 10 ** 9
     size = len(json.dumps(top, ensure_ascii=False).encode())
     p = 8 + size
     for l, b in zip(head, body):
         l["at"], p = p, p + len(b)
     top["places"]["at"] = p
     j = json.dumps(top, ensure_ascii=False).encode()
-    j += b" " * (size - len(j))
     with open(out, "wb") as f:
-        f.write(b"TWD1" + struct.pack("<I", size) + j + b"".join(body) + h)
-    log("%s: %.1f MB, %d lines, %d rings of land and water, %d areas of what grows, %s" % (
-        out, os.path.getsize(out) / 1e6, len(lines), len(areas), len(grown), ", ".join("%d %s" % (len(v), k) for k, v in places.items())))
+        f.write(b"TWD1" + struct.pack("<I", size) + j + b" " * (size - len(j)) + b"".join(body) + h)
+    log("%s: %.1f MB; %s" % (out, os.path.getsize(out) / 1e6, ", ".join("%d %s" % (len(v), k) for k, v in places.items())))
     return top
+
+
+def pack(lines, areas, grown, places, out, levels=LEVELS, box=None, log=lambda s: None):
+    """lines: [(what, name, n x 2 metres)]; areas: [(what, ring)], land and water, holes the other way round; grown: [(what, polygon)]; places: as above; box: (x0, y0, x1, y1) metres,
+    what the map is of: there it is the whole truth about what is land. Without one it is as large as what is in it"""
+    lines, made = joined(lines), []
+    for level, more in zip(levels, growth(grown, levels, log)):
+        cell = level["cell"]
+        at = [math.floor(box[0] / cell), math.floor(box[1] / cell), math.ceil(box[2] / cell), math.ceil(box[3] / cell)] if box else None
+        cells = cut_up(lines, areas, level, [cell * v for v in at] if at else None)
+        for k, got in more.items():
+            for what, rings in got.items():
+                cells.setdefault(k, {})[what] = [("", r) for r in rings]
+        made.append({"cell": cell, "unit": level["unit"], "upto": level["upto"], "land": level["off"], "cells": cells, "box": at})
+    log("%d lines, %d rings of land and water, %d areas of what grows" % (len(lines), len(areas), len(grown)))
+    return write(out, made, places, log=log)
 
 
 # --- What fetch.py made: a feature a line, in metres on NZTM2000 ---------------------------------------------------------------------------------------------------------------------

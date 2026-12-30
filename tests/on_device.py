@@ -140,6 +140,11 @@ def works(d, radio):
         assert len(d.ask(path, raw=True)) > 100, path
     v = d.ask("/api/tab")
     step("the page; %s, Android %s, %s" % (v["about"]["model"], v["about"]["android"], v["about"]["abi"]))
+    # The topo map's detail, read where it lies in the app's own file: the land's and the sea's
+    for of in ("land", "sea"):
+        m, b = d.ask("/tab/detail/%s.json" % of), d.ask("/tab/detail/%s?c=places" % of, raw=True)
+        assert len(m["levels"]) > 2 and len(b) == m["places"]["bytes"] + 4, (of, m["places"], len(b))
+    step("the topo map's detail out of the app: the land's and the sea's, made on %s" % m["made"])
     d.ask("/api/status", headers={"Cookie": "tab=nobody"}, code=403, raw=True)
 
     if radio:

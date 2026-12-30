@@ -183,6 +183,43 @@ static inline int near(const float *b, float pad) {
   return b[2] >= X0 - pad && b[0] <= X0 + s + pad && b[3] >= Y1 - s - pad && b[1] <= Y1 + pad;
 }
 
+// How far a dashed line has got: what is left of the dash, or of the gap, that it is in, which of the two that is, and whether the dash begins here
+struct dashes { float left; int draws, from; };
+
+// The next piece of one: dashes of so many dots (on), so many between them (off)
+static void dashed(struct dashes *s, float x, float y, float u, float v, float hw, float on, float off) {
+  const float len = sqrt_((u - x) * (u - x) + (v - y) * (v - y));
+  if (len <= 0) return;
+  // (far off the square there is nothing to draw: only where in its pattern it comes out)
+  if ((x < -40 && u < -40) || (y < -40 && v < -40) || (x > px + 40 && u > px + 40) || (y > px + 40 && v > px + 40)) {
+    float go = len - s->left;
+    if (go < 0) s->left -= len;
+    else {
+      s->draws = !s->draws;
+      const float round = on + off;
+      go -= down(go / round) * round;
+      for (;;) {
+        const float is = s->draws ? on : off;
+        if (go < is) { s->left = is - go; break; }
+        go -= is;
+        s->draws = !s->draws;
+      }
+      s->from = 0;
+    }
+    return;
+  }
+  float done = 0;
+  while (done < len) {
+    const float step = fmin_(s->left, len - done), e = done + step;
+    const int ends = s->left <= len - done;
+    if (s->draws) dash(0, x + (u - x) * done / len, y + (v - y) * done / len, x + (u - x) * e / len, y + (v - y) * e / len, hw, s->from, ends);
+    s->from = 0;
+    s->left -= step;
+    done = e;
+    if (ends) { s->draws = !s->draws; s->left = s->draws ? on : off; s->from = s->draws; }
+  }
+}
+
 // Those of some kinds (a bit each) up to a class: width, and dashes (on, off; on = 0: none), in dots
 API(strokes) int strokes(const struct line *l, int n, const float *xy, const int *starts, u32 kinds, int most, float width, float on, float off, float pad) {
   const float hw = width / 2;
@@ -193,51 +230,12 @@ API(strokes) int strokes(const struct line *l, int n, const float *xy, const int
     for (int s = 0; s < l->stretches; s++) {
       const int a = starts[l->starts + s], b = s + 1 < l->stretches ? starts[l->starts + s + 1] : l->n;
       const float *p = xy + l->at + 2 * a;
+      struct dashes is = {on, 1, 1};
       float x = X(p[0]), y = Y(p[1]);
-      if (on <= 0) {
-        for (int i = a + 1; i < b; i++) {
-          p += 2;
-          const float u = X(p[0]), v = Y(p[1]);
-          piece(0, x, y, u, v, hw);
-          x = u; y = v;
-        }
-        continue;
-      }
-      float left = on;                  // of the dash, or of the gap, that it is in
-      int draws = 1, from = 1;
       for (int i = a + 1; i < b; i++) {
         p += 2;
-        const float u = X(p[0]), v = Y(p[1]), len = sqrt_((u - x) * (u - x) + (v - y) * (v - y));
-        if (len <= 0) continue;
-        // (far off the square there is nothing to draw: only where in its pattern it comes out)
-        if ((x < -40 && u < -40) || (y < -40 && v < -40) || (x > px + 40 && u > px + 40) || (y > px + 40 && v > px + 40)) {
-          float go = len - left;
-          if (go < 0) left -= len;
-          else {
-            draws = !draws;
-            const float round = on + off;
-            go -= down(go / round) * round;
-            for (;;) {
-              const float is = draws ? on : off;
-              if (go < is) { left = is - go; break; }
-              go -= is;
-              draws = !draws;
-            }
-            from = 0;
-          }
-          x = u; y = v;
-          continue;
-        }
-        float done = 0;
-        while (done < len) {
-          const float step = fmin_(left, len - done), e = done + step;
-          const int ends = left <= len - done;
-          if (draws) dash(0, x + (u - x) * done / len, y + (v - y) * done / len, x + (u - x) * e / len, y + (v - y) * e / len, hw, from, ends);
-          from = 0;
-          left -= step;
-          done = e;
-          if (ends) { draws = !draws; left = draws ? on : off; from = draws; }
-        }
+        const float u = X(p[0]), v = Y(p[1]);
+        if (on > 0) dashed(&is, x, y, u, v, hw, on, off); else piece(0, x, y, u, v, hw);
         x = u; y = v;
       }
     }
@@ -374,18 +372,19 @@ static inline u32 count_(const u8 **p, const u8 *end) {
 }
 static inline int leg_(const u8 **p, const u8 *end) { const u32 v = count_(p, end); return (int)(v >> 1) ^ -(int)(v & 1); }
 
-// Lines, into mask 0: their width in dots
-API(trace) void trace(const u8 *p, int n, float x, float y, float unit, float width) {
+// Lines, into mask 0: their width, and dashes (as in strokes()), in dots
+API(trace) void trace(const u8 *p, int n, float x, float y, float unit, float width, float on, float off) {
   const u8 *end = p + n;
   const float hw = width / 2, k = unit * K, ox = (x - X0) * K - 0.5f, oy = (Y1 - y) * K - 0.5f;
   while (p < end) {
     count_(&p, end);                    // (its name: the names' business)
     int left = (int)count_(&p, end), gx = leg_(&p, end), gy = leg_(&p, end);
+    struct dashes is = {on, 1, 1};
     float u = ox + gx * k, v = oy - gy * k;
     while (--left > 0 && p < end) {
       gx += leg_(&p, end); gy += leg_(&p, end);
       const float a = ox + gx * k, b = oy - gy * k;
-      piece(0, u, v, a, b, hw);
+      if (on > 0) dashed(&is, u, v, a, b, hw, on, off); else piece(0, u, v, a, b, hw);
       u = a; v = b;
     }
   }
@@ -436,6 +435,35 @@ API(spread) void spread(int rest, int rim) {
   }
   __builtin_memset(wide, 0, (px + 2) * ACROSS);
 }
+
+// Whether there is anything in mask 0
+API(any) int any_(void) {
+  for (int y = imax(drawn[0].y0, 0); y <= imin(drawn[0].y1, px - 1); y++) {
+    const u8 *a = mask[0] + y * ACROSS;
+    v128_t some = wasm_i32x4_splat(0);
+    for (int x = 0; x < px; x += 16) some = wasm_v128_or(some, wasm_v128_load(a + x));
+    if (wasm_v128_any_true(some)) return 1;
+  }
+  return 0;
+}
+
+// What is in the two masks now, kept: later masks are let through only where the first of them was (through()), and the second comes back (back())
+static u8 kept[2][SIDE * ACROSS] __attribute__((aligned(16)));
+API(keep) void keep(void) { __builtin_memcpy(kept, mask, sizeof kept); }
+API(through) void through(void) {
+  for (int m = 0; m < 2; m++) for (int y = imax(drawn[m].y0, 0); y <= imin(drawn[m].y1, px - 1); y++) {
+    u8 *a = mask[m] + y * ACROSS;
+    const u8 *k = kept[0] + y * ACROSS;
+    for (int x = 0; x < px; x += 16) {
+      const v128_t v = wasm_v128_load(a + x), w = wasm_v128_load(k + x), one = wasm_i16x8_splat(255);
+      const v128_t l = wasm_i16x8_add(wasm_i16x8_mul(wasm_u16x8_extend_low_u8x16(v), wasm_u16x8_extend_low_u8x16(w)), one);
+      const v128_t h = wasm_i16x8_add(wasm_i16x8_mul(wasm_u16x8_extend_high_u8x16(v), wasm_u16x8_extend_high_u8x16(w)), one);
+      wasm_v128_store(a + x, wasm_u8x16_narrow_i16x8(wasm_u16x8_shr(l, 8), wasm_u16x8_shr(h, 8)));
+    }
+    wasm_v128_store(a + px, wasm_i32x4_splat(0));
+  }
+}
+API(back) void back(void) { __builtin_memcpy(mask[1], kept[1], sizeof kept[1]); touch(1, 0, 0, px - 1, px - 1); }
 
 // --- The heights (the radio's height map, its docs/spec/navigate.md 9): blocks of 2.4 km, each a tile of 160 m squares and up to
 // nine of 32 m squares, each tile's heights in a code of its own. As map.js's Topo and decodeTile() read them ---
