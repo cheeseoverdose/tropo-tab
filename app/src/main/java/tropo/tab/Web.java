@@ -423,6 +423,16 @@ final class Web extends WebView {
             });
         }
 
+        /** This window's own light turned down as far as it goes, or back to the tablet's: for a photo of the stars */
+        @JavascriptInterface
+        public void dim(boolean yes) {
+            activity.runOnUiThread(() -> {
+                WindowManager.LayoutParams p = activity.getWindow().getAttributes();
+                p.screenBrightness = yes ? 0.01f : WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE;
+                activity.getWindow().setAttributes(p);
+            });
+        }
+
         /** A file the page made itself, in base64, into Downloads */
         @JavascriptInterface
         public void save(String name, String type, String data) {

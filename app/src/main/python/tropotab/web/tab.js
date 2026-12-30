@@ -11,7 +11,7 @@
 
   // --- What the app tells the page, and asks of it (MainActivity.java, Web.java) ---
   // What is open over the pages: the button that closes it
-  const over = () => !$("ask").hidden ? $("ask-no") : !$("place").hidden ? $("pl-x") : $("view").classList.contains("on") ? $("v-close") : document.querySelector(".tmap.tm-full .tm-btns [data-a=full]");
+  const open_ = id => $(id) && !$(id).hidden, over = () => !$("ask").hidden ? $("ask-no") : open_("star-big") ? $("star-big") : open_("star-run") ? $("sr-stop") : !$("place").hidden ? $("pl-x") : $("view").classList.contains("on") ? $("v-close") : document.querySelector(".tmap.tm-full .tm-btns [data-a=full]");
   window.tropoTab = {
     // Back: what is open closes, else back from a page under another, else to the Summary; true when it did something
     back() {
@@ -21,6 +21,8 @@
     },
     // The tablet's Home button, with this in front already: the Summary, with nothing open over it
     home() { for (let x, n = 0; n < 5 && (x = over()); n++) x.click(); go("s-sum"); },
+    // Whether Android lets the app have the camera, or the like, as far as is known; and its question, with what is to go on then
+    may: what => !APP || !T || !!(T.now.may || {})[what], allow: (what, then) => allow(what, then),
     shown(yes) { if (yes) { poll(); look(true); } },
     // A page that was open over this one has closed. RadioFoundry's editor had the radio's cable: given back
     closed(path) { if (path.startsWith("/editor")) api("/api/link/close?any=1", { body: {} }).catch(() => {}); },
@@ -190,7 +192,8 @@
     // (with no radio, on the map alone: while it follows you, and for a quarter of an hour while the tablet's own GPS looks for its first satellites)
     const g = S.bridge.gps || {}, own = T && T.gps || {}, on = !!(T && T.set.screen) &&
       (["connected", "copying", "up to date"].includes(g.state) || cur === "s-gps" && (!!g.from || !!own.running && own.ran_s < 900));
-    if (APP && on !== lit) { lit = on; APP.keepOn(on); }
+    const lit_ = on || !!(window.tropoStar && window.tropoStar.busy);      // (a star fix goes on for minutes with nobody touching the screen)
+    if (APP && lit_ !== lit) { lit = lit_; APP.keepOn(lit_); }
   };
 
   // --- The maps from the T-Deck's card, in the tablet's own slot (cards.py). In another browser the page's own way stays:

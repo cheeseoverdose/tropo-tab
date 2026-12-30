@@ -373,6 +373,102 @@ def cam_open(number, live, still):
     return _Cam(number, live, still)
 
 
+# The camera set by hand, and the tilt chip (Stars.java), with somebody who does as the page says: "stars": {"poses": [{"felt": [x, y, z], and either
+# "dots": [[x, y, light], ...] with "ms", when that was, or neither: a ceiling}, ...], "pause", "hand": seconds}. After each look the hands come: the tablet is
+# moved for a moment, and lies still as the next pose has it. What it was told is in stars_did
+def star_cams():
+    given = _given().get("stars", {})
+    if not _given().get("camera", True):
+        return []
+    one = dict(manual=True, level=1, exp=[20000, given.get("longest", 500000000)], iso=[100, 1600], analog=1600, focal=2.3, frame=600000000)
+    small = given.get("size", [2560, 1920])
+    return [dict(one, id="0", front=False, w=small[0], h=small[1], turn=90, wide=small[0] * 1.12e-3, focal=3.0, near=10.0),
+            dict(one, id="1", front=True, w=small[0], h=small[1], turn=270, wide=small[0] * 1.12e-3)]
+
+
+class _Stars:
+    def __init__(self, which):
+        self.which, self.looks, self.since, self.closed = which, 0, time.monotonic(), False
+        self.size = _given().get("stars", {}).get("size", [2560, 1920])
+        self.how, self.step = (0, 0), 0
+        self._did("open " + which)
+
+    def _did(self, what):
+        with open(os.path.join(_FILES, "stars_did"), "a") as f:
+            f.write(what + "\n")
+
+    def _pose(self, k):
+        p = _given().get("stars", {}).get("poses") or [{"felt": [0.1, -0.1, 9.8 if self.which == "1" else -9.8]}]
+        return p[min(k, len(p) - 1)]
+
+    def set(self, ns, iso, near):
+        self.how = (int(ns), int(iso))
+        self._did("set %d %d %g" % (ns, iso, near))
+
+    def rows(self, n):
+        self.step = n
+        if n:
+            self._did("rows %d" % n)
+
+    def now(self, ms):
+        g = _given().get("stars", {})
+        pause, hand, t = g.get("pause", 0.3), g.get("hand", 0.6), time.monotonic() - self.since
+        waiting = self.looks and t < pause
+        moving = self.looks and pause <= t < pause + hand
+        felt = self._pose(self.looks - 1 if waiting else self.looks)["felt"]
+        jump = 0.6 if moving else g.get("rough", 0.004)
+        return json.dumps({"n": ms // 5, "felt": [v + (0.2 if moving else 0) for v in felt], "jump": jump, "exp": self.how[0], "iso": self.how[1], "got": 0, "wanted": 0})
+
+    def look(self, path, frames, most):
+        import numpy as np
+        if self.closed:
+            raise OSError("The camera was closed")
+        g, p, (w, h) = _given().get("stars", {}), self._pose(self.looks), self.size
+        n = min(int(frames), 40)
+        if self.how[0] > g.get("really", 1e18):             # (it said it could look for so long, and gives nothing)
+            time.sleep(1)
+            raise OSError("The camera gave no picture for %d s" % (most // 1000))
+        time.sleep(g.get("takes", 0.5))
+        rng = np.random.default_rng(self.looks)
+        level = p.get("level", 18 if "dots" in p else 200)
+        a = rng.normal(level * n, 2.2 * np.sqrt(n), (h, w)).astype(np.float32)
+        for x, y, light in p.get("dots", []):
+            x0, y0 = int(x) - 6, int(y) - 6
+            if x0 < 0 or y0 < 0 or x0 + 13 > w or y0 + 13 > h:
+                continue
+            yy, xx = np.mgrid[y0:y0 + 13, x0:x0 + 13]
+            a[y0:y0 + 13, x0:x0 + 13] += min(210, light * 40) * n * np.exp(-((xx - x) ** 2 + (yy - y) ** 2) / 2.4)
+        if "dots" not in p:                                 # a ceiling, with a lamp: as bright as it is set to be
+            level = min(255.0, 90 * self.how[0] / 1e9 * self.how[1] * g.get("lamp", 0.25)) if self.how[0] else 110.0
+            yy, xx = np.mgrid[0:h, 0:w]
+            a = np.minimum(255, level * (0.75 + 0.35 * np.sin(xx / 37.0) + 0.25 * np.cos(yy / 53.0)) + rng.normal(0, 1.5, (h, w))).astype(np.float32) * n
+        lean = g.get("written", w) - (self.step or w)       # (Android says a row is w long; the camera wrote them so)
+        if lean:
+            for y in range(h):
+                a[y] = np.roll(a[y], y * lean % w)
+        for x, y in g.get("faults", []):                    # what is wrong with its chip stays where it is
+            a[int(y) - 1:int(y) + 2, int(x) - 1:int(x) + 2] += 190 * n * np.array([[.3, .6, .3], [.6, 1, .6], [.3, .6, .3]])
+        np.clip(a, 0, 255 * n).astype("<u2").tofile(path)
+        self._did("look %d of %d" % (self.looks, frames))
+        if frames > 1:                                      # (one picture alone is only to see how light it is: the tablet stays where it lies)
+            self.looks += 1
+            self.since = time.monotonic()
+        up = time.clock_gettime(time.CLOCK_BOOTTIME) * 1000 - 250
+        return json.dumps({"n": 1600, "felt": p["felt"], "jump": p.get("jump", 0.005), "w": w, "h": h, "frames": n, "stride": w, "rows": self.step or w, "exp": self.how[0], "iso": self.how[1], "mean": level,
+                           "ms": p.get("ms", time.time() * 1000 - 250), "up": up, "took": 8000})
+
+    def close(self):
+        if not self.closed:
+            self.closed = True
+            self._did("close")
+
+
+def star_open(which):
+    if not _given().get("camera_allowed", True):
+        raise OSError("Tropo Tab isn't allowed to use the camera")
+    return _Stars(which)
+
+
 # --- The tablet itself -------------------------------------------------------------------------------------------------------------------------------
 
 def now():

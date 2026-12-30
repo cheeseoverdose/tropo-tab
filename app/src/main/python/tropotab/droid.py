@@ -206,6 +206,16 @@ def cam_open(number, live, still):
     return _Wrap(_call(_j("Cam"), _ctx(), int(number), int(live), int(still)))
 
 
+def star_cams():
+    """What each camera can do when it is set by hand (Stars.java)"""
+    return json.loads(str(_call(_j("Stars").cameras, _ctx())))
+
+
+def star_open(which):
+    """That camera looking on, and the tilt chip read: .set(ns, iso, near), .look(path, frames, ms), .now(ms), .close()"""
+    return _Wrap(_call(_j("Stars"), _ctx(), str(which)))
+
+
 # --- The tablet itself -----------------------------------------------------------------------------------------------------------
 
 def now():

@@ -1212,6 +1212,7 @@ class TestPage(Pages):
         l = rows()
         self.assertEqual((len(l), l[0][0], l[1][0], l[-1]), (22, "Where you are", "Whitianga", ["Hamilton", "119 km, tides from Raglan"]))
         self.assertIn(["Whangamatā", "45 km, using the tide at Tauranga"], l)
+        self.assertIn(["Slipper Island", "31 km, using the tide at Tauranga"], l)
         # One of the two is open, or neither
         pg.locator("#ty-pick").tap()
         self.assertEqual((lit()[0], lit("#ty-pick")[0], pg.locator(".ty-top .td-places").is_visible()), (False, True, False))
@@ -1248,6 +1249,26 @@ class TestPage(Pages):
         self.assertRegex(pg.locator("#td-where").inner_text(), r"^The nearest tides to Hamilton, 35 km away\.")
         self.weather(pg, "wind")
         self.until(pg, "document.querySelector('#wx-wind .wn-at small').textContent === 'Hamilton'", 30)
+        self.assertEqual(bad, [])
+
+    def test_places_that_are_always_there(self):
+        """Slipper Island, Whangamatā and Hamilton stand in the list from the other end of the country too, and Slipper Island has its own weather and tides"""
+        sky = pretend_weather.Sky()
+        self.addCleanup(sky.__exit__)
+        h, pg, bad, keep = self.sea_and_sky(sky, gps=(-45.88, 170.50))
+        pg.locator("#tab-wx").tap()
+        come = "tropoToday.state().D.air && tropoToday.state().D.sea && !tropoToday.state().busy"
+        self.until(pg, come, 30)
+        pg.locator("#ty-other").tap()
+        l = pg.evaluate("[...document.querySelectorAll('.ty-top .td-places .list button b')].map(b => b.textContent)")
+        self.assertEqual((len(l), sorted(l[-3:])), (24, ["Hamilton", "Slipper Island", "Whangamatā"]))
+        pg.locator(".ty-top .td-places button", has_text="Slipper Island").tap()
+        self.until(pg, "document.getElementById('ty-name').textContent === 'Slipper Island' && " + come, 20)
+        a = pretend_weather.air(0, -37.05, 175.95)
+        self.assertAlmostEqual(float(re.search(r"[\d.]+", pg.locator(".ty-top .ty[data-t=wind] b").inner_text())[0]), a["wind_speed_10m"] / 1.852, delta=1.5)
+        self.weather(pg, "tide")
+        self.until(pg, "document.getElementById('td-name').textContent === 'Slipper Island'", 10)
+        self.assertRegex(pg.locator("#td-where").inner_text(), "Tauranga")
         self.assertEqual(bad, [])
 
     def test_the_suns_ring(self):
@@ -2032,6 +2053,123 @@ class TestPage(Pages):
             self.assertGreater(a.std(), 12, "there is nothing on it")
             off = np.abs(a - b).mean()
             self.assertLess(off, 6, "%s: %.1f of 255 from the Pi's picture on the whole" % (colours, off))
+
+
+@unittest.skipUnless((sync_playwright or os.environ.get("CI")) and shutil.which("node"), "needs playwright and node")
+class StarFix(Pages):
+    """More > Star fix, with somebody who turns and lifts the tablet as it asks (fake_tablet.py), under the sky that was over a place at a time"""
+    HERE_ = (-36.75, 175.8)
+
+    def night(self, level, side, **kw):
+        poses = json.loads(subprocess.run(["node", os.path.join(HERE, "star_try.js"), "poses", level, side, *map(str, self.HERE_)], capture_output=True, text=True, check=True).stdout)
+        return dict({"poses": poses, "takes": 0.3, "hand": 0.5}, **kw)
+
+    def did(self, h):
+        """What the camera was told"""
+        with open(os.path.join(h.files, "stars_did")) as f:
+            return f.read().split("\n")[:-1]
+
+    def begun(self, h, level, side, button="#sf-start"):
+        pg, bad = self.page(h, "/", lambda c: c.add_init_script(STAR_STUB), size=(601, 914))
+        self.until(pg, "typeof tropoStar !== 'undefined' && !!S", 30)
+        pg.evaluate("go('s-more')")
+        pg.locator("#s-more a[data-go=s-star]").tap()
+        self.until(pg, "!!tropoStar.state().S", 10)
+        pg.locator("#sf-level [data-v=%s]" % level).tap()
+        pg.locator("#sf-side [data-v=%s]" % side).tap()
+        pg.locator(button).tap()
+        self.until(pg, "tropoStar.busy", 5)
+        return pg, bad
+
+    def test_fix(self):
+        """High, with the front camera: it says it can look for half a second and can't, and its chip has 40 faults that look like stars. The place comes out all
+        the same, is on the GPS page's map with how sure it is, is kept with its photos, and goes when it is told to"""
+        import random
+        rnd = random.Random(5)
+        h = self.tablet(own=True, os=True, online=False, stars=self.night("high", "front", really=2e8, faults=[[rnd.randrange(30, 2530), rnd.randrange(30, 1890)] for _ in range(40)]))
+        pg, bad = self.begun(h, "high", "front")
+        said, t = [], time.monotonic()
+        while pg.evaluate("tropoStar.busy") and time.monotonic() - t < 200:
+            w = pg.evaluate("document.getElementById('sr-say').textContent")
+            if not said or said[-1] != w:
+                said.append(w)
+            self.assertFalse(w.startswith("No fix"), pg.evaluate("document.getElementById('star-run').innerText"))
+            time.sleep(0.1)
+        for w in ("Lay the tablet on its back", "Turn it a quarter turn", "Put the book under the camera end", "Put the book under a long side"):
+            self.assertIn(w, said)
+        r = pg.evaluate("tropoStar.state().shown.f.result")
+        km = pg.evaluate("([lat, lon]) => StarFix.kmBetween(tropoStar.state().shown.f.result, { lat, lon })", list(self.HERE_))
+        self.assertLess(km, 1.6, r)
+        self.assertLess(r["within"], 2.6)
+        self.assertEqual(r["photos"], 6)
+        did = self.did(h)
+        self.assertIn("set 125000000 1600 0", did)                       # (half a second, then a quarter of that)
+        self.assertEqual(did[-1], "close")
+        self.until(pg, "document.querySelectorAll('#sf-photos img').length === 6 && [...document.querySelectorAll('#sf-photos img')].slice(0, 2).every(i => i.naturalWidth > 200)", 20)
+        self.assertRegex(pg.locator("#sf-card").inner_text(), r"36° 4\d\.\d' S, 175° 4\d\.\d' E[\s\S]*19 times out of 20[\s\S]*quarter|36° 4\d\.\d' S")
+        self.until(pg, "document.querySelectorAll('#sf-list a').length === 1", 10)
+        # On the map: where it says, as large as it is sure
+        pg.locator("#sf-map").tap()
+        self.until(pg, "cur === 's-gps' && !!gmap && !document.querySelector('.sf-pin').hidden", 10)
+        time.sleep(1.2)
+        at = pg.evaluate("(() => { const r = document.querySelector('.sf-pin i').getBoundingClientRect(), m = document.getElementById('g-mapbox').getBoundingClientRect(); return [r.left + r.width / 2 - m.left - m.width / 2, r.top + r.height / 2 - m.top - m.height / 2, r.width / 2 * gmap.view.r / 1000]; })()")
+        self.assertLess(abs(at[0]) + abs(at[1]), 6, at)
+        self.assertAlmostEqual(at[2], r["within"], delta=0.1)
+        self.assertIn("Star fix", pg.locator(".sf-pin span").inner_text())
+        if os.environ.get("KEEP"):
+            pg.screenshot(path=os.path.join(os.environ["KEEP"], "star-map.png"))
+        # A High one has measured the tilt chip, for those after it
+        st = h.ask("/api/tab/star")[1]
+        self.assertEqual((st["gain"]["front"]["by"], st["open"], len(st["fixes"])), (270, None, 1))
+        self.assertLess(max(st["gain"]["front"]["sd"][k] for k in (0, 1, 3)), 0.004)
+        # And away with it
+        pg.evaluate("go('s-star')")
+        pg.locator("#sf-drop").tap()
+        pg.locator("#ask-ok").tap()
+        self.until(pg, "document.getElementById('sf-card').hidden && !document.querySelector('#sf-list a') && document.querySelector('.sf-pin').hidden", 10)
+        self.assertEqual(h.ask("/api/tab/star")[1]["fixes"], [])
+        self.assertEqual([b for b in bad if "400" not in b], [])           # (400: there is no clock to ask, and half a second was too long)
+
+    def test_practice(self):
+        """Indoors: the camera's rows are longer than Android says, which is put right; the made-up sky's place comes out; and nothing of it is kept"""
+        night = self.night("medium", "back", size=[2592, 1944], written=2624)
+        for p in night["poses"]:
+            del p["dots"], p["ms"]
+        h = self.tablet(own=True, os=True, online=False, stars=night)
+        pg, bad = self.begun(h, "medium", "back", "#sf-try")
+        self.until(pg, "!tropoStar.busy || /^No fix/.test(document.getElementById('sr-say').textContent)", 120)
+        self.assertFalse(pg.evaluate("tropoStar.busy"), pg.evaluate("document.getElementById('star-run').innerText"))
+        text = pg.locator("#sf-card").inner_text()
+        self.assertRegex(text, r"Practice done[\s\S]*over Whitianga\. The answer came out [\d.]+ (m|km) from it")
+        self.assertLess(pg.evaluate("StarFix.kmBetween(tropoStar.state().shown.f.result, { lat: -36.8333, lon: 175.7 })"), 9)
+        self.until(pg, "(i => !!i && i.naturalWidth > 1000)(document.querySelector('#sf-photos .sf-lit'))", 10)
+        self.assertEqual(pg.evaluate("(i => i.naturalHeight > i.naturalWidth)(document.querySelector('#sf-photos .sf-lit'))"), True)           # (upright, as the tablet stands)
+        self.assertIn("rows 2624", self.did(h))
+        self.assertEqual(h.ask("/api/tab/star")[1]["fixes"], [])
+        self.assertEqual(bad, [])
+
+    def test_cloud(self):
+        """No stars: it says so, after it has looked for longer. And Stop lets go of the camera, and keeps nothing"""
+        h = self.tablet(own=True, os=True, online=False, stars={"poses": [{"felt": [0.1, -0.1, 9.79], "dots": []}], "takes": 0.2})
+        pg, bad = self.begun(h, "low", "front")
+        self.until(pg, "/^No fix/.test(document.getElementById('sr-say').textContent)", 90)
+        self.assertRegex(pg.locator("#sr-more").inner_text(), r"Only \d stars were seen")
+        pg.locator("#sr-stop").tap()
+        self.until(pg, "!tropoStar.busy && document.getElementById('star-run').hidden", 5)
+        # Its photos are kept, to see why
+        self.assertRegex(pg.locator("#sf-card").inner_text(), r"No fix[\s\S]*Only \d stars were seen[\s\S]*dots, none named")
+        kept = h.ask("/api/tab/star")[1]["fixes"]
+        self.assertEqual([f["result"] for f in kept], [None])
+        pg.locator("#sf-start").tap()
+        self.until(pg, "/^(Lay the|Hold still)/.test(document.getElementById('sr-say').textContent)", 20)
+        pg.locator("#sr-stop").tap()
+        self.until(pg, "!tropoStar.busy", 20)
+        time.sleep(0.5)
+        self.assertEqual(self.did(h)[-1], "close")
+        self.assertEqual([f["id"] for f in h.ask("/api/tab/star")[1]["fixes"]], [kept[0]["id"]])
+
+
+STAR_STUB = "window.TropoTab = Object.fromEntries('allow askCable settings keepOn dim save install quit close browser browse'.split(' ').map(n => [n, () => n === 'browser']));"
 
 
 if __name__ == "__main__":

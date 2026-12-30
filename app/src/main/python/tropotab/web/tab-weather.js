@@ -108,9 +108,9 @@
   // The one that was picked: one of those that there are tides for, by its name, or a spot, "@latitude,longitude" with its name behind it when it has one: a
   // tap on the map, a point of your own, a town. Else where you are, with the tides of the nearest of those. The sea is taken at the spot itself, or where
   // you are, when that isn't on land. Of the towns that have no tides this one stands in the list always, and the others that the maps know are found by name
-  const INLAND = [["Hamilton", -37.787, 175.279]];
+  const INLAND = [["Hamilton", -37.787, 175.279]], ALWAYS = new Set(["Slipper Island", "Whangamatā"]);        // (and these, that have tides, however far off)
   const Place = (() => {
-    let mine = kept("wx.tide"), loading = null; const heard = [];
+    let mine = (kept("wx.tide") || "").replace(" (Whakahau)", "") || null, loading = null; const heard = [];
     const load = () => loading = loading || Promise.all([fetch("/tides.json").then(r => { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); }).then(j => Tides.set(j)), coasts().catch(() => null)]).catch(e => { loading = null; throw e; });
     const spotOf = s => { const m = /^@(-?[\d.]+),(-?[\d.]+)(?: (.*))?$/.exec(s || ""); return m && { lat: Number(m[1]), lon: Number(m[2]), name: m[3] || "" }; };
     // { i, name, lat, lon, by, about: the tides' place; mine: it was picked, tap: as a spot on the map; you: it is where you are; title: what all of it is called; at: where the
@@ -130,7 +130,7 @@
       const plain = s => s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, ""), away = (p, lat, lon) => Math.hypot((p.lat - lat) * 111.2, (p.lon - lon) * 111.2 * Math.cos(lat * Math.PI / 180));
       // Those to choose from, the nearest first: { name, km, key: what is kept of it, more }
       function those(q, at) {
-        const l = Tides.near(at.lat, at.lon).map(([i, km]) => { const p = Tides.place(i); return { name: p.name, km, key: p.name, at: p, more: p.by ? ", using the tide at " + p.by : "" }; });
+        const l = Tides.near(at.lat, at.lon).map(([i, km]) => { const p = Tides.place(i); return { name: p.name, km, key: p.name, at: p, always: !q && ALWAYS.has(p.name), more: p.by ? ", using the tide at " + p.by : "" }; });
         // (a town that has tides, or was here before, isn't there twice)
         for (const [name, lat, lon] of [...INLAND, ...(q && coast ? coast.names : [])]) { const n = plain(name); if (!n.includes(q) || l.some(p => plain(p.name).startsWith(n) && (!p.at || away(p.at, lat, lon) < 15))) continue;
           l.push({ name, always: !q, km: away(at, lat, lon), key: kept_({ lat, lon }, name), more: ", tides from " + Tides.place(Tides.near(lat, lon)[0][0]).name }); }

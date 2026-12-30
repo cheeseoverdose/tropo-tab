@@ -142,6 +142,33 @@ If more than one has a position the radio's goes first; the same card changes th
 the GPS page. That is off unless you switch it on, as a radio keeps a track of its own and both would be in the same day.
 None of this leaves the tablet, but for what you send by radio yourself.
 
+### By the stars
+
+**More > Star fix** finds where you are with no GPS at all: the tablet photographs the stars, names them, and works out over which place on the Earth
+it stands. What it goes by is the camera, the tilt chip and the time, and nothing else. You tap Start, lay the tablet down on something solid under a clear dark sky, and turn it
+a quarter turn each time it beeps; it sees for itself when it lies still, looks, takes a photo again that was no good, and stops when it is sure enough.
+The fix is kept with its photos, and goes on the GPS page's map with a circle that says how sure it is.
+
+- **The stars** say which way the camera looked to a few thousandths of a degree. The star that is straight overhead then depends on **which way is down**, and that the tilt chip
+  only knows to about a degree, which is 111 km. Turned on the spot, the tablet carries that error round with it, so it shows, and cancels.
+- What turning can't show is an error that grows with the slope of what the tablet lies on. **High** and **Super high** ask for a book under one edge for a photo or two: the stars say by how much
+  the tablet was really lifted, and so how true the chip is. That is kept, and every fix after it is better for it.
+- **The time**: each second it is out moves the place 370 m to the east or west. Android's own clock may be two seconds out, so it is compared with the internet's (NTP) whenever there is
+  a network, and carried on from there by the clock that never jumps. Where it was never compared, the fix says so.
+- **The front camera** is the one to use: the tablet lies on its back, and you read the screen. The back one sees more stars, but the tablet then lies on its screen, and beeps say what to do.
+- **Practice indoors** goes through all of it with the real camera and tilt chip, and a made-up sky over Whitianga in place of the ceiling.
+
+| | Photos | Half of them within | 19 of 20 within |
+|---|---|---|---|
+| Low | 2, half a turn apart | 1.5 km | 4 km |
+| Medium | 4 quarter turns | 1.1 km | 3 to 4 km |
+| High | 4, and 2 lifted | 0.6 km | 1.3 km |
+| Super high | 8, and 4 lifted | 0.4 km | 1 km |
+
+Those are from hundreds of made-up nights with tilt chips as bad as they come, clocks a fifth of a second out and the lean of the Earth's pull near hills (`tests/star_try.js` has a short run of it),
+not from a real sky yet. The camera is set by hand, for as long a look as it has up to two seconds, and many looks are laid on top of one another; one that can't be set by hand adds many short ones. Faults of
+its chip that look like stars are told from them by staying where they are while the tablet turns. The sums are in `web/starfix.js`, the camera and the tilt chip in `Stars.java`, the rest in `starfix.py` and `web/tab-star.js`.
+
 ## The weather
 
 **Weather**, on the bar beside GPS, has seven buttons, and two more, Solar and Ducting, for whoever switches them on under **More > Weather pages**:
@@ -411,13 +438,13 @@ python3 tests/run_here.py --firmware ../tropo      # the page, at the address it
 - **On a real SM-T380 from New Zealand** (28 December 2026), with Tropo OS: installed, started, on the Wi-Fi, its maps opened, a
   T-Deck's card read, and a DM-32UV on its programming cable, by an adapter: the tablet finds the radio and has its GPS. A day
   later the rain radar too, with a key of Rainbow Weather's. What came to light there is mended since: the card's maps were on the tablet
-  but not shown, the 3D sea floor was too slow to use, and what the camera sees came in stripes (that last one is still to be seen there).
+  but not shown, the 3D sea floor was too slow to use, and what the camera sees came in stripes.
 - **A Kestrel DROP** that isn't there, on the air of an emulator with Android 17 (`tests/pretend_drop.py`): found within seconds, read, lost,
   found again, with the screen off too.
 - **A T-Beam Supreme by Bluetooth**, on the same air (`tests/pretend_tbeam.py`): its firmware's own code on its own Bluetooth stack, built for a computer.
   Heard, a wrong code refused, paired, its settings read and changed, its track copied; its Bluetooth off and on, its power gone and back, with the screen off too.
 
-**Not yet**: the Weather tab's wind, sea, algae, satellite and ducting maps from the real services, which can't be reached from where this was written:
+**Not yet**: Star fix under a real sky, and how long a look the SM-T380's cameras allow. The Weather tab's wind, sea, algae, satellite and ducting maps from the real services, which can't be reached from where this was written:
 they were built from what those say of themselves, and tried with pretend ones. Nor writing to a real radio (a codeplug, firmware), a real T-Beam Supreme (on the cable or by Bluetooth) or T-Display P4, the headset jack or a real Kestrel.
 Back the codeplug up before the first one is written, and leave installing firmware to the Pi or RadioFoundry's web page
 until that has been tried.

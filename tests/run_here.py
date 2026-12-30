@@ -22,7 +22,7 @@ sys.path.insert(0, os.path.join(TOP, "tropo-pi", "tests"))
 
 
 # Whom the programs ask while the tablet is online, some of them by themselves: NOAA, AMSAT, NZART, the weather's. From a test nobody, unless it says whom
-ASKED = ["TROPOTAB_" + n for n in ("SWPC", "RADAR", "RAINBOW", "GIBS", "DUCTING", "WIND", "SEA", "ALGAE")] + \
+ASKED = ["TROPOTAB_" + n for n in ("SWPC", "RADAR", "RAINBOW", "GIBS", "DUCTING", "WIND", "SEA", "ALGAE", "NTP")] + \
         ["TROPO_" + n for n in ("SAT_KEPS", "SAT_ISS", "SAT_CELESTRAK", "SAT_STATUS", "NZART_MAPS", "NZART_PLANS")]
 
 

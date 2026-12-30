@@ -20,7 +20,7 @@ FIRMWARE = os.environ.get("RFOUNDRY_CHECKOUT", os.path.join(tp.TOP, "..", "tropo
 DM32 = os.access(os.path.join(FIRMWARE, "tests", "host", "navSim"), os.X_OK)
 UNITS = {"Auto": "whichever is attached", "DM-32UV": "2 m + 70 cm, FM and DMR", "T-Beam Supreme": "SX1262, 865 MHz", "T-Deck": "SX1262, 865 MHz",
          "T-Display P4": "SX1262, 433 MHz", "All": "show everything"}
-ANY = ["Band plans", "APRS", "Packet radio", "Mail", "Weather pages", "Tablet"]           # whichever it is
+ANY = ["Band plans", "APRS", "Packet radio", "Mail", "Weather pages", "Star fix", "Tablet"]           # whichever it is
 LILY = ["T-Beam by Bluetooth", "LilyGO firmware"]                  # a LilyGO radio's, and with none: what connects one, and what puts Tropo on it
 OWN = ["Repeater maps", "Satellites", "Callsign", "Headset jack", "DMR data", "DM-32UV firmware", "Codeplug", "Codeplug backups"]                 # a DM-32UV's, nobody else's
 # What can be seen: More's rows, the tabs of Messages, the ways to send a photo, the cards of Pictures; and the headings with nothing under them
@@ -81,7 +81,7 @@ class TestUnit(unittest.TestCase):
     def none(self, pg, own=()):
         """No radio attached: nothing of one anywhere, but what gets one attached"""
         o = self.seen(pg)
-        self.assertEqual(sorted(o["more"]), sorted(LILY + ["Weather pages", "Tablet", *own]))
+        self.assertEqual(sorted(o["more"]), sorted(LILY + ["Weather pages", "Star fix", "Tablet", *own]))
         self.assertEqual((o["messages"], o["photo"], o["pictures"], o["receive"], o["sum"]), ([], ["On Tropo Chat"], ["Camera"], False, ["GPS", "Kestrel"]), o)
         self.assertEqual((o["fold"], o["gps"][0], o["ask"], o["cable"]), (False, False, False, False), o)
         self.assertNotIn("The radio", o["gps"][1])

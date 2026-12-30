@@ -267,6 +267,18 @@ def works(d, radio):
         step(camera(d, side))
     if not d.ask("/api/camera")["camera"]["kind"]:
         step("no camera here: " + d.ask("/api/camera")["camera"]["why"])
+    for side in d.ask("/api/tab/star")["cams"]:
+        try:
+            step(stars(d, side))
+        except Exception:
+            try:
+                alive = sh("getprop sys.boot_completed", timeout=30).strip() == "1"
+            except Exception:
+                alive = False
+            if alive:
+                raise
+            print("The emulator went, as it has before with its pretend camera: Star fix's looks weren't tried to the end", flush=True)
+            break
 
 
 def own_gps(d, radio):
@@ -300,6 +312,34 @@ def own_gps(d, radio):
         time.sleep(12)                          # and nobody needs it now: it goes off by itself
         v = d.ask("/api/tab/position")
         assert not v["tablet"]["running"], v
+
+
+def stars(d, side):
+    """Star fix's own way with a camera (Stars.java): set by hand, some pictures laid on top of one another, what the tilt chip felt meanwhile, and when that was"""
+    from PIL import Image
+    cam, t0 = d.ask("/api/tab/star")["cams"][side], time.monotonic()
+    d.ask("/api/tab/star", {"op": "open", "side": side})
+    opened = time.monotonic() - t0
+    try:
+        said = []
+        for ns, frames in ((2e7, 3), (1.2e8, 4)):
+            d.ask("/api/tab/star", {"op": "set", "ns": min(ns, cam["exp"][1]) if cam["manual"] else 0, "iso": max(cam["iso"][0], min(cam["iso"][1], 200)) if cam["manual"] else 0, "near": 0})
+            before = float(sh("date +%s"))
+            r = d.ask("/api/tab/star", {"op": "look", "frames": frames, "most": 25000, "lit": True, "id": "practice", "n": 0})
+            assert (r["w"], r["h"]) == (cam["w"], cam["h"]) and r["frames"] == frames, r
+            assert r["n"] >= 3 and 9 < sum(v * v for v in r["felt"]) ** 0.5 < 10.7, r              # (an emulator's tilt chip feels as much as a real one)
+            assert abs(r["ms"] / 1000 - before) < 60 and 0 < r["mean"] < 256, (r, before)
+            raw = d.ask("/star/%d.raw" % r["turn"], raw=True)
+            assert len(raw) == 2 * r["w"] * r["h"], len(raw)
+            said.append("%d looks of %.0f ms at ISO %s in %.0f ms, the tilt chip read %d times (%s, %.3f apart), grey %.0f, rows of %d for %d, lean %s" % (
+                r["frames"], r["exp"] / 1e6, r["iso"], r["took"], r["n"], " ".join("%.2f" % v for v in r["felt"]), r["jump"], r["mean"], r["stride"], r["w"], r["lean"]))
+        photo = Image.open(io.BytesIO(d.ask("/star/practice/0.jpg", raw=True)))
+        assert sorted(photo.size) == sorted((r["w"], r["h"])), photo.size
+        now = d.ask("/api/tab/star", {"op": "now", "ms": 500})
+        assert now["felt"], now
+    finally:
+        d.ask("/api/tab/star", {"op": "close"})
+    return "for the stars, the %s camera (%s, up to %s s, ISO to %s): open in %.1f s; %s" % (side, "set by hand" if cam["manual"] else "sets itself", cam.get("exp") and cam["exp"][1] / 1e9, cam.get("iso") and cam["iso"][1], opened, "; ".join(said))
 
 
 def way_round(live, photo):

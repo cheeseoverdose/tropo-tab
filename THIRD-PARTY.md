@@ -17,6 +17,7 @@ The app's own code is MIT licensed ([LICENSE](LICENSE)). It carries these, each 
 | [libwebp](https://github.com/webmproject/libwebp) | `third_party/libwebp` (a submodule) | BSD-3-Clause |
 | The tides of New Zealand | `web/tides.json` in `app/src/main/python/tropotab` | worked out of tide tables and the Nautical Almanac of Toitū Te Whenua Land Information New Zealand, CC BY 4.0 |
 | The coast, the lakes and the towns on the weather maps | `web/wx-coast.json`, the same | the North Island: Toitū Te Whenua Land Information New Zealand, CC BY 4.0. The rest: Natural Earth, public domain |
+| The stars that Star fix knows | `web/stars.json`, the same | the Yale Bright Star Catalogue (Hoffleit and Warren, 5th edition), down to magnitude 5.6, by way of [YaleBrightStarCatalog](https://github.com/brettonw/YaleBrightStarCatalog) (MIT, Bretton Wade) |
 | The photographs of the fish | `web/fish`, the same | [each its own](#the-photographs-of-the-fish) |
 | DejaVu Sans Bold | `app/src/main/python/tropotab/web` | the Bitstream Vera licence, its changes public domain |
 
