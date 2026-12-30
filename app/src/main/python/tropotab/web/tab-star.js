@@ -34,7 +34,7 @@
       <li><b>Wait for a clear, dark sky.</b> About an hour and a half after sunset. Keep away from lights and trees, and away from a bright Moon if you can.</li>
       <li><b>Find something solid.</b> A table, a deck, a wall or hard ground. Not a boat, and not a car.</li>
       <li><b>Let the tablet cool for 10 minutes</b> where you will use it. Its tilt sensor drifts while it cools.</li>
-      <li><b>Tap Start, lay the tablet down and let go.</b> The screen goes black while the camera looks. Don't touch the tablet or the table until it beeps.</li>
+      <li><b>Tap Start, lay the tablet down and let go.</b> The screen goes black while the camera looks. Until it beeps, don't touch the tablet or the table, and don't lean over the camera.</li>
       <li><b>When it beeps, turn it a quarter turn on the spot and let go.</b> It sees that it lies still and takes the next photo by itself.</li>
       <li><b>For High and Super high, have a book ready</b>, or anything else 1 to 3 cm thick. The tablet says when to put it under one end or side. The stars then show how true the tilt sensor is, and later fixes are better for it.</li></ol>
       <p class="note">The turning matters most. A tilt sensor can be a degree out, which is 111 km. Turning the tablet shows how far out it is, and cancels it.</p>
@@ -154,9 +154,9 @@
   }
   const beep = p => tones(p.stay ? BEEP.again : p.lift && !p.kept ? BEEP.lift : p.turn === 180 ? BEEP.half : BEEP.turn);
   function instruct(b, p, first) {
-    const face = b.side === "front" ? "on its back" : "on its screen, with the camera looking up", end_ = p.lift === "top" ? "the end with the camera" : "one long side";
+    const face = b.side === "front" ? "on its back" : "on its screen, with the camera looking up", end_ = p.lift === "top" ? "the camera end" : "one long side";
     txt($("sr-n"), `${b.practice ? "Practice. " : ""}Photo ${b.shots.length + 1} of ${Math.max(b.plan.length, b.shots.length + 1)}`); picture(p, first);
-    if (first && !p.stay) say("Lay the tablet " + face, "On something solid. Then let go, and don't touch the table.");
+    if (first && !p.stay) say("Lay the tablet " + face, "On something solid. Then let go and stand back. Don't lean over it, and don't touch the table.");
     else if (p.stay) say("Leave it where it is", p.why || "That photo was no good. Taking it again.");
     else if (p.lift && p.kept) say("Turn it a quarter turn", `Keep the book where it is, under ${p.lift === "top" ? end_ : "that long side"} of the tablet. Then let go.`);
     else if (p.lift) say(p.lift === "top" ? "Put the book under the camera end" : "Put the book under a long side", `Turn the tablet a quarter turn, with ${end_} lifted 1 to 3 cm. Then let go.`);

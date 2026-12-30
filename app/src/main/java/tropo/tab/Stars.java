@@ -56,6 +56,7 @@ public final class Stars implements SensorEventListener {
     private final long[] when = new long[KEEP];             // elapsedRealtimeNanos
     private final float[] felt = new float[KEEP * 3];
     private int readings;
+    private long lag = Long.MIN_VALUE;                      // the tilt chip's clock to elapsedRealtimeNanos: 0 where it goes by that, as it should
     private CameraDevice camera;
     private CameraCaptureSession session;
     private ImageReader reader;
@@ -474,9 +475,13 @@ public final class Stars implements SensorEventListener {
 
     @Override
     public void onSensorChanged(SensorEvent e) {
+        long late = SystemClock.elapsedRealtimeNanos() - e.timestamp;
         synchronized (lock) {
+            // (some makers' chips go by the clock that stands still while the tablet sleeps: then the reading that came the soonest says how far that is behind)
+            if (lag == Long.MIN_VALUE) lag = late > -100000000L && late < 3000000000L ? 0 : late;
+            else if (lag != 0) lag = Math.min(lag, late);
             int i = readings % KEEP;
-            when[i] = e.timestamp;
+            when[i] = e.timestamp + lag;
             felt[3 * i] = e.values[0];
             felt[3 * i + 1] = e.values[1];
             felt[3 * i + 2] = e.values[2];

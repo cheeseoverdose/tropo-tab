@@ -522,7 +522,8 @@ let list = null, mags = null, finder = null, made = 0;
 function work(m) {
   if (m.stars) { list = m.stars; mags = Float64Array.from(list, s => s[2]); finder = null; return { ready: true }; }
   const t = Date.now(); let sets, sky = null;
-  if (m.dots) sets = [m.dots]; else { const a = seen(m, 1); sky = a.sky; sets = [a.dots]; if (a.dots.length < 40) { const b = seen(m, 2).dots; if (b.length > a.dots.length * 1.15) sets.unshift(b); else sets.push(b); } }
+  const large = m.W * m.H > 6e6;                 // (a large picture is looked at four dots to one: the tablet has little room, and it loses nothing by it)
+  if (m.dots) sets = [m.dots]; else { const a = seen(m, large ? 2 : 1); sky = a.sky; sets = [a.dots]; if (a.dots.length < 40 && !large) { const b = seen(m, 2).dots; if (b.length > a.dots.length * 1.15) sets.unshift(b); else sets.push(b); } }
   const found = Date.now() - t, all = sets[0];
   if (m.faults && m.faults.length) sets = sets.map(s => s.filter(d => !m.faults.some(f => Math.abs(f[0] - d.x) < 2.5 && Math.abs(f[1] - d.y) < 2.5)));
   if (!finder || Math.abs(m.ms - made) > 4e7) { finder = makeFinder(apparent(frameAt(m.ms), list), mags); made = m.ms; }   // good for half a day
