@@ -11,7 +11,7 @@
 
   // --- What the app tells the page, and asks of it (MainActivity.java, Web.java) ---
   // What is open over the pages: the button that closes it
-  const open_ = id => $(id) && !$(id).hidden, over = () => !$("ask").hidden ? $("ask-no") : open_("star-big") ? $("star-big") : open_("star-run") ? $("sr-stop") : !$("place").hidden ? $("pl-x") : $("view").classList.contains("on") ? $("v-close") : document.querySelector(".tmap.tm-full .tm-btns [data-a=full]");
+  const open_ = id => $(id) && !$(id).hidden, over = () => !$("ask").hidden ? $("ask-no") : open_("cap-view") ? $("cv-x") : open_("cap") ? $("cap-x") : open_("star-big") ? $("star-big") : open_("star-run") ? $("sr-stop") : !$("place").hidden ? $("pl-x") : $("view").classList.contains("on") ? $("v-close") : document.querySelector(".tmap.tm-full .tm-btns [data-a=full]");
   window.tropoTab = {
     // Back: what is open closes, else back from a page under another, else to the Summary; true when it did something
     back() {

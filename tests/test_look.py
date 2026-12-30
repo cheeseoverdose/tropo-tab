@@ -90,7 +90,7 @@ class TestLook(test_page.Pages):
             h = self.tablet(own=True, os=True, online=True, free=False, gps={"has": True, "seen": 9, "used": 8, "fix": {"lat": -36.80, "lon": 175.80}})
         h.ask("/api/chat", {"text": "Kia ora", "who": "Kim"})
         for side, size in SIDES.items():
-            pg, bad = self.page(h, "/", size=size)
+            pg, bad = self.page(h, "/", lambda c: c.add_init_script(test_page.FILM_STUB), size=size)
             self.until(pg, "typeof tropoFront !== 'undefined' && !!S && !!gfix && !!tropoFront.state().D.air", 40)
             got = {"none": pg.evaluate(MEASURE)}
             pg.evaluate("tropoUnit.pick('all')")

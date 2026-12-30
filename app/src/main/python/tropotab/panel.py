@@ -12,7 +12,7 @@ import threading
 import time
 import traceback
 
-from . import air, boards, cards, door, droid, fields, foretell, jobs, log, own, page, patches, paths, position, proc, serialport, settings, starfix, tiles, update, weather, webp, worker
+from . import air, boards, cards, door, droid, fields, foretell, jobs, log, own, page, patches, paths, position, proc, screen, serialport, settings, starfix, tiles, update, weather, webp, worker
 
 PORTS = range(8088, 8099)           # the panel's own address on the tablet: the first of these that is free
 OTHERS = 8080                       # ... and on its Wi-Fi, while it is open to other devices
@@ -248,7 +248,7 @@ class Panel:
                            ("tab-gps.js", "text/javascript"), ("tab-weather.js", "text/javascript"), ("tab-rain.js", "text/javascript"), ("rain-worker.js", "text/javascript"), ("tab-kestrel.js", "text/javascript"),
                            ("tab-field.js", "text/javascript"), ("tab-wind.js", "text/javascript"), ("tab-sea.js", "text/javascript"), ("tab-today.js", "text/javascript"),
                            ("sunmoon.js", "text/javascript"), ("bites.js", "text/javascript"), ("tab-fish.js", "text/javascript"), ("tab-front.js", "text/javascript"), ("fish.json", "application/json"),
-                           ("tab-star.js", "text/javascript"), ("starfix.js", "text/javascript"), ("starfix-worker.js", "text/javascript"), ("stars.json", "application/json"),
+                           ("tab-screen.js", "text/javascript"), ("tab-star.js", "text/javascript"), ("starfix.js", "text/javascript"), ("starfix-worker.js", "text/javascript"), ("stars.json", "application/json"),
                            ("tides.js", "text/javascript"), ("tides.json", "application/json"),
                            ("wx-coast.json", "application/json"), ("sea3d.css", "text/css"), ("sea3d-light.js", "text/javascript"), ("sea3d-reader.js", "text/javascript"),
                            ("sea3d-wasm.js", "text/javascript"), ("map-fast.js", "text/javascript"), ("map-worker.js", "text/javascript"),
@@ -265,6 +265,8 @@ class Panel:
         ok = tp.ok
         own.routes(app, ok, self.door)
         starfix.routes(app, ok, self.door, self.star)
+        screen.routes(app, ok, self.door)
+        screen.begun()
 
         @app.route("/api/tab")
         def api_tab():

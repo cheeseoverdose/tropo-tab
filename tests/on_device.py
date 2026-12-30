@@ -268,7 +268,13 @@ def works(d, radio):
     if not d.ask("/api/camera")["camera"]["kind"]:
         step("no camera here: " + d.ask("/api/camera")["camera"]["why"])
     cams = list(d.ask("/api/tab/star")["cams"])
-    for what in [lambda side=side: stars(d, side) for side in cams] + [lambda: practice(d)] * ("front" in cams):
+    under_the_sky(d, [lambda side=side: stars(d, side) for side in cams], step)
+
+
+def under_the_sky(d, tries, step):
+    """What Star fix does with a camera, last of all: the emulator's pretend one has been seen to take the whole emulator with it"""
+    sh("pm grant %s android.permission.CAMERA" % APP, check=False)
+    for what in tries:
         try:
             step(what())
         except Exception:
@@ -518,6 +524,66 @@ def tap(text):
     assert m, "no button says " + text
     x0, y0, x1, y1 = map(int, m.groups())
     sh("input tap %d %d" % ((x0 + x1) // 2, (y0 + y1) // 2))
+
+
+def yes_to_android(s=30):
+    """Android's own question answered with yes: the button that says so, by what Android calls it, or by its words (they are other ones in each Android)"""
+    end, seen = time.monotonic() + s, ""
+    while time.monotonic() < end:
+        sh("uiautomator dump /sdcard/u.xml", check=False)
+        seen = sh("cat /sdcard/u.xml", check=False)
+        nodes = re.findall(r"<node [^>]*>", seen)
+        for want in (r'resource-id="android:id/button1"', r'text="(Start now|Start recording|Share screen|Share entire screen|Start|Next|Continue)"'):
+            for n in nodes:
+                m = re.search(want, n, re.I) and re.search(r'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', n)
+                if m and 'enabled="false"' not in n:
+                    x0, y0, x1, y1 = map(int, m.groups())
+                    said = re.search(r'text="([^"]*)"', n).group(1)
+                    sh("input tap %d %d" % ((x0 + x1) // 2, (y0 + y1) // 2))
+                    return said
+        time.sleep(1)
+    raise AssertionError("no such question: " + " | ".join(re.findall(r'text="([^"]+)"', seen))[:600])
+
+
+def film(d):
+    """The screen recorded with the button at the top: Android asks, over the page; it goes on over another page, and is a film that can be asked for in parts"""
+    p = Page("/")
+    p.run("document.getElementById('cap-b').click()")
+    time.sleep(1)
+    p.run("document.getElementById('cap-film').click()")
+    said = yes_to_android()
+    d.until(lambda: json.loads(p.run("TropoTab.recording()")), lambda v: v.get("on"), 30, "the recording")
+    p.run("go('s-more')")
+    time.sleep(3)
+    p.run("go('s-sum')")
+    time.sleep(3)
+    assert "Stop" in p.run("document.getElementById('cap-b').innerText"), p.run("document.getElementById('cap-b').innerText")
+    d.shot("recording")
+    p.run("document.getElementById('cap-b').click()")
+    v = d.until(lambda: json.loads(p.run("TropoTab.recording()")), lambda v: not v.get("on"), 20, "the recording's end")
+    assert v.get("last"), v
+    at = "/screen/" + v["last"].replace(" ", "%20")
+    data = d.ask(at, raw=True)
+    assert data[4:8] == b"ftyp" and b"moov" in data and b"avc1" in data and len(data) > 20000, (len(data), data[:40])
+    assert len(d.ask(at, headers={"Range": "bytes=100-199"}, raw=True, code=206)) == 100
+    time.sleep(2)
+    wide = p.run("(v => v && [v.videoWidth, v.videoHeight, v.duration])(document.querySelector('#cap-view video'))")
+    d.shot("recorded")
+    d.ask("/api/tab/screen", {"delete": v["last"]})
+    p.run("document.getElementById('cv-x').click()")
+    # And a picture of it
+    p.run("window.took = null; (f => { tropoTab.pictured = (n, e) => { took = [n, e]; }; })()")
+    p.run("TropoTab.screenshot()")
+    n, e = d.until(lambda: p.run("took"), bool, 20, "the screenshot")
+    assert n, e
+    from PIL import Image
+    im = Image.open(io.BytesIO(d.ask("/screen/" + n.replace(" ", "%20"), raw=True)))
+    assert im.width > 500 and len(im.convert("RGB").resize((60, 60)).getcolors(3600)) > 20, im.size
+    d.ask("/api/tab/screen", {"delete": n})
+    assert d.ask("/api/tab/screen")["files"] == []
+    p.run("location.reload()")
+    time.sleep(3)
+    return 'the screen recorded, with "%s" to Android\'s question: %d KB, %s as the page plays it; and a screenshot of %d x %d' % (said, len(data) // 1024, wide, *im.size)
 
 
 def in_front():

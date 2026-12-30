@@ -2205,6 +2205,88 @@ class StarFix(Pages):
         self.assertEqual([f["id"] for f in h.ask("/api/tab/star")[1]["fixes"]], [kept[0]["id"]])
 
 
+# The app's window with its recorder in it (Recorder.java): Android's question is answered by the page's own "says"
+FILM_STUB = """window.asked = []; window.says = "yes"; window.TropoTab = Object.fromEntries('allow askCable settings keepOn dim save install quit close browser browse'.split(' ').map(n => [n, () => { asked.push(n); return n === 'browser'; }]));
+  Object.assign(TropoTab, { rec: { on: false }, record(v) { asked.push("record " + v); setTimeout(() => { if (says === "yes") { TropoTab.rec = { on: true, from: Date.now() }; } else TropoTab.rec = { on: false }; tropoTab.records(); }, 80); },
+    recordEnd() { TropoTab.rec = { on: false, last: "Screen 2026-12-30 21.31.05.mp4" }; }, recording() { const r = TropoTab.rec; return JSON.stringify(r.on ? { on: true, seconds: Math.floor((Date.now() - r.from) / 1000) + 71 } : r); },
+    screenshot() { asked.push("shot " + document.getElementById("cap").hidden); setTimeout(() => tropoTab.pictured("Screenshot 2026-12-30 21.30.00.png", null), 50); } });"""
+
+
+@unittest.skipUnless(sync_playwright or os.environ.get("CI"), "needs playwright")
+class ScreenFilm(Pages):
+    def test_recorder(self):
+        """At the top of every page: a screenshot and a film of the screen, next to each other. While a film is taken the button is its clock, on whichever page, and ends
+        it; then it can be seen, saved to Downloads and deleted. No other device sees any of it"""
+        h = self.tablet(own=True, os=True, online=False)
+        folder = os.path.join(h.files, "data", "screen")
+        os.makedirs(folder, exist_ok=True)
+        film, shot = "Screen 2026-12-30 21.31.05.mp4", "Screenshot 2026-12-30 21.30.00.png"
+        with open(os.path.join(folder, film), "wb") as f:
+            f.write(b"\0\0\0\x18ftypmp42" + bytes(2_400_000))
+        Image.new("RGB", (800, 1280), (30, 90, 60)).save(os.path.join(folder, shot))
+        for wide, high in ((601, 914), (1000, 577)):
+            pg, bad = self.page(h, "/", lambda c: c.add_init_script(FILM_STUB), size=(wide, high))
+            self.until(pg, "typeof tropoScreen !== 'undefined' && !!S", 30)
+            b = pg.locator("#cap-b")
+            at = b.bounding_box()
+            self.assertGreaterEqual(min(at["width"], at["height"]), 44)
+            self.assertGreater(at["x"], wide - 90)
+            b.tap()
+            two = [pg.locator(q).bounding_box() for q in ("#cap-shot", "#cap-film")]
+            self.until(pg, "document.querySelectorAll('#cap-list a').length === 2", 10)
+            self.assertRegex(pg.locator("#cap-list").inner_text(), r"Recording, 3\d Dec[\s\S]*2\.4 MB|Screenshot")
+            if os.environ.get("KEEP"):
+                pg.screenshot(path=os.path.join(os.environ["KEEP"], "cap-sheet-%d.png" % wide))
+            self.assertEqual(two[0]["y"], two[1]["y"])
+            # Android is told no: nothing happens
+            pg.evaluate("says = 'no'")
+            pg.locator("#cap-film").tap()
+            time.sleep(0.4)
+            self.assertEqual((pg.evaluate("asked.filter(a => /record/.test(a))"), pg.locator("#cap").is_visible(), b.inner_text().strip()), (["record false"], False, ""))
+            # Yes, and with a voice: the clock runs over other pages too
+            pg.evaluate("says = 'yes'")
+            b.tap()
+            pg.locator("#cap-voice").tap()
+            pg.locator("#cap-film").tap()
+            self.until(pg, "/1:1\\d\\s+Stop/.test(document.getElementById('cap-b').textContent)", 5)
+            self.assertEqual(pg.evaluate("asked[asked.length - 1]"), "record true")
+            pg.evaluate("go('s-gps')")
+            self.assertTrue(b.is_visible())
+            if os.environ.get("KEEP"):
+                pg.screenshot(path=os.path.join(os.environ["KEEP"], "cap-on-%d.png" % wide))
+            b.tap()
+            self.until(pg, "!document.getElementById('cap-view').hidden && !!document.querySelector('#cap-view video')", 5)
+            self.assertEqual(pg.evaluate("[document.querySelector('#cap-view video').getAttribute('src'), document.querySelector('#cap-view a').download]"), ["/screen/Screen%202026-12-30%2021.31.05.mp4", film])
+            # The tablet's own Back shuts it; the voice is remembered
+            self.assertTrue(pg.evaluate("tropoTab.back()"))
+            self.assertFalse(pg.locator("#cap-view").is_visible())
+            b.tap()
+            self.assertTrue(pg.locator("#cap-voice").is_checked())
+            pg.locator("#cap-voice").tap()
+            # A screenshot is taken without the question over it
+            pg.locator("#cap-shot").tap()
+            self.until(pg, "(i => !!i && i.naturalWidth === 800)(document.querySelector('#cap-view img'))", 5)
+            self.assertIn("shot true", pg.evaluate("asked"))
+            if os.environ.get("KEEP"):
+                pg.screenshot(path=os.path.join(os.environ["KEEP"], "cap-view-%d.png" % wide))
+            pg.locator("#cv-x").tap()
+            self.assertEqual([x for x in bad if "video" not in x.lower() and "media" not in x.lower()], [])
+        r = h.ask("/api/tab/screen")[1]["files"]
+        self.assertEqual(sorted((f["name"], f["kind"]) for f in r), [(film, "mp4"), (shot, "png")])
+        pg.locator("#cap-b").tap()
+        pg.locator("#cap-list a", has_text="Screenshot").tap()
+        pg.locator("#cap-view .danger").tap()
+        pg.locator("#ask-ok").tap()
+        self.until(pg, "document.getElementById('cap-view').hidden", 5)
+        self.assertEqual(sorted(os.listdir(folder)), [film])
+        # In another browser there is neither the button nor any of it
+        for bad in ("../tab.json", "Screen.mp4", ".."):
+            self.assertNotEqual(h.ask("/api/tab/screen", {"delete": bad})[0], 200)
+        pg, _ = self.page(h, "/", size=(601, 914))
+        self.until(pg, "!!S", 30)
+        self.assertEqual(pg.locator("#cap-b").count(), 0)
+
+
 STAR_STUB = "window.TropoTab = Object.fromEntries('allow askCable settings keepOn dim save install quit close browser browse'.split(' ').map(n => [n, () => n === 'browser']));"
 
 

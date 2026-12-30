@@ -53,7 +53,7 @@ import java.util.Map;
  */
 @SuppressLint("ViewConstructor")
 final class Web extends WebView {
-    private static final int PICK = 71, ALLOW = 72;
+    private static final int PICK = 71, ALLOW = 72, RECORD = 73;
     private static final Map<String, String[]> WHAT = new HashMap<>();
 
     static {
@@ -67,7 +67,7 @@ final class Web extends WebView {
     private ValueCallback<Uri[]> picking;
     private File shot;
     private final List<Asked> asked = new ArrayList<>();
-    private boolean forget;
+    private boolean forget, voice;
     /** Told when a page has come, or hasn't */
     Runnable loaded, lost;
 
@@ -281,6 +281,15 @@ final class Web extends WebView {
     }
 
     boolean result(int request, int code, Intent data) {
+        if (request == RECORD) {
+            // (once Android's question is off the screen, so that it isn't the first thing in the film)
+            boolean with = voice;
+            postDelayed(() -> {
+                Recorder.begin(activity.getApplicationContext(), code, data, with);
+                js("tropoTab.records()");
+            }, 500);
+            return true;
+        }
         if (request != PICK) return false;
         picked(code, data);
         return true;
@@ -431,6 +440,39 @@ final class Web extends WebView {
                 p.screenBrightness = yes ? 0.01f : WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE;
                 activity.getWindow().setAttributes(p);
             });
+        }
+
+        /** The screen recorded from now on, with the microphone or without: Android asks first. How it goes is in recording() */
+        @JavascriptInterface
+        public void record(boolean withVoice) {
+            activity.runOnUiThread(() -> {
+                voice = withVoice && Tablet.may(activity, Manifest.permission.RECORD_AUDIO);
+                try {
+                    Intent i = Recorder.question(activity);
+                    if (i == null) throw new ActivityNotFoundException();
+                    activity.startActivityForResult(i, RECORD);
+                } catch (ActivityNotFoundException e) {
+                    toast("This tablet can't record its screen");
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public void recordEnd() {
+            Recorder.end();
+        }
+
+        /** {"on", "seconds", "bytes", "last", "error"} (Recorder.java) */
+        @JavascriptInterface
+        public String recording() {
+            return Recorder.state();
+        }
+
+        /** A picture of this window: tropoTab.pictured() gets its name, or why there is none */
+        @JavascriptInterface
+        public void screenshot() {
+            activity.runOnUiThread(() -> Recorder.picture(activity, (name, error) -> activity.runOnUiThread(() ->
+                    js("tropoTab.pictured(" + (name == null ? "null" : JSONObject.quote(name)) + "," + (error == null ? "null" : JSONObject.quote(error)) + ")"))));
         }
 
         /** A file the page made itself, in base64, into Downloads */

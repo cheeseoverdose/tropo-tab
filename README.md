@@ -309,6 +309,13 @@ button to MPI's. The nights of the moon are Ngāti Kahungunu's, from Elsdon Best
 [Te Ara](https://teara.govt.nz/en/maramataka-the-lunar-calendar/page-2); other iwi have their own. The first of them is always the new moon's day and the sixteenth, Rākau-nui, the full
 moon's; the rest are told evenly between those.
 
+## Screenshots and recordings of the screen
+
+The button at the top right of every page has both: **Screenshot**, and **Record the screen**, with your voice or without. While it records, the button is a red clock; a tap on it stops. A
+recording goes on whatever is on the screen, the web browser and the 3D map too. Android asks each time whether the screen may be recorded, and no app can answer that for you. What was taken stays
+in Tropo, where you can play it, delete it, or save it to Downloads, to attach it on a web page or copy it to a computer. Only the tablet itself gets to see it, not another device that has the panel
+open. (Android's own menu, when you hold the power button, has a Screenshot of its own. No app can add to that menu.)
+
 ## The tablet to itself
 
 An Android tablet can be handed over to one app. Tropo Tab then is its home screen, there from the moment it starts, with nothing

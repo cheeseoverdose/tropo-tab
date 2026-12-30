@@ -667,6 +667,7 @@ def main():
         if a.look:
             page(d)
             web(d)
+            step(o.film(d))
         itself_updated(d, a.apk)
         held_again(d)
         rescued(d)
@@ -685,6 +686,10 @@ def main():
             again(d)
             step("taken again from its own page, with a restart")
             switched_off(d)
+        elif a.look and "front" in d.ask("/api/tab/star")["cams"]:
+            sh("am start -W -n %s/tropo.tab.MainActivity" % o.APP)
+            time.sleep(5)
+            o.under_the_sky(d, [lambda: o.stars(d, "front"), lambda: o.practice(d)], step)
     except Exception as e:
         bad = e
         try:
