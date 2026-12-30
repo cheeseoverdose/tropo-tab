@@ -98,7 +98,7 @@ const GREEN = [[SCRUB, "#202c23", "#3d5042"], [FELLED, "#2a251a", "#65573a"], [F
 // The sea where its depth is known: to 2 m, what dries at low water, and from 2, 5, 10, 20, 30, 50, 100, 200, 500, 1000 and 2000 m (the file says which depths those are)
 const SHALLOW = "#2f7389", DRY = "#4c4a36", DEEPER = ["#28657f", "#225873", "#1b4b66", "#163f58", "#12344b", "#0f2a3f", "#0c2234", "#0a1b2a", "#081522", "#06111b", "#050e16"], LINE = "#8ccbe6";
 const CELLS = 12 << 20;                 // bytes of them kept
-let D = null, SEA = null, desk = 0, fits = 0;       // the heads of the two; where a cell's lines are written for the C, and how many bytes fit there
+let D = null, SEA = null, desk = 0, fits = 0, list = 0;     // the heads of the two; where a cell's lines are written for the C, how many bytes fit there, and where it lists them
 const cells = new Map(), coming = new Map();
 const unpacked = b => new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream("deflate-raw"))).arrayBuffer();
 async function pieces(of, keys) {
@@ -157,15 +157,29 @@ async function within(M, r, x0, y0, x1, y1) {
   if (held > CELLS) for (const [k, c] of cells) { if (held <= CELLS * 0.8 || all.includes(k)) break; held -= c ? c.b.length : 0; cells.delete(k); }
   return here.filter(Boolean);
 }
-// Their groups of one kind, each through the C
-function through(some, what, f) {
+// Their groups of one kind, each through the C: all of it, or of a cell that lies only partly in the box what does itself
+function through(some, what, f, box) {
   let any = false;
   for (const c of some) {
     const g = c.groups[what];
     if (!g) continue;
-    if (g[1] > fits) { fits = Math.max(g[1], 400000); desk = room(fits); }
-    bytes().set(c.b.subarray(g[0], g[0] + g[1]), desk);
-    f(desk, g[1], c.x, c.y, c.unit);
+    if (g[1] > fits) { fits = Math.max(g[1], 400000); desk = room(fits); list = room(8 * fits); }       // (a line or an area is three bytes at the least, and 24 in the list of them)
+    const b = c.b.subarray(g[0], g[0] + g[1]), u = c.unit;
+    let n = g[1];
+    if (n < 300 || c.x >= box[0] && c.y >= box[1] && c.x + c.side <= box[2] && c.y + c.side <= box[3]) bytes().set(b, desk);
+    else {
+      if (!g[2]) { bytes().set(b, desk); const k = C.boxes(desk, n, what < LAND ? 1 : 0, list); g[2] = new Int32Array(C.memory.buffer, list, 6 * k).slice(); }
+      const k = g[2], w = (box[0] - c.x) / u, s = (box[1] - c.y) / u, e = (box[2] - c.x) / u, o = (box[3] - c.y) / u, to = bytes(), off = i => k[i + 2] > e || k[i + 4] < w || k[i + 3] > o || k[i + 5] < s;
+      n = 0;
+      for (let i = 0; i < k.length; i += 6) {
+        if (off(i)) continue;
+        const from = k[i];                              // (what lies together there goes together)
+        while (i + 6 < k.length && !off(i + 6)) i += 6;
+        to.set(b.subarray(from, k[i + 1]), desk + n); n += k[i + 1] - from;
+      }
+      if (!n) continue;
+    }
+    f(desk, n, c.x, c.y, u);
     any = true;
   }
   return any;
@@ -181,13 +195,13 @@ async function square(q) {
   // lines on it, and the water comes over that: whatever isn't land, or is a lake's or a wide river's. So its edge is drawn once, and not across a river's mouth
   const L = near && D.levels[l], fine = !!L && !!L.land && q.tx * T >= L.col * L.cell && (q.tx + 1) * T <= (L.col + L.cols) * L.cell && q.ty * T >= L.row * L.cell && (q.ty + 1) * T <= (L.row + L.rows) * L.cell;
   const dry = fine && near.some(o => o.groups[LAND]);
-  const areas = (what, sign = 1, some = near) => through(some, what, (p, n, x, y, u) => C.ground(p, n, x, y, u, sign));
+  const areas = (what, sign = 1, some = near) => through(some, what, (p, n, x, y, u) => C.ground(p, n, x, y, u, sign), box);
   // How deep it is: the bands' colours, and the lines, whole ones where there was a survey and dashes where it is an estimate. part: only where the water is that was in the first
   // mask when both were kept (C.keep()); else all of the square is
   const depths = part => {
     const put = color => { if (part) C.through(); C.ink(0, rgba(color)); };
-    const fill = (what, color) => { if (areas(what, 1, deep)) { C.spread(0, 0); put(color); } };
-    const runs = (what, width, on = 0, off = 0) => { if (through(deep, what, (p, n, x, y, u) => C.trace(p, n, x, y, u, width * d, on * d, off * d))) put(LINE); };
+    const fill = (what, color) => { if (areas(what, 1, deep) && C.spread(0, 0)) put(color); };
+    const runs = (what, width, on = 0, off = 0) => { if (through(deep, what, (p, n, x, y, u) => C.trace(p, n, x, y, u, width * d, on * d, off * d), box)) put(LINE); };
     fill(KNOWN, r <= 40 ? SHALLOW : r <= 260 ? DEEPER[0] : DEEPER[1]);          // (further out the first band is all to 5 m, and then all to 20)
     SEA.bands.forEach((m, i) => fill(DEEP + i, DEEPER[i]));
     fill(DRIES, DRY);
@@ -206,8 +220,8 @@ async function square(q) {
     }
   } else if (!dry && deep.length) depths(false);
   // (its edge fades the further out it is, where there is more edge than bush)
-  if (near) for (const [what, fill, rim] of GREEN) if (areas(what)) {
-    C.spread(0, r < 100 ? 1 : 0); C.ink(0, rgba(fill));
+  if (near) for (const [what, fill, rim] of GREEN) if (areas(what) && C.spread(0, r < 100 ? 1 : 0)) {
+    C.ink(0, rgba(fill));
     if (r < 100) C.ink(1, rgba(r <= 16 ? rim : mix(fill, rim, r <= 32 ? 0.7 : 0.4)));
   }
   const every = heights && !q.bare ? contourEvery(r) : 0;
@@ -220,15 +234,15 @@ async function square(q) {
     if (C.strokes(at.lines, at.nLines, at.xy, at.starts, kinds.reduce((a, b) => a | 1 << b, 0), most, width * d, on * d, off * d, pad)) C.ink(0, rgba(color));
   };
   if (fine) {
-    const thin = (what, color, width) => { if (width && through(near, what, (p, n, x, y, u) => C.trace(p, n, x, y, u, width * d, 0, 0))) C.ink(0, rgba(color)); };
+    const thin = (what, color, width) => { if (width && through(near, what, (p, n, x, y, u) => C.trace(p, n, x, y, u, width * d, 0, 0), box)) C.ink(0, rgba(color)); };
     if (dry) {
-      areas(LAND); areas(WATER, -1); C.spread(1, 1);
-      const wet = deep.length && C.any();
+      areas(LAND); areas(WATER, -1);
+      const wet = C.spread(1, 1) && deep.length;
       if (wet) C.keep();
       C.ink(0, rgba(c.water));                          // (its edge waits in the other mask)
       if (wet) depths(true);
     }
-    if (areas(MANGROVE)) { C.spread(0, 0); C.ink(0, rgba(MARSH)); }
+    if (areas(MANGROVE) && C.spread(0, 0)) C.ink(0, rgba(MARSH));
     // (the less important first, thinner and further into the background the further out)
     const w = r <= 4 ? [3, 2.2, 1.7, 1.3] : r <= 8 ? [2.6, 2, 1.5, 1.1] : r <= 16 ? [2.4, 1.8, 1.3, 0.8] : r <= 32 ? [2.2, 1.6, 1, 0.5] : r <= 64 ? [1.9, 1.3, 0.7] : r <= 128 ? [1.7, 1, 0.4] : [1.5, 0.7, 0];
     for (let i = 3; i >= 0; i--) { thin(i + CANAL, c.river, w[i]); thin(i, c.river, w[i]); }

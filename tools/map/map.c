@@ -69,7 +69,7 @@ static inline v128_t over(v128_t o, v128_t c, v128_t a) {
 }
 
 API(ink) void ink(int m, u32 colour) {
-  const v128_t c = wasm_u16x8_extend_low_u8x16(wasm_i32x4_splat((int)colour)), zero = wasm_i32x4_splat(0);
+  const v128_t whole = wasm_i32x4_splat((int)colour), c = wasm_u16x8_extend_low_u8x16(whole), zero = wasm_i32x4_splat(0), full = wasm_i8x16_splat(-1);
   const int x0 = imax(drawn[m].x0, 0) & ~15, x1 = imin(drawn[m].x1, px - 1), y1 = imin(drawn[m].y1, px - 1);
   for (int y = imax(drawn[m].y0, 0); y <= y1; y++) {
     u8 *a = mask[m] + y * ACROSS;
@@ -78,6 +78,10 @@ API(ink) void ink(int m, u32 colour) {
       const v128_t v = wasm_v128_load(a + x);
       if (!wasm_v128_any_true(v)) continue;
       wasm_v128_store(a + x, zero);
+      if (x + 16 <= px && wasm_i8x16_all_true(wasm_i8x16_eq(v, full))) {           // (all of it: nothing of what was there is left)
+        for (int i = 0; i < 16; i += 4) wasm_v128_store(o + x + i, whole);
+        continue;
+      }
       if (x + 16 <= px) {
         const v128_t lo = wasm_i8x16_shuffle(v, v, 0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3), b = wasm_i8x16_shuffle(v, v, 4, 4, 4, 4, 5, 5, 5, 5, 6, 6, 6, 6, 7, 7, 7, 7);
         const v128_t d = wasm_i8x16_shuffle(v, v, 8, 8, 8, 8, 9, 9, 9, 9, 10, 10, 10, 10, 11, 11, 11, 11), hi = wasm_i8x16_shuffle(v, v, 12, 12, 12, 12, 13, 13, 13, 13, 14, 14, 14, 14, 15, 15, 15, 15);
@@ -295,10 +299,8 @@ static void edge(float x0, float y0, float x1, float y1) {
   }
 }
 
-// A ring's rows into a mask: the parts inside it added to it (how 0), or turned over (1); or added is what is not inside (2: less than nothing
-// is nothing)
-static void inside(u8 *to, int j0, int j1, int how) {
-  const int odd = how == 1;
+// A ring's rows into a mask: the parts inside it added to it, or (odd) turned over
+static void inside(u8 *to, int j0, int j1, int odd) {
   for (int j = j0; j <= j1; j++) {
     float *a = area[j];
     u8 *o = to + j * ACROSS;
@@ -313,8 +315,7 @@ static void inside(u8 *to, int j0, int j1, int how) {
         v = wasm_f32x4_add(v, so);
         so = wasm_i32x4_shuffle(v, v, 3, 3, 3, 3);
       } else v = so;
-      v = wasm_f32x4_pmin(full, wasm_f32x4_mul(how == 2 ? wasm_f32x4_pmax(zero, v) : wasm_f32x4_abs(v), full));       // 0 to 255
-      if (how == 2) v = wasm_f32x4_sub(full, v);
+      v = wasm_f32x4_pmin(full, wasm_f32x4_mul(wasm_f32x4_abs(v), full));       // 0 to 255
       v128_t w = wasm_i32x4_trunc_sat_f32x4(wasm_f32x4_add(v, half));
       w = wasm_i16x8_narrow_i32x4(w, w);
       w = wasm_u8x16_narrow_i16x8(w, w);
@@ -372,6 +373,24 @@ static inline u32 count_(const u8 **p, const u8 *end) {
 }
 static inline int leg_(const u8 **p, const u8 *end) { const u32 v = count_(p, end); return (int)(v >> 1) ^ -(int)(v & 1); }
 
+// Where each of the lines (named) or areas of a group is, for who wants only those near a place: six numbers each, at to: where it begins and ends in the
+// group, and its box in steps: west, south, east, north. How many of them there are
+API(boxes) int boxes(const u8 *p, int n, int named, int *to) {
+  const u8 *const start = p, *const end = p + n;
+  int got = 0;
+  for (; p < end; got++, to += 6) {
+    to[0] = (int)(p - start);
+    if (named) count_(&p, end);
+    int left = (int)count_(&p, end), x = leg_(&p, end), y = leg_(&p, end), x0 = x, x1 = x, y0 = y, y1 = y;
+    while (--left > 0 && p < end) {
+      x += leg_(&p, end); y += leg_(&p, end);
+      x0 = imin(x0, x); x1 = imax(x1, x); y0 = imin(y0, y); y1 = imax(y1, y);
+    }
+    to[1] = (int)(p - start); to[2] = x0; to[3] = y0; to[4] = x1; to[5] = y1;
+  }
+  return got;
+}
+
 // Lines, into mask 0: their width, and dashes (as in strokes()), in dots
 API(trace) void trace(const u8 *p, int n, float x, float y, float unit, float width, float on, float off) {
   const u8 *end = p + n;
@@ -411,15 +430,51 @@ API(ground) void ground(const u8 *p, int n, float x, float y, float unit, int si
   px -= 2;
 }
 
+// How much of each dot of a row is inside them, or (rest) isn't: 16 dots at once
+static inline v128_t summed(v128_t v, v128_t *so) {             // four dots' own parts, and what is left of them
+  const v128_t zero = wasm_f32x4_splat(0);
+  v = wasm_f32x4_add(v, wasm_i32x4_shuffle(zero, v, 0, 4, 5, 6));
+  v = wasm_f32x4_add(v, wasm_i32x4_shuffle(zero, v, 0, 1, 4, 5));
+  v = wasm_f32x4_add(v, *so);
+  *so = wasm_i32x4_shuffle(v, v, 3, 3, 3, 3);
+  return v;
+}
+static inline v128_t bytes_(v128_t v, int rest) {               // 0 to 255
+  const v128_t zero = wasm_f32x4_splat(0), full = wasm_f32x4_splat(255);
+  v = wasm_f32x4_pmin(full, wasm_f32x4_mul(rest ? wasm_f32x4_pmax(zero, v) : wasm_f32x4_abs(v), full));
+  return wasm_i32x4_trunc_sat_f32x4(wasm_f32x4_add(rest ? wasm_f32x4_sub(full, v) : v, wasm_f32x4_splat(0.5f)));
+}
+
 // What is inside them, or (rest) what isn't, into mask 0; and, when it is asked for, where that begins and ends into mask 1: a line of two dots
-// or so, which so has neither the cells' sides in it nor what two areas have in common
-API(spread) void spread(int rest, int rim) {
+// or so, which so has neither the cells' sides in it nor what two areas have in common. 0: there is nothing of it here; else what there is
+API(spread) int spread(int rest, int rim) {
   static u8 wide[(SIDE + 2) * ACROSS + 32] __attribute__((aligned(16)));
-  px += 2;
-  inside(wide, 0, px - 1, rest ? 2 : 0);
-  px -= 2;
-  for (int m = 0; m <= !!rim; m++) touch(m, 0, 0, px - 1, px - 1);
   const v128_t zero = wasm_i32x4_splat(0);
+  v128_t any = zero;
+  for (int j = 0; j < px + 2; j++) {
+    float *a = area[j];
+    u8 *o = wide + j * ACROSS;
+    v128_t so = zero, flat = zero;
+    int fresh_ = 1;
+    for (int x = 0; x < px + 2; x += 16) {
+      v128_t p = wasm_v128_load(a + x), q = wasm_v128_load(a + x + 4), r = wasm_v128_load(a + x + 8), s = wasm_v128_load(a + x + 12);
+      if (!wasm_v128_any_true(wasm_v128_or(wasm_v128_or(p, q), wasm_v128_or(r, s)))) {        // (no edge here: all as the dot before)
+        if (fresh_) { flat = wasm_i8x16_splat((char)wasm_i32x4_extract_lane(bytes_(so, rest), 0)); fresh_ = 0; }
+        wasm_v128_store(o + x, flat);
+        any = wasm_v128_or(any, flat);
+        continue;
+      }
+      wasm_v128_store(a + x, zero); wasm_v128_store(a + x + 4, zero); wasm_v128_store(a + x + 8, zero); wasm_v128_store(a + x + 12, zero);
+      p = bytes_(summed(p, &so), rest); q = bytes_(summed(q, &so), rest); r = bytes_(summed(r, &so), rest); s = bytes_(summed(s, &so), rest);
+      const v128_t w = wasm_u8x16_narrow_i16x8(wasm_i16x8_narrow_i32x4(p, q), wasm_i16x8_narrow_i32x4(r, s));
+      wasm_v128_store(o + x, w);
+      any = wasm_v128_or(any, w);
+      fresh_ = 1;
+    }
+    if (!(px + 2 & 15)) wasm_v128_store(a + px + 2, zero);      // (an edge at the very end says so in the dot after it)
+  }
+  if (!wasm_v128_any_true(any)) return 0;
+  for (int m = 0; m <= !!rim; m++) touch(m, 0, 0, px - 1, px - 1);
   for (int j = 0; j < px; j++) {
     const u8 *a = wide + (j + 1) * ACROSS + 1;
     u8 *o = mask[0] + j * ACROSS, *l = mask[1] + j * ACROSS;
@@ -433,7 +488,7 @@ API(spread) void spread(int rest, int rim) {
     wasm_v128_store(o + px, zero);
     if (rim) wasm_v128_store(l + px, zero);
   }
-  __builtin_memset(wide, 0, (px + 2) * ACROSS);
+  return 1;
 }
 
 // Whether there is anything in mask 0

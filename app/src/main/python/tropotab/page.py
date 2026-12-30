@@ -92,7 +92,7 @@ SAYS = {
          '  "<p class=\'tm-key\'><span><i style=\'height:0;border-width:2px 0 0;color:#8ccbe6\'></i>surveyed</span><span><i style=\'height:0;border-width:2px 0 0;border-style:dashed;color:#8ccbe6\'></i>an estimate</span>" +\n'
          '  "<span class=\'tm-rock\'>+ rock, reef or pinnacle</span><span class=\'tm-shut\'>Marine reserve or protection area</span></p>" +\n'
          '  "<p>The estimates are made from older soundings, and miss rocks and pinnacles that nobody has sounded. Where the sea is as plain a blue as a lake, its depth isn\'t on this map. " +\n'
-         '  "A reserve or a protection area has only its name here, not where its limits run.</p></div>" +\n'
+         '  "A reserve or a protection area has only its name here, not where its limits run; Fishing, on the bar, says which are closed.</p></div>" +\n'
          '  "<p><b>Map data</b></p>" +\n'),
         ('"<p>Crown Copyright: Department of Conservation', '"<div class=\'tm-detail\'><p>On this tablet the coast, every river, stream, canal and drain, the lakes and the roads are LINZ\'s too " +\n'
          '  "(NZ Coastline, NZ River Name Lines and Polygons, NZ Lake Polygons, NZ Roads), under the same licence.</p>" +\n'
