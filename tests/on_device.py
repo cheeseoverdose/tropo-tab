@@ -339,8 +339,8 @@ def stars(d, side):
             assert abs(r["ms"] / 1000 - before) < 60 and 0 < r["mean"] < 256, (r, before)
             raw = d.ask("/star/%d.raw" % r["turn"], raw=True)
             assert len(raw) == 2 * r["w"] * r["h"], len(raw)
-            said.append("%d looks of %.0f ms at ISO %s in %.0f ms, the tilt chip read %d times (%s, %.3f apart), grey %.0f, rows of %d for %d, lean %s" % (
-                r["frames"], r["exp"] / 1e6, r["iso"], r["took"], r["n"], " ".join("%.2f" % v for v in r["felt"]), r["jump"], r["mean"], r["stride"], r["w"], r["lean"]))
+            said.append("%d looks of %.0f ms at ISO %s in %.0f ms, the tilt chip read %d times (%s, %.3f apart), grey %.0f, rows of %d for %d, lean %s, here %.0f ms after its time%s" % (
+                r["frames"], r["exp"] / 1e6, r["iso"], r["took"], r["n"], " ".join("%.2f" % v for v in r["felt"]), r["jump"], r["mean"], r["stride"], r["w"], r["lean"], r["late"], ", which is when it ended" * r["ends"]))
         photo = Image.open(io.BytesIO(d.ask("/star/practice/0.jpg", raw=True)))
         assert sorted(photo.size) == sorted((r["w"], r["h"])), photo.size
         now = d.ask("/api/tab/star", {"op": "now", "ms": 500})

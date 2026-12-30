@@ -201,7 +201,7 @@
     const n = b.next++, e = b.exposure; let r;
     try { r = await op("look", { frames: e.frames, most: e.most, id: b.practice ? null : b.id, n }); } finally { run_.classList.remove("dark"); if (APP && APP.dim) APP.dim(false); }
     alive(b); tones(BEEP.taken); if (!r.felt) throw new Error("The tilt sensor said nothing while the camera looked");
-    const s = { n, ms: r.utc, sys: r.ms, up: r.up, felt: r.felt, jump: r.jump, readings: r.n, exp: r.exp, iso: r.iso, frames: r.frames, took: r.took, w: r.w, h: r.h, mean: r.mean, stride: r.stride, rows: r.rows, checked: r.checked, lift: p.lift || null };
+    const s = { n, ms: r.utc, sys: r.ms, up: r.up, felt: r.felt, jump: r.jump, readings: r.n, exp: r.exp, iso: r.iso, frames: r.frames, took: r.took, w: r.w, h: r.h, mean: r.mean, stride: r.stride, rows: r.rows, checked: r.checked, late: r.late, ends: r.ends, lift: p.lift || null };
     b.last = r.felt; b.round += p.turn || 0; let m = { url: `/star/${r.turn}.raw`, W: r.w, H: r.h, frames: r.frames, ms: r.utc, guess: guesses(b.cam, b.f), sure: !!b.f, faults: b.faulty ? faults(b) : [] };
     if (b.practice) {                                          // (the camera's own picture is of a ceiling)
       const f = guesses(b.cam)[0], q = F.pretend({ ms: r.utc, ...PRETEND, round: b.round + (Math.random() - 0.5) * 16, lift: p.lift === "top" ? [5, 0] : p.lift ? [0, 5] : [0, 0], slope: [0.5, -0.3], front: b.side === "front", by: b.cam.turn, W: r.w, H: r.h, f });

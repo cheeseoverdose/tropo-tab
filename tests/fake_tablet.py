@@ -455,7 +455,7 @@ class _Stars:
             self.since = time.monotonic()
         up = time.clock_gettime(time.CLOCK_BOOTTIME) * 1000 - 250
         return json.dumps({"n": 1600, "felt": p["felt"], "jump": p.get("jump", 0.005), "w": w, "h": h, "frames": n, "stride": w, "rows": self.step or w, "exp": self.how[0], "iso": self.how[1], "mean": level,
-                           "ms": p.get("ms", time.time() * 1000 - 250), "up": up, "took": 8000})
+                           "ms": p.get("ms", time.time() * 1000 - 250), "up": up, "took": 8000, "late": 560.0, "ends": False})
 
     def close(self):
         if not self.closed:

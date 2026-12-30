@@ -74,7 +74,8 @@ public final class Stars implements SensorEventListener {
     private char[] sum;
     private byte[] row;
     private int wanted, got, stride, rows;                  // rows: how long each row is in memory, where Android says it wrong
-    private long after, first, last, middles, light;
+    private long after, first, last, middles, light, soonest;       // soonest: how long after its time a picture came, at least
+    private boolean ends;                                   // the camera's times are when a look ended, not when it began
 
     // --- What there is ------------------------------------------------------------------------------------------------------------
 
@@ -301,6 +302,7 @@ public final class Stars implements SensorEventListener {
                     exposure = e;
                     iso = i;
                     waited = 0;
+                    ends = false;
                 }
             } else {
                 Range<Integer>[] rates = can.get(CameraCharacteristics.CONTROL_AE_AVAILABLE_TARGET_FPS_RANGES);
@@ -370,10 +372,15 @@ public final class Stars implements SensorEventListener {
                     shift = byUp && (!byAwake || a <= b) ? 0 : byAwake ? up - awake : up - mine - Math.max(tookNs, 0) - 50000000L;
                     shifted = true;
                 }
-                long began = mine + shift, took = Math.max(tookNs, exposure);
+                long began = mine + shift, took = tookNs > 0 ? tookNs : exposure, late = up - began;
                 // (still as it was set before; but a camera that goes on looking for another time than it was told has its own way)
                 boolean before = exposure > 0 && tookNs > 0 && Math.abs(tookNs - exposure) > exposure / 5 && ++waited <= 7;
-                if (sum == null || got >= wanted || began < after || before) return;
+                if (sum == null || got >= wanted || before) return;
+                // Its time ought to be when the look began. A picture can't be here before the look was over and its rows were read, so one that is
+                // has the time of the end: with a look of two seconds the place would be some 700 m further east or west
+                if (took > 0 && late < took + 15000000L) ends = true;
+                if (ends) began -= took;
+                if (began < after) return;
                 Image.Plane p = im.getPlanes()[0];
                 ByteBuffer b = p.getBuffer();
                 stride = p.getRowStride();
@@ -391,6 +398,7 @@ public final class Stars implements SensorEventListener {
                     all += line;
                 }
                 light += all;
+                soonest = Math.min(soonest, late);
                 if (got == 0) first = began;
                 last = began + took;
                 middles += (began + took / 2) / 1000;
@@ -421,6 +429,7 @@ public final class Stars implements SensorEventListener {
                 if (row == null) row = new byte[width];
                 got = 0;
                 light = middles = 0;
+                soonest = Long.MAX_VALUE;
                 wanted = Math.max(1, Math.min(250, frames));
                 after = SystemClock.elapsedRealtimeNanos();
                 long end = SystemClock.elapsedRealtime() + mostMs;
@@ -462,6 +471,8 @@ public final class Stars implements SensorEventListener {
                 o.put("ms", System.currentTimeMillis() - (up - mid) / 1000000.0);
                 o.put("up", mid / 1000000.0);
                 o.put("took", (last - first) / 1000000.0);
+                o.put("late", soonest / 1000000.0);
+                o.put("ends", ends);
                 return o.toString();
             }
         } catch (InterruptedException e) {
