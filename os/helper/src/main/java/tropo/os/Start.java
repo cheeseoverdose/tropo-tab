@@ -83,7 +83,10 @@ public final class Start extends Activity {
             if (tropo()) {
                 // ... and is the home screen, which it makes itself as soon as it hears of it
                 ResolveInfo h = getPackageManager().resolveActivity(HOME, PackageManager.MATCH_DEFAULT_ONLY);
-                if (its == 0) its = SystemClock.elapsedRealtime();
+                if (its == 0) {
+                    its = SystemClock.elapsedRealtime();
+                    ready();            // (at once: Tropo may be in front before the next look)
+                }
                 if (h != null && TROPO.equals(h.activityInfo.packageName) || SystemClock.elapsedRealtime() - its > HOME_MS) {
                     over(h != null && TROPO.equals(h.activityInfo.packageName));
                     return;
@@ -97,15 +100,20 @@ public final class Start extends Activity {
         }
     };
 
-    /** The tablet is set up, and the home screen is whichever there is without this one */
-    private void over(boolean home) {
-        main.removeCallbacks(look);
+    /** The tablet is set up */
+    private void ready() {
         try {
             Settings.Global.putInt(getContentResolver(), Settings.Global.DEVICE_PROVISIONED, 1);
             Settings.Secure.putInt(getContentResolver(), "user_setup_complete", 1);
         } catch (SecurityException e) {
             Log.e("TropoOS", "Not said that the tablet is set up", e);
         }
+    }
+
+    /** The tablet is set up, and the home screen is whichever there is without this one */
+    private void over(boolean home) {
+        main.removeCallbacks(look);
+        ready();
         getPackageManager().setComponentEnabledSetting(new ComponentName(this, Start.class),
                 PackageManager.COMPONENT_ENABLED_STATE_DISABLED, PackageManager.DONT_KILL_APP);
         startActivity(home ? HOME : new Intent().setClassName(TROPO, "tropo.tab.MainActivity").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));

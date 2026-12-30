@@ -607,7 +607,12 @@ def system(d, package, browser=None):
     print(sh("getprop init.svc.tropo_own; cat /data/local/tmp/tropo-os.log; settings get global device_provisioned; settings get secure user_setup_complete", check=False), flush=True)
     assert o.APP in last and held(), "Tropo doesn't have the tablet: %s" % last
     step("a new tablet: Tropo has it %.0f s after it was switched on; before it came %s" % (time.monotonic() - t, ", ".join(seen[:-1])))
-    assert sh("settings get global device_provisioned").strip() == "1" and sh("settings get secure user_setup_complete").strip() == "1"
+    # (the first start's own page says that the tablet is set up: it looks every 0.7 s, and Tropo can be in front before that)
+    said = lambda: [sh("settings get " + s).strip() for s in ("global device_provisioned", "secure user_setup_complete")]          # noqa: E731
+    end = time.monotonic() + 30
+    while said() != ["1", "1"] and time.monotonic() < end:
+        time.sleep(1)
+    assert said() == ["1", "1"], said()
     again(d)
     v = d.until(lambda: d.ask("/api/tab"), lambda v: v["own"]["has"], 60, "its own")
     assert v["own"]["os"]["version"], v["own"]
