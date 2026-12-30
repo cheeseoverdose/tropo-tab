@@ -2,9 +2,9 @@
 # test_unit.py - the switch at the top of the Summary (web/tab-unit.js), as a finger uses it: a button for each unit with the
 # radio that is inside it; Auto going by what is plugged into the tablet; each unit's own pages and settings, and no other's; with
 # no radio attached none of all that, on any page; and
-# a T-Beam Supreme's settings, link and messages through the page, and a T-Display P4's, whose port is another kind. Those two are
-# Tropo Pi's stand-ins for them (its tests/fake_lily.py), the DM-32UV RadioFoundry's simulated one where a Tropo checkout has it
-# built (RFOUNDRY_CHECKOUT).
+# a T-Beam Supreme's settings, link and messages through the page, a T-Deck's, which is told there which radio is inside it, and a
+# T-Display P4's, whose port is another kind. Those are Tropo Pi's stand-ins for them (its tests/fake_lily.py), the DM-32UV
+# RadioFoundry's simulated one where a Tropo checkout has it built (RFOUNDRY_CHECKOUT).
 #
 # Needs what test_page.py needs. KEEP=folder keeps the pictures.
 
@@ -18,7 +18,7 @@ import fake_lily
 
 FIRMWARE = os.environ.get("RFOUNDRY_CHECKOUT", os.path.join(tp.TOP, "..", "tropo"))
 DM32 = os.access(os.path.join(FIRMWARE, "tests", "host", "navSim"), os.X_OK)
-UNITS = {"Auto": "whichever is attached", "DM-32UV": "2 m + 70 cm, FM and DMR", "T-Beam Supreme": "SX1262, 865 MHz", "T-Deck": "SX1262, 865 MHz",
+UNITS = {"Auto": "whichever is attached", "DM-32UV": "2 m + 70 cm, FM and DMR", "T-Beam Supreme": "SX1262, 865 MHz", "T-Deck": "SX1262, 865 or 433 MHz",
          "T-Display P4": "SX1262, 433 MHz", "All": "show everything"}
 ANY = ["Band plans", "APRS", "Packet radio", "Mail", "Weather pages", "Star fix", "Tablet"]           # whichever it is
 LILY = ["T-Beam by Bluetooth", "LilyGO firmware"]                  # a LilyGO radio's, and with none: what connects one, and what puts Tropo on it
@@ -50,6 +50,11 @@ class TestUnit(unittest.TestCase):
         r = fake_lily.FakeP4(**kw)
         self.addCleanup(r.close)
         return r, {"name": r.port, "vid": 0x1A86, "pid": 0x55D3, "chip": "CdcAcm", "product": "USB Single Serial"}
+
+    def deck(self, **kw):
+        r = fake_lily.FakeDeck(**kw)
+        self.addCleanup(r.close)
+        return r, {"name": r.port, "vid": 0x303A, "pid": 0x1001, "chip": "CdcAcm", "product": "USB JTAG/serial debug unit"}
 
     def lines(self, h, port):
         """How the port's two control lines have been: every (DTR, RTS)"""
@@ -116,14 +121,15 @@ class TestUnit(unittest.TestCase):
             self.its(self.seen(pg), ANY + [name] + LILY, link)
             self.assertEqual(h.ask("/api/tab")[1]["set"]["radios"], "auto")
         self.note(pg, "Use the USB-C socket farther from its headphone socket")
-        for name, says in (("T-Display P4", "farther from its headphone socket to see and change its settings"), ("T-Deck", "can't be controlled from the tablet yet")):
+        for name, says in (("T-Display P4", "farther from its headphone socket to see and change its settings"), ("T-Deck", "Connect the T-Deck to see and change its settings")):
             self.pick(pg, name)
             pg.evaluate("go('s-lily')")             # its own page: no form with nothing to fill it, and it says why
             self.until(pg, "document.getElementById('ly-note').innerText.includes(%r)" % says)
             self.assertFalse(pg.is_visible("#ly-set"))
             self.assertEqual(pg.inner_text("#ttl"), name)
             pg.evaluate("go('s-sum')")
-        self.note(pg, "can't be controlled from the tablet yet")
+        self.note(pg, "It isn't attached. Its pages show until you pick Auto.")
+        self.assertFalse(pg.is_visible("#tab-unit-ask"))
         self.pick(pg, "DM-32UV")
         self.its(self.seen(pg), ANY + OWN, "70 cm link", ("APRS", "Mail", "Voice", "Tropo Chat"), self.ALL_WAYS, self.SSTV)
         self.pick(pg, "Auto")
@@ -243,6 +249,73 @@ class TestUnit(unittest.TestCase):
         self.until(pg, "cur === 's-sum'", 10)
         self.note(pg, "No radio is attached")
         self.none(pg)
+        self.assertEqual(bad, [])
+
+    def saved(self, pg):
+        self.until(pg, "document.getElementById('ly-save').disabled && document.getElementById('ly-save').innerText === 'Save to the radio'")
+
+    def inside(self, pg):
+        """What each button says is in its radio"""
+        return dict(pg.evaluate("[...document.querySelectorAll('#tab-unit .tab-units button')].map(b => [b.querySelector('b').innerText, b.querySelector('small').innerText])"))
+
+    def test_a_t_deck_plugged_in(self):
+        """One straight from the box: the Summary says that it hasn't been told which radio is inside it, and its page asks that first. Then its band is
+        the link's name, and its messages go; and one with the other radio in its place"""
+        h = self.tablet()
+        pg, bad = self.page(h, "/")
+        self.note(pg, "No radio is attached")
+        r, usb = self.deck(told=False)
+        h.given(usb=[usb])
+        self.note(pg, "The T-Deck is connected")
+        self.until(pg, "document.getElementById('tab-unit-ask').offsetParent !== null")
+        self.assertEqual(pg.inner_text("#tab-unit-ask p"), "This T-Deck hasn't been told which radio is inside it.")
+        self.its(self.seen(pg), ANY + ["T-Deck"] + LILY, "70 cm link")              # (what it takes itself for)
+        self.assertEqual((pg.evaluate("[...document.querySelectorAll('#tab-unit button.there b')].map(b => b.innerText)"), self.inside(pg)["T-Deck"]), (["T-Deck"], "SX1262, 433 MHz"))
+        self.assertEqual(r.host, 1)
+        if os.environ.get("KEEP"):
+            pg.locator("#tab-unit").screenshot(path=os.path.join(os.environ["KEEP"], "unit-tdeck-asks.png"))
+        pg.locator("#tab-unit-ask button").tap()
+        self.until(pg, "cur === 's-lily' && document.querySelector('#ly-first #lo-deck') && document.getElementById('lo-deck').offsetParent !== null")
+        if os.environ.get("KEEP"):
+            pg.screenshot(path=os.path.join(os.environ["KEEP"], "unit-tdeck-first.png"))
+        pg.select_option("#lo-deck", "1")
+        pg.locator("#ly-save").tap()
+        self.saved(pg)
+        self.assertEqual(r.puts, [{"deck": 1}])
+        self.until(pg, "document.getElementById('ly-freq_mhz').value === '865.000' && !document.getElementById('ly-first').childElementCount && document.getElementById('lo-deck').value === '1'")
+        self.until(pg, "KIND.link === '865 MHz link' && KIND.radio === 'SX1262, 865 MHz'")
+        pg.evaluate("go('s-sum')")
+        self.until(pg, "document.getElementById('tab-unit-ask').offsetParent === null")
+        self.assertEqual(self.inside(pg), UNITS | {"Auto": "T-Deck", "T-Deck": "SX1262, 865 MHz"})
+        self.its(self.seen(pg), ANY + ["T-Deck"] + LILY, "865 MHz link")
+        # What only it has, and a message there and back
+        pg.evaluate("go('s-lily')")
+        self.assertIn("Tropo Deck", pg.inner_text("#ly-now"))
+        for there, what in ((False, "#ly-contrast"), (False, "#ly-usb_charge"), (True, "#ly-track_m"), (True, "#lo-kb_light"), (True, "#lo-volume")):
+            self.assertEqual(pg.is_visible(what), there, what)
+        pg.locator("#lo-night").tap()
+        pg.locator("#ly-save").tap()
+        self.saved(pg)
+        self.assertEqual(r.puts[1:], [{"night": True}])
+        pg.evaluate("go('s-tlk')")
+        self.until(pg, "document.getElementById('t-state').innerText === 'On, 865.000 MHz'")
+        pg.fill("#t-to", "ZL2XYZ-9")
+        pg.fill("#t-text", "On my way up")
+        pg.locator("#t-send").tap()
+        end = time.monotonic() + 20
+        while not r.got and time.monotonic() < end:
+            time.sleep(0.1)
+        self.assertEqual([(g[0], g[4]) for g in r.got], [("ZL2XYZ-9", b"On my way up")])
+        r.came("ZL2XYZ-9", 5, "Kettle's on".encode())
+        self.until(pg, "document.getElementById('t-list').innerText.includes(\"Kettle's on\")")
+        # One with the 433 MHz radio in its place, which has been told so
+        t, usb = self.deck(deck=0)
+        h.given(usb=[usb])
+        self.until(pg, "KIND.link === '70 cm link' && KIND.radio === 'SX1262, 433 MHz'", 40)
+        pg.evaluate("go('s-sum')")
+        self.note(pg, "The T-Deck is connected")
+        self.assertEqual((self.inside(pg)["T-Deck"], pg.is_visible("#tab-unit-ask")), ("SX1262, 433 MHz", False))
+        self.its(self.seen(pg), ANY + ["T-Deck"] + LILY, "70 cm link")
         self.assertEqual(bad, [])
 
     def test_a_p4_plugged_in(self):

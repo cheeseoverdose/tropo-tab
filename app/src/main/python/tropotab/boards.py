@@ -237,7 +237,7 @@ class Boards:
             if r.get("state") in ("connected", "copying", "up to date") and (r.get("radio") or {}).get("firmware") == what["version"]:
                 return {"version": what["version"], "runs": True}
             time.sleep(0.5)
-        return {"version": what["version"], "runs": False, "answers": board in ("T-BEAM-SUPREME", "T-DISPLAY-P4"), "button": not by_itself, "p4": b["chip"] == esp32.P4}
+        return {"version": what["version"], "runs": False, "answers": board != "T-BEAM-1W", "button": not by_itself, "p4": b["chip"] == esp32.P4}
 
     @staticmethod
     def _open(name, chip):

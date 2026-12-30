@@ -1,8 +1,8 @@
 # Tropo Tab
 
 [Tropo Pi](https://github.com/cheeseoverdose/tropo-pi) on an Android tablet, with no Raspberry Pi: all of its page, and the
-programs behind it, in one app. The Baofeng DM-32UV plugs into the tablet with its programming cable, or a LilyGO T-Beam Supreme
-or T-Display P4 with an ordinary USB cable ([which radio](#which-radio)), and the tablet gets its GPS from the radio. Made for a
+programs behind it, in one app. The Baofeng DM-32UV plugs into the tablet with its programming cable, or a LilyGO T-Beam Supreme,
+T-Deck or T-Display P4 with an ordinary USB cable ([which radio](#which-radio)), and the tablet gets its GPS from the radio. Made for a
 Samsung Galaxy Tab A 8.0 (2017, SM-T380: 2 GB of memory, Android 7.1 to 9); it installs on any Android from 7.0 with a USB port
 that takes devices.
 
@@ -20,8 +20,8 @@ place, and the tablet starts straight into Tropo.
 
 - **The tablet**, with Chrome up to date in the Play Store: on Android 7 to 9 Chrome is also the part of Android that draws the
   app's pages.
-- **The radio's programming cable**, the ordinary one (USB-A plug, two-pin Kenwood plug on the radio's end). For a T-Beam Supreme
-  or a T-Display P4 any USB cable that carries data.
+- **The radio's programming cable**, the ordinary one (USB-A plug, two-pin Kenwood plug on the radio's end). For a T-Beam Supreme,
+  a T-Deck or a T-Display P4 any USB cable that carries data.
 - **A USB-C to USB-A adapter** (sold as "OTG"): the cable's plug doesn't fit the tablet, and the adapter is also what tells the
   tablet to power the cable. No driver and no root: the app has the drivers for the usual cable chips (CH340, PL2303, CP210x,
   FTDI) in it.
@@ -66,7 +66,7 @@ attached that is a row: *Radio, Not attached*, which opens):
 | **Auto** | whichever is attached | that radio's pages and settings, and nothing of a radio while there is none |
 | **DM-32UV** | 2 m and 70 cm, FM and DMR | all of the Pi's pages |
 | **T-Beam Supreme** | SX1262, 865 MHz | APRS, packet radio, the 865 MHz link (messages, photos, files), mail, the GPS and maps, the weather, and a page with all of its settings. Not DMR data, SSTV, voice memos, satellites, firmware or codeplug, which are the DM-32UV's |
-| **T-Deck** | SX1262, 865 MHz | the same pages. Its firmware doesn't answer on USB yet, so they are only to look at until it does |
+| **T-Deck** | SX1262, 865 or 433 MHz, as you bought it | the same as with a T-Beam Supreme, on the band of the radio inside it |
 | **T-Display P4** | SX1262, 433 MHz | the same as with a T-Beam Supreme, on 70 cm |
 | **All** | | everything, always, with a radio or without |
 
@@ -81,13 +81,22 @@ firmware is wiped with what it kept. It has been tried with pretend radios, and 
 
 **The T-Beam Supreme** needs [Tropo Beam](https://github.com/cheeseoverdose/tropo-deck/blob/main/docs/tbeam-supreme.md) on it. It goes
 in with an ordinary USB cable through the same adapter, comes off either end first, and takes its power from the tablet but doesn't
-charge its battery from it unless its page says so. It is on another band than the others here: it talks to its own kind.
+charge its battery from it unless its page says so. It is on another band than the others here: it talks to its own kind, and to a
+T-Deck with the 868/915 MHz radio.
 
 **A T-Beam Supreme without its cable, by Bluetooth:** More > *T-Beam by Bluetooth* pairs the two, once: with the T-Beam on the cable by one press, else
 with the six digits that Menu > *Bluetooth* on the T-Beam shows. From then on they connect by themselves whenever the T-Beam is near and no
 cable is in, and the tablet does all that it does over the cable, but for new firmware and power. What goes between them is encrypted.
 With its screen off the tablet stays awake while it is connected, as it does for a cable; one that is away it looks for every ten
 minutes. The T-Beam needs Tropo Beam 1.62 or later (of 29 December 2026).
+
+**The T-Deck** needs [Tropo Deck](https://github.com/cheeseoverdose/tropo-deck/blob/main/docs/t-deck.md) on it, a version from 31
+December 2026 or later. LilyGO sells it with one of two radios inside, for 433 MHz or for 868 and 915 MHz, and nothing on it tells
+which: it asks once, on its own screen, and if nobody has answered there the tablet does, on the Summary and at the top of the T-Deck's
+page. With the 868/915 MHz radio it starts on 865 MHz, where a T-Beam Supreme is, and the two talk to each other; with the 433 MHz one
+it is on 70 cm with the DM-32UVs and the P4. It goes by its cable only, and charges its battery from the tablet, which nothing can tell
+it not to: if it comes and goes on the cable, charge it on a charger first. What comes over its link while it is off the cable waits
+there for the tablet.
 
 **The T-Display P4** needs [Tropo P4](https://github.com/cheeseoverdose/tropo-deck/blob/t-display-p4/docs/t-display-p4.md) on it, a
 version from 29 December 2026 or later. It has two USB-C sockets: the cable goes into the one farther from its headphone socket, which
@@ -447,7 +456,7 @@ python3 tests/run_here.py --firmware ../tropo      # the page, at the address it
 | `tests/test_foretell.py` | what the Kestrel by itself says of the weather: each of its judgments from readings that mean that; the air's own daily tide, a DROP carried up a hill, gaps |
 | `tests/test_boards.py` | Tropo put on a T-Beam, a T-Deck and a T-Display P4: a pretend board with a flash, the first time, again, the wrong one, a cable that fails or is slow; the writing also by the ESP32-S3's and the ESP32-P4's own ROM, in Espressif's emulator |
 | `tests/test_air.py` | a T-Beam by Bluetooth, in Chrome with a pretend one: paired by one press and by its code, away and back, its cable in and out, off, forgotten |
-| `tests/test_unit.py` | the switch between the radios, in Chrome: each one's pages and no other's, plugged in, swapped and unplugged, nothing of a radio with none there, and a T-Beam Supreme's and a T-Display P4's settings and messages through the page |
+| `tests/test_unit.py` | the switch between the radios, in Chrome: each one's pages and no other's, plugged in, swapped and unplugged, nothing of a radio with none there, and a T-Beam Supreme's, a T-Deck's and a T-Display P4's settings and messages through the page |
 | `tests/on_device.py` | the app itself, on an emulator |
 | `tests/on_own.py` | Tropo with the tablet to itself, on an emulator; with `--os`, Tropo OS from its first start; with `--kestrel` and `--tbeam`, those two by the emulator's Bluetooth |
 | `tests/test_install.py` | Tropo OS's installer, against a pretend tablet |
@@ -457,8 +466,8 @@ python3 tests/run_here.py --firmware ../tropo      # the page, at the address it
 
 - **On a computer**: Tropo Pi's own tests on the stand-ins, and the app's own, with a pretend tablet and RadioFoundry's simulated
   radio on the cable: the radio's GPS copied, a codeplug backed up, edited and written, firmware installed, a picture sent out
-  of the headset jack and received back, maps loaded from a T-Deck's card, an update of the app. And with a T-Beam Supreme and a
-  T-Display P4 on the cable: Tropo Pi's stand-ins for them, and the radios' own firmware run on a computer.
+  of the headset jack and received back, maps loaded from a T-Deck's card, an update of the app. And with a T-Beam Supreme, a T-Deck
+  and a T-Display P4 on the cable: Tropo Pi's stand-ins for them, and the radios' own firmware run on a computer.
 - **The app itself on Android emulators** with the tablet's screen (7.1, 8.1, 9, 11, 14 and 17; on 11 and 17 the same ARM code that the
   tablet runs), with the simulated radio over the network in the cable's place: all of that again but the headset jack and the
   update, with Tropo's newest build fetched from GitHub and installed on the simulated radio, and every page photographed in
@@ -477,7 +486,7 @@ python3 tests/run_here.py --firmware ../tropo      # the page, at the address it
   Heard, a wrong code refused, paired, its settings read and changed, its track copied; its Bluetooth off and on, its power gone and back, with the screen off too.
 
 **Not yet**: Star fix under a real sky, and how long a look the SM-T380's cameras allow. The Weather tab's wind, sea, algae, satellite and ducting maps from the real services, which can't be reached from where this was written:
-they were built from what those say of themselves, and tried with pretend ones. Nor writing to a real radio (a codeplug, firmware), a real T-Beam Supreme (on the cable or by Bluetooth) or T-Display P4, the headset jack or a real Kestrel.
+they were built from what those say of themselves, and tried with pretend ones. Nor writing to a real radio (a codeplug, firmware), a real T-Beam Supreme (on the cable or by Bluetooth), T-Deck or T-Display P4, the headset jack or a real Kestrel.
 Back the codeplug up before the first one is written, and leave installing firmware to the Pi or RadioFoundry's web page
 until that has been tried.
 

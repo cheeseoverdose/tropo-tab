@@ -8,14 +8,13 @@
 "use strict";
 (() => {
   const make = html => { const t = document.createElement("template"); t.innerHTML = html.trim(); return t.content.firstChild; };
-  // lily: one of LilyGO's, that runs the link by itself (its band is the link's name). soon: its firmware doesn't answer
-  // on USB yet, so its pages are here and it isn't. how: what is said of it while it isn't on the cable
-  const soon = n => "The " + n + " can't be controlled from the tablet yet. Change its settings on the radio itself.";
+  // lily: one of LilyGO's, that runs the link by itself (its band is the link's name). radio: what is inside it, until one is there that says so
+  // itself (a T-Deck comes with either of two). how: what is said of it while it isn't on the cable
   const UNITS = [
     { id: "auto", name: "Auto" },
     { id: "dm32", name: "DM-32UV", radio: "2 m + 70 cm, FM and DMR", lily: false },
     { id: "tbeam", name: "T-Beam Supreme", radio: "SX1262, 865 MHz", lily: true, board: "T-BEAM-SUPREME", link: "865 MHz link" },
-    { id: "tdeck", name: "T-Deck", radio: "SX1262, 865 MHz", lily: true, board: "T-DECK", link: "865 MHz link", soon: soon("T-Deck") },
+    { id: "tdeck", name: "T-Deck", radio: "SX1262, 865 or 433 MHz", lily: true, board: "T-DECK", link: "865 MHz link" },
     { id: "p4", name: "T-Display P4", radio: "SX1262, 433 MHz", lily: true, board: "T-DISPLAY-P4", link: "70 cm link",
       how: " Use the USB-C socket farther from its headphone socket." },
     { id: "all", name: "All", radio: "show everything" },
@@ -46,6 +45,8 @@
     <div class="tab-units" role="radiogroup" aria-label="Which radio the pages are for"></div><p class="note" id="tab-unit-note"></p></details></div>`), fold = card.lastChild;
   $("s-sum").querySelector(".col").prepend(card);
   { const how = $("tab-plug").cloneNode(true); how.id = "tab-unit-how"; fold.append(how); how.addEventListener("toggle", e => e.stopPropagation()); }     // (how to plug one in, as the tablet's own page has it)
+  const asking = make(`<div id="tab-unit-ask" hidden><p class="note warn"></p><div class="btns"><button type="button" class="primary">Choose it</button></div></div>`);
+  $("tab-unit-note").after(asking); asking.querySelector("button").onclick = () => { if (unit !== "auto" && unit !== "all") pick("auto"); go("s-lily"); };
   const box = card.querySelector(".tab-units");
   for (const u of UNITS) {
     const b = make(`<button type="button" role="radio" data-u="${u.id}"><b></b><small></small></button>`);
@@ -76,17 +77,22 @@
     drawn(j);
     const kind = unit === "all" ? "all" : !u ? "none" : u.lily ? "lily" : "dm32";
     if (shown !== kind) { const was = shown; shown = kind; show(kind, was); } else segs();
+    const inside = on && ((j.bridge.gps || {}).radio || {}).radio;
     for (const b of box.children) {
       const id = b.dataset.u, there = !!on && on.id === id;
       b.classList.toggle("on", id === unit); b.setAttribute("aria-checked", id === unit); b.classList.toggle("there", there);
+      if (id !== "auto") txt(b.lastChild, there && inside || of(id).radio);
     }
     txt(box.firstChild.lastChild, on ? on.name : "whichever is attached");
     const air = /^ble:/.test(j.bridge.cable || ""), how = air ? " is connected by Bluetooth." : " is connected.";          // (a T-Beam without its cable: tab-air.js)
     const other = on && u && on.id !== u.id ? " The " + on.name + how + " What you send goes through it." : "", silent = ((j.bridge || {}).gps || {}).state === "no answer";
-    txt($("tab-unit-note"), unit === "auto" ? on ? "The " + on.name + how : silent ? "A cable is plugged in, but no radio answers on it. Is it switched on? If it doesn't run Tropo yet, pick it here, then install it under More." :
+    txt($("tab-unit-note"), unit === "auto" ? on ? "The " + on.name + how : silent ? "A cable is plugged in, but no radio answers on it. Is it switched on? If it doesn't run Tropo yet, or only an old one, pick it here, then install the newest under More." :
       "No radio is attached. Its pages and settings show when you plug one in, or when your T-Beam connects by Bluetooth. Pick one to see them without it." :
-      unit === "all" ? "Every radio's pages and settings are shown, attached or not." : u.soon ? u.soon + other : other ? "Showing the " + u.name + "'s pages." + other :
+      unit === "all" ? "Every radio's pages and settings are shown, attached or not." : other ? "Showing the " + u.name + "'s pages." + other :
       on ? "Connected" + (air ? " by Bluetooth." : ".") : "It isn't attached. Its pages show until you pick Auto." + (u.how || ""));
+    // It wants to be told something before anything else, as a T-Deck which radio is inside it: the top of its own page asks that
+    const b = j.bridge.board, asks = on && b && b.on && ((b.settings || {}).own || []).some(g => g.first); hid(asking, !asks);
+    if (asks) txt(asking.firstChild, "This " + on.name + " hasn't been told which radio is inside it.");
     const v = $("u-radio"); txt($("tab-unit-v"), silent ? "Not answering" : v.textContent === "Connecting…" ? v.textContent : "Not attached"); cls($("tab-unit-v"), "v" + (silent ? " warn" : ""));
   };
 
