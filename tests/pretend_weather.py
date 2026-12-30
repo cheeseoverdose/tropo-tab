@@ -140,6 +140,7 @@ class Sky:
         self.inland = None                      # what is said of a place with no sea near: None, nothing in every hour; or an error for all that were asked
         self.green_day, self.upside = 2, False  # how old the satellites' newest day is; and whether their rows go from the south up
         self.asked = []
+        self.late = 0                           # so many seconds before RainViewer answers anything: a slow line
         sky = self
 
         class Answers(BaseHTTPRequestHandler):
@@ -157,6 +158,8 @@ class Sky:
 
             def do_GET(self):
                 sky.asked.append(self.path)
+                if sky.late and (self.path.startswith("/v2/") or self.path == "/rain.json"):
+                    time.sleep(sky.late)
                 sky.answer(self)
         self.server = ThreadingHTTPServer(("127.0.0.1", 0), Answers)
         self.at = "http://127.0.0.1:%d" % self.server.server_port

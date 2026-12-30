@@ -73,9 +73,10 @@
   C.box.append(how, latest, card, fold, T.RADAR_BY());
 
   let sets = {}, at = null, playing = !matchMedia("(prefers-reduced-motion: reduce)").matches, G = null, worker = null, asks = 0, job = null, t2 = null, tFree = null, raf = 0, was = 0, rest = 0, held = false, J = null, plain = false;
-  const EMPTY = () => ({ list: [], pics: new Map(), moves: new Map(), listed: 0, done: false, fault: "", every: 0, asOf: 0, ground: null, most: new Float64Array(64), levels: null });
+  const EMPTY = () => ({ list: [], pics: new Map(), moves: new Map(), listed: 0, done: false, fault: "", every: 0, asOf: 0, ground: null, most: new Float64Array(64), levels: null, old: 0, asked: null, quiet: false });
   const setOf = () => { const k = C.view, s = sets[k] = sets[k] || EMPTY(); s.used = Date.now(); for (const x of Object.keys(sets).filter(x => x !== k).sort((x, y) => sets[y].used - sets[x].used).slice(1)) { drop(sets[x]); delete sets[x]; } return s; };
-  function drop(s) { if (G) for (const p of [...s.pics.values(), ...s.moves.values()]) { G.free(p.tex); G.free(p.tex2); } s.pics.clear(); s.moves.clear(); }
+  const free = p => { if (G) { G.free(p.tex); G.free(p.tex2); } p.tex = p.tex2 = null; };
+  function drop(s) { [...s.pics.values(), ...s.moves.values()].forEach(free); s.pics.clear(); s.moves.clear(); }
   const reals = s => s.list.filter(p => p.real), newest = s => { const r = reals(s); return r[r.length - 1]; }, minute = () => Math.floor(now() / 60) * 60;
 
   // How far the rain can be carried on from the last picture: null, or { from, by: its movement, step: how many seconds that is for }
@@ -124,7 +125,7 @@
       txt(C.label, !some ? "–" : Math.abs(t - now()) < 90 && !real ? "Now" : clockAt(real ? real.t : Math.round(t / 300) * 300)); txt(kind, is); cls(kind, later ? "later" : ""); if (C.slide.getAttribute("aria-valuetext") !== C.label.textContent + ", " + is) C.slide.setAttribute("aria-valuetext", C.label.textContent + ", " + is); hid(tag, !(some && later));
     } else { txt(C.label, "–"); txt(kind, ""); hid(tag, true); }
     const text = !T.online() && !some ? T.offline("The radar needs the internet.") : s.fault && !some ? s.fault + ". Trying again in a minute." : !some ? "Loading…" :
-      !T.online() ? "You are offline. The newest is from " + ago(now() - S.upTo) + "." : now() - S.upTo > 5400 && s.done ? "No newer picture since " + said(S.upTo) : n && !s.done ? "Loading " + n + " more…" : s.fault ? s.fault : S.dry ? "No rain on the radar at " + clockAt(S.upTo) : "";
+      !T.online() ? "You are offline. The newest is from " + ago(now() - S.upTo) + "." : s.old && now() - s.old > 600 && !s.fault ? "From " + ago(now() - s.old) + ". Getting the newest…" : now() - S.upTo > 5400 && s.done ? "No newer picture since " + said(S.upTo) : n && !s.done ? "Loading " + n + " more…" : s.fault ? s.fault : S.dry ? "No rain on the radar at " + clockAt(S.upTo) : "";
     txt(C.say, text); hid(C.say, !text);
   }
   const marks = (s, S) => [S.a, S.b, Math.floor(now() / 60), ...s.list.map(p => p.k + (s.pics.has(p.k) ? "+" : ""))].join();
@@ -154,56 +155,80 @@
 
   // --- What comes from the worker ---
   function hear({ data: m }) {
+    if (m.old !== undefined) { back(m); return; }
     if (!job || m.n !== job.n) return;
     const s = job.s; if (sets[job.view] !== s) return;
-    if (m.list) {
-      s.list = m.list; s.every = m.every; s.asOf = m.asOf; s.ground = m.ground; const has = new Set(m.list.map(p => p.k));
-      for (const [k, p] of s.pics) if (!has.has(k)) { G.free(p.tex); G.free(p.tex2); s.pics.delete(k); p.most.forEach((n, i) => { s.most[i] -= n; }); }
-      for (const [k, p] of s.moves) if (k.split(">").some(x => !has.has(x))) { G.free(p.tex); G.free(p.tex2); s.moves.delete(k); }
-    } else if (m.pic) { const p = { a: m.a, soft: m.soft, most: m.most, dry: !m.most.some((n, z) => z > 9 && n > 3) }; up(s, p); s.pics.set(m.pic, p); m.most.forEach((n, i) => { s.most[i] += n; }); s.levels = levels(s); }
-    else if (m.move) { const p = { m: m.a, on: m.on, w: m.w, h: m.h }; up(s, p); s.moves.set(m.move, p); }
-    else if (m.ahead) { if (J) J.rainbow.say = m.ahead; keyCard(); }
+    put(s, m);
     if (m.fault && m.code === "odd") { give(); return; }
     // A prediction of which too little came, less than Tropo's own goes: then that is shown
     if (m.done) { const a = s.list.filter(p => !p.real), has = a.filter(p => s.pics.has(p.k)), e = has[has.length - 1]; if (has.length < a.length) s.list = s.list.filter(p => p.real || e && e.t >= now() + AHEAD && has.includes(p)); }
-    if (m.fault) s.fault = m.fault; if (m.done || m.fault) { s.done = m.done || s.pics.size > 0; job = null; if (!m.fault) s.fault = ""; if (J && J.rainbow.on) keyView(); go_(); }
+    if (m.fault) s.fault = m.fault; if (m.done || m.fault) { s.done = m.done || s.pics.size > 0; if (m.done && !m.fault) s.old = 0; job = null; if (!m.fault) s.fault = ""; if (J && J.rainbow.on && T.live() === "rad") keyView(); go_(); }
     if (T.live() === "rad") paint();
   }
+  // What there was of a view the last time, straight away: { list }, each { pic } and { move }, and { end }. The newest is fetched meanwhile
+  const olds = {};
+  function back(m) {
+    const o = olds[m.old]; if (!o) return; const s = o.s;
+    if (sets[m.old] === s && !s.listed) put(s, m); else if (m.end === undefined) return;
+    if (m.end !== undefined) { delete olds[m.old]; if (m.end && sets[m.old] === s && s.pics.size) { s.done = true; s.old = m.end; } o.done(); if (T.live() === "rad") { paint(); go_(); } }
+  }
+  const before = () => { const v = C.view, s = setOf(); if (s.asked || s.pics.size) return s.asked || Promise.resolve(); return s.asked = new Promise(done => { olds[v] = { s, done }; worker.postMessage({ kept: Object.assign({ name: v, box: T.VIEWS[v].box }, FINE[v]) }); setTimeout(done, 2500); }); };
+  function put(s, m) {
+    if (m.now) { const p = s.pics.get(m.now[0]); if (p && m.now[0] !== m.now[1]) { s.pics.delete(m.now[0]); s.pics.set(m.now[1], p); s.list = s.list.map(q => q.k === m.now[0] ? Object.assign({}, q, { k: m.now[1] }) : q); } }      // (it has been there for longer: another name)
+    else if (m.list) {
+      s.list = m.list; s.every = m.every; s.asOf = m.asOf; s.ground = m.ground; const has = new Set(m.list.map(p => p.k));
+      for (const [k, p] of s.pics) if (!has.has(k)) { free(p); s.pics.delete(k); p.most.forEach((n, i) => { s.most[i] -= n; }); }
+      for (const [k, p] of s.moves) if (k.split(">").some(x => !has.has(x))) { free(p); s.moves.delete(k); }
+    } else if (m.pic) { if (s.pics.has(m.pic)) return; const p = { a: m.a, soft: m.soft, most: m.most, dry: !m.most.some((n, z) => z > 9 && n > 3) }; up(s, p); s.pics.set(m.pic, p); m.most.forEach((n, i) => { s.most[i] += n; }); s.levels = levels(s); }
+    else if (m.move) { const p = { m: m.a, on: m.on, w: m.w, h: m.h }; up(s, p); s.moves.set(m.move, p); }
+    else if (m.ahead) { if (J) J.rainbow.say = m.ahead; keyCard(); }
+  }
   // Into the graphics chip's memory (once more, too, when that was lost)
-  function up(s, p) { if (p.a) { p.tex = G.heights(p.a, s.ground.w, s.ground.h); p.tex2 = p.soft ? G.heights(p.soft.a, p.soft.w, p.soft.h) : null; } else { p.tex = G.movement(p.m, p.w, p.h); p.tex2 = p.on ? G.movement(p.on, p.w, p.h) : null; } }
+  function up(s, p) { if (!G) return; if (p.a) { p.tex = G.heights(p.a, s.ground.w, s.ground.h); p.tex2 = p.soft ? G.heights(p.soft.a, p.soft.w, p.soft.h) : null; } else { p.tex = G.movement(p.m, p.w, p.h); p.tex2 = p.on ? G.movement(p.on, p.w, p.h) : null; } }
   // This browser part isn't up to it: RainViewer's own pictures, then, as they are
   function give() { if (plain) return; plain = true; stop(true); C.box.replaceChildren(); T.plain(); }
 
+  const helper = () => {
+    if (!worker) { worker = new Worker("/rain-worker.js"); worker.onmessage = hear; worker.onerror = e => { if (!setOf().pics.size) give(); else job = null; e.preventDefault(); }; } };
   function begin() {
-    if (!worker) { worker = new Worker("/rain-worker.js"); worker.onmessage = hear; worker.onerror = e => { if (!setOf().pics.size) give(); else job = null; e.preventDefault(); }; }
+    helper();
     if (!G) {
       const el = document.createElement("canvas"); el.width = C.W; el.height = C.H; (C.map.querySelector(".rn-rain") || C.mid).replaceWith(el); el.className = "rn-rain"; C.mid = el; stillness = null;
       G = glass(el); if (!G) throw new Error("no WebGL2");
+      for (const s of Object.values(sets)) for (const p of [...s.pics.values(), ...s.moves.values()]) up(s, p);
       el.addEventListener("webglcontextlost", e => e.preventDefault()); el.addEventListener("webglcontextrestored", () => { if (C.mid !== el) return; G.begin(); stillness = null; for (const s of Object.values(sets)) for (const p of [...s.pics.values(), ...s.moves.values()]) up(s, p); paint(); });
     }
   }
-  async function list() {
+  // quiet: the page isn't looked at, so what costs calls of a key is left alone
+  async function list(quiet) {
     const s = setOf(), v = C.view, me = job = { n: ++asks, s, view: v }; s.listed = Date.now(); s.done = s.done && s.pics.size > 0;
     try {
       J = await T.RADAR.list(); if (job !== me) return;
-      C.cover(); keyCard();
-      worker.postMessage({ n: me.n, host: J.host, frames: J.frames, ahead: J.ahead || null, view: Object.assign({ name: v, box: T.VIEWS[v].box }, FINE[v]), have: { pics: [...s.pics.keys()], moves: [...s.moves.keys()] } });
+      if (!quiet) { C.cover(); keyCard(); }
+      worker.postMessage({ n: me.n, host: J.host, frames: J.frames, ahead: !quiet && J.ahead || null, view: Object.assign({ name: v, box: T.VIEWS[v].box }, FINE[v]), have: { pics: [...s.pics.keys()], moves: [...s.moves.keys()] } });
     } catch (e) { if (job !== me) return; job = null; s.fault = e.message; paint(); }
   }
   const look = () => { clearTimeout(t2); if (T.live() !== "rad" || plain) return;
-    const s = setOf(); C.moved(); if (T.online() && !job && Date.now() - s.listed > (s.fault || !s.done ? 60000 : 240000)) list(); else if (!playing || !raf) paint();
+    const s = setOf(); C.moved(); if (T.online() && !job && Date.now() - s.listed > (s.fault || !s.done ? 60000 : s.quiet ? 0 : 240000)) { s.quiet = false; list(); } else if (!playing || !raf) paint();
     go_(); t2 = setTimeout(look, 5000); };
   const leave = () => { if (!job) return; job.s.listed = 0; job = null; if (worker) worker.postMessage({ n: ++asks }); };       // what is under way, for something else
   async function show(other) {
     if (other) { leave(); at = null; rest = 0; }
     if (!await C.lay() || plain) return;
     try { begin(); } catch (e) { give(); return; }
-    paint(); look();
+    paint(); go_(); await before(); if (T.live() === "rad") look();
   }
+  // While Tropo is in front, on a Wi-Fi that costs nothing, the radar is kept up to date without being looked at: so it is all there when its page is opened
+  async function warm() {
+    if (!document.hidden && T.online() && T.free() && T.live() !== "rad" && !plain && !job && Date.now() - setOf().listed > 540000) { helper(); await before(); if (T.live() !== "rad" && !job) { setOf().quiet = true; list(true); } }
+    setTimeout(warm, 30000);
+  }
+  setTimeout(warm, 15000);
   function stop(all) {
     leave(); clearTimeout(t2); clearTimeout(tFree); cancelAnimationFrame(raf); raf = 0;
-    const free = () => { for (const s of Object.values(sets)) drop(s); sets = {}; at = null; if (G) G.end(); G = null; if (worker) worker.terminate(); worker = null; };
-    if (all) free(); else tFree = setTimeout(free, 300000);
+    // (after a while only the graphics chip's memory is given back: the pictures themselves are little)
+    const rest_ = () => { for (const s of Object.values(sets)) [...s.pics.values(), ...s.moves.values()].forEach(free); at = null; if (G) G.end(); G = null; };
+    if (all) { for (const s of Object.values(sets)) drop(s); sets = {}; rest_(); if (worker) worker.terminate(); worker = null; } else tFree = setTimeout(rest_, 300000);
   }
 
   // --- Rainbow Weather's key ---
@@ -226,5 +251,5 @@
   C.slide.addEventListener("change", () => { held = false; const p = reals(setOf()).find(p => Math.abs(p.t - at) < 240); if (p) at = p.t; paint(); });
 
   T.put("rad", { start() { clearTimeout(tFree); at = null; show(); }, stop() { stop(false); } });
-  window.tropoRain = { state: () => { const s = sets[C.view]; return s ? { at, playing, done: s.done, pics: s.pics.size, moves: s.moves.size, list: s.list, every: s.every, fault: s.fault, span: span(s), plain } : { plain }; }, to(t) { playing = false; at = t; paint(); } };
+  window.tropoRain = { state: () => { const s = sets[C.view]; return s ? { at, playing, done: s.done, pics: s.pics.size, moves: s.moves.size, list: s.list, every: s.every, fault: s.fault, old: s.old, span: span(s), plain } : { plain, pics: 0 }; }, to(t) { playing = false; at = t; paint(); } };
 })();

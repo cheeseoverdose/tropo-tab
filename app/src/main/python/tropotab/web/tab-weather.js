@@ -28,7 +28,7 @@
   const icon = k => make(`<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">${MORE[k] || ICONS[k]}</svg>`);
   const PARTS = GROUPS.flatMap(([id, name, ...more]) => more.length ? more : [[id, name]]), groupOf = id => GROUPS.find(g => g[0] === id || g.slice(2).some(p => p[0] === id));
   const P = {};                         // what each does when it is opened and left: { start, stop }
-  let part = PARTS.some(p => p[0] === kept("wx.part")) ? kept("wx.part") : "today", live = null, online = true, since = "";
+  let part = PARTS.some(p => p[0] === kept("wx.part")) ? kept("wx.part") : "today", live = null, online = true, free = false, since = "";
 
   // The time in New Zealand, wherever the tablet thinks it is: the tides, the maps and the storms are all told by it
   const f12 = new Intl.DateTimeFormat("en-NZ", { timeZone: NZ, hour: "numeric", minute: "2-digit", hour12: true }), fHour = new Intl.DateTimeFormat("en-NZ", { timeZone: NZ, hour: "numeric", hour12: true }),
@@ -450,7 +450,7 @@
   const RADAR_BY = () => note("Radar: ", link("RainViewer", "https://www.rainviewer.com/"), ", with MetService's radars. Coast: LINZ (CC BY 4.0) and Natural Earth.");
   P.rad = {}; P.wind = {}; P.sea = {}; P.today = {}; P.next = {};
   const onLand = p => coast && coast.land.some(r => { let inside = false; for (let i = 0, j = r.length - 2; i < r.length; j = i, i += 2) if ((r[i + 1] > p.lat) !== (r[j + 1] > p.lat) && p.lon < (r[j] - r[i]) * (p.lat - r[i + 1]) / (r[j + 1] - r[i + 1]) + r[i]) inside = !inside; return inside; });
-  window.tabWeather = { icon, VIEWS, RADAR, RADAR_BY, api, make, kept, keep, note, link, chart, offline, said, clockAt, sunAt, hourAt, keyOf, keyPlus, dayText, week: t => fWeek.format(t * 1000), spot, mercY, now, online: () => online, live: () => live,
+  window.tabWeather = { icon, VIEWS, RADAR, RADAR_BY, api, make, kept, keep, note, link, chart, offline, said, clockAt, sunAt, hourAt, keyOf, keyPlus, dayText, week: t => fWeek.format(t * 1000), spot, mercY, now, online: () => online, free: () => free, live: () => live,
     towns: () => coast ? coast.towns : [], MAPS, Place, point, called, pick, picked: () => since, tideDays: () => P.tide.days(), coasts, onLand, tideKind, kindText, about, moonOn, moonPicture, skyOn, dayFrom,
     put(kind, does) { P[kind] = does; if (live === kind) does.start(); },
     plain() { sky("rad", Object.assign({}, RADAR, { alpha: 0.9, again: 240000, needs: "The radar needs the internet.", none: "The radar didn't load. Trying again in a minute.", slide: "Time of the picture",
@@ -641,7 +641,7 @@
   window.tropoWx = {
     part: () => part, pick, shown: () => ({ ...MAYBE }),
     // How the tablet is, each time tab.js has asked
-    tab(j) { online = !!(j.net && j.net.online) || !APP; const s = j.set || {}; if (performance.now() - tapped > 3000) allow(!!s.solar, !!s.ducts && !!j.app); hid($("wp-duct-card"), !j.app); warn(j.sun || null); },
+    tab(j) { online = !!(j.net && j.net.online) || !APP; free = !!(j.net && j.net.online && j.net.free); const s = j.set || {}; if (performance.now() - tapped > 3000) allow(!!s.solar, !!s.ducts && !!j.app); hid($("wp-duct-card"), !j.app); warn(j.sun || null); },
   };
   pick(part);
 })();

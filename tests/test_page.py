@@ -482,6 +482,53 @@ class TestPage(Pages):
         self.until(pg, "!document.getElementById('rn-form').hidden && tropoRain.state().done && tropoRain.state().list.every(p => p.real)", 40)
         self.assertEqual([b for b in bad if "400" not in b], [])                        # (the wrong key's answer)
 
+    def test_the_rain_is_there_at_once(self):
+        """On a slow line: the newest picture comes before the others are looked through; the next time, after a restart too, all of it is there straight away, and only
+        what is new is fetched. While Tropo is in front on a Wi-Fi that costs nothing it is fetched without the page being open, and no prediction, which costs calls"""
+        sky = pretend_weather.Sky()
+        self.addCleanup(sky.__exit__)
+        sky.late = 0.45
+        with mock.patch.dict(os.environ, sky.env):
+            h = self.tablet(online=True, free=False)
+        pg, bad = self.page(h, "/", None, (601, 893))
+        self.until(pg, "typeof tropoRain !== 'undefined' && !!S && tabWeather.online()")
+        t = time.monotonic()
+        self.weather(pg, "rad")
+        self.until(pg, "tropoRain.state().pics > 0", 30)
+        first = time.monotonic() - t
+        self.until(pg, "!!tropoRain.state().done", 40)
+        done, fine = time.monotonic() - t, lambda l: [a for a in l if re.match(r"/v2/radar/\w+/512/7/", a)]                       # noqa: E731
+        self.assertEqual(len(fine(sky.asked)), 18, sky.asked)
+        time.sleep(1)                           # (it is written down)
+        n = len(sky.asked)
+        pg.reload()
+        self.until(pg, "typeof tropoRain !== 'undefined' && !!S && tabWeather.online()")
+        self.weather(pg, "tide")
+        t = time.monotonic()
+        self.weather(pg, "rad")
+        self.until(pg, "tropoRain.state().pics === 3 && tropoRain.state().moves === 2 && tropoRain.state().done", 10)
+        again = time.monotonic() - t
+        print("The rain, each answer %.2f s late: the first picture after %.1f s, all after %.1f; the next time all after %.2f" % (sky.late, first, done, again))
+        self.assertLess(again, 1.2)
+        self.assertLess(first, 6)
+        self.until(pg, "!tropoRain.state().old", 20)
+        self.assertEqual(fine(sky.asked[n:]), [])
+        # Kept up to date without being looked at
+        with mock.patch.dict(os.environ, sky.env):
+            h = self.tablet(online=True, free=True)
+        n = len(sky.asked)
+        pg, bad = self.page(h, "/", None, (601, 893))
+        self.until(pg, "typeof tropoRain !== 'undefined' && !!S && tabWeather.free()", 20)
+        self.assertEqual(pg.evaluate("[cur, tropoRain.state().pics]"), ["s-sum", 0])
+        self.until(pg, "tropoRain.state().pics === 3 && tropoRain.state().done", 60)
+        self.assertEqual((pg.evaluate("cur"), len(fine(sky.asked[n:])), sky.used), ("s-sum", 18, 0))
+        self.weather(pg, "tide")
+        t = time.monotonic()
+        self.weather(pg, "rad")
+        self.until(pg, "(c => !!c && c.width > 100)(document.querySelector('#wx-rad canvas.rn-rain')) && tropoRain.state().pics === 3", 5)
+        self.assertLess(time.monotonic() - t, 1.2)
+        self.assertEqual([b for b in bad if "400" not in b], [])
+
     def test_the_rain_radar_when_it_is_hard(self):
         """Tiles that a page from elsewhere may not look into come through the tablet; times without New Zealand aren't dry ones; no rain at all
         is said; and a browser part without what it takes shows RainViewer's own pictures"""

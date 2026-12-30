@@ -231,7 +231,7 @@ function part(g, [tx, ty], size) {
 const line = most => ({ most, on: 0, wait: [], times: [], shut: 0, later: null }), RV = line(88), RB = line(Infinity);
 function next(l) {
   const t = Date.now(); l.times = l.times.filter(x => t - x < 60000);
-  while (l.wait.length && l.on < 6) {
+  while (l.wait.length && l.on < (l === RV && way === 1 ? 12 : 6)) {
     if (l.times.length >= l.most || t < l.shut) { clearTimeout(l.later); l.later = setTimeout(next, 1000, l); return; }
     const w = l.wait.shift(); if (w.left()) { w.not(LEFT); continue; }
     l.on++; l.times.push(t); w.run().then(w.done, w.not).finally(() => { l.on--; next(l); });
@@ -265,7 +265,33 @@ async function rainTile(q, t, path, z, x, y, left) {
   }
 }
 
+// --- What was worked out before ----------------------------------------------------------------------------------------------------------
+// All that the page has been given of a view, kept in the browser part's own store: the next time there is something to look at at once, and only what is new
+// has to be fetched and worked on. book: by view, { list (the message), pics: key -> { a, soft, most }, moves: key -> { a, on, w, h } }
+const book = new Map(), KEPT = 1;
+const base = () => new Promise((ok, no) => { const r = indexedDB.open("tropo-rain", 1); r.onupgradeneeded = () => r.result.createObjectStore("views"); r.onsuccess = () => ok(r.result); r.onerror = r.onblocked = () => no(r.error); });
+const within = async (how, f) => { const b = await base(); try { return await new Promise((ok, no) => { const r = f(b.transaction("views", how).objectStore("views")); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); }); } finally { b.close(); } };
+async function keep(name) {
+  const b = book.get(name), c = store.get(name); if (!b || !b.list || !b.pics.size) return;
+  try { await within("readwrite", o => o.put({ v: KEPT, at: Date.now(), list: b.list, pics: [...b.pics], moves: [...b.moves], cells: [...c] }, name)); } catch (e) { /* the next time from the start, then */ }
+}
+// { kept: a view } asks for it: { old, list }, each { old, pic } and { old, move }, and { old, end: when that was, or 0 }
+async function before({ kept: view }) {
+  const say = (m, own) => postMessage(Object.assign({ old: view.name }, m), own || []); let at = 0;
+  try {
+    const k = book.has(view.name) ? null : await within("readonly", o => o.get(view.name)), g = ground(view), n = Date.now() / 1000;
+    if (k && k.v === KEPT && k.list.ground.w === g.w && k.list.ground.h === g.h && k.list.ground.x === g.x && k.list.ground.y === g.y && Date.now() - k.at < 864e5 && !book.has(view.name)) {
+      // (what was predicted for a time that has gone by says nothing any more)
+      const list = Object.assign({}, k.list, { list: k.list.list.filter(p => p.real || p.t > n) }), has = new Set(list.list.map(p => p.k)), pics = new Map(k.pics.filter(([x]) => has.has(x))), moves = new Map(k.moves.filter(([x]) => x.split(">").every(y => has.has(y))));
+      book.set(view.name, { list, pics, moves }); store.set(view.name, new Map(k.cells.filter(([x]) => has.has(x)))); at = k.at / 1000;
+      say(list); for (const [x, p] of pics) say(Object.assign({ pic: x }, p)); for (const [x, p] of moves) say(Object.assign({ move: x }, p));
+    }
+  } catch (e) { /* there is none, or none to be had here */ }
+  say({ end: at });
+}
+
 // --- What the page asks for ------------------------------------------------------------------------------------------------------------
+// { kept: a view }: what was worked out of it before (before()). Then
 // { n, host, frames: [[t, path]...], view: { name, z, x, y, box, tell: [[z, x, y]...] }, ahead: { at, steps } or null, have: { pics, moves } }.
 // It gets { n, list } first, and then each { n, pic } and { n, move } it hasn't yet, as they come, and { n, done } or { n, fault } at the end.
 // Another n, or a message without frames, and what was under way for the one before is left
@@ -288,11 +314,23 @@ async function answer(q) {
   try {
     const g = ground(q.view), path = new Map(q.frames), start = q.frames[0][0], frames = q.frames.slice().reverse(), told = []; let wrong = null;
     if (!store.has(q.view.name)) store.set(q.view.name, new Map());
-    const mine = store.get(q.view.name); for (const [k, s] of seen) if (s.t < start - 5400) seen.delete(k);
+    if (!book.has(q.view.name)) book.set(q.view.name, { list: null, pics: new Map(), moves: new Map() });
+    // The newest picture by itself, shown before it is known what the others are; what was worked out for it serves again
+    let first = null, listed = false; const land = { x: g.x, y: g.y, w: g.w, h: g.h, N: SIZE * 2 ** g.z, km: g.km };
+    const worked = raw => { const most = new Uint32Array(64), a = smooth(raw, g.w, g.h, squares(raw, g.w, g.h)); for (let i = 0; i < raw.length; i += 5) most[raw[i] >> 2]++; return { raw, most, a }; };
+    const alone = async t => {
+      const l = await Promise.all(g.tiles.map(([x, y]) => early.get([t, x, y].join()))); if (left() || listed || l.some(d => !d)) return;
+      const raw = new Uint8Array(g.w * g.h); l.forEach((d, i) => { const [of, o, k] = part(g, g.tiles[i], d.size); rainViewer(d.p, d.size, of, raw, g.w, o, k); });
+      first = Object.assign(worked(raw), { t }); const soft = softer(first.a, g.w, g.h, 5 / g.km);
+      say({ list: [{ k: "r" + t, t, real: true }], every: 0, asOf: t, ground: land }); say({ pic: "r" + t, a: first.a.slice(), most: first.most, soft }); };
+    const mine = store.get(q.view.name), all_ = book.get(q.view.name), early = new Map(); for (const [k, s] of seen) if (s.t < start - 5400) seen.delete(k);
     const tell = f => small(q, f, left).then(s => told.push(s), e => { if (e === LEFT) throw e; wrong = e; });
     // One alone first, which finds the way to them; two, for the newest may not be out everywhere yet
     for (const f of frames.slice(0, 2)) if (!told.length) await tell(f);
     if (!told.length) throw wrong;
+    // What is seen first is most likely this one: its fine tiles come while it is still found out which of the others are pictures of their own
+    { const t = told[0].t; if (![...mine.keys()].some(k => k === "r" + t) && !q.have.pics.length) for (const [x, y] of g.tiles) early.set([t, x, y].join(), rainTile(q, t, path.get(t), g.z, x, y, left).catch(() => null));
+      if (early.size) alone(t).catch(() => {}); }
     await Promise.all(frames.filter(([t]) => t !== told[0].t).map(tell)); if (left()) return;
     const good = [...earlier(q.view.tell, start), ...told].sort((a, b) => a.t - b.t);
     const any = good.reduce((s, x) => s + x.n, 0); if (any > 500 && good.reduce((s, x) => s + x.odd, 0) > any * 0.2) throw fault("These colours aren't RainViewer's", "odd");
@@ -300,20 +338,22 @@ async function answer(q) {
     // What is to be shown, by time: the ones with something new, and what is predicted from the last of them on
     const want = of.map(p => ({ k: "r" + p.all[0], t: p.t, real: true, from: p.all.filter(t => path.has(t)).pop() })).filter(p => p.from);
     if (q.ahead) for (const s of q.ahead.steps) if (q.ahead.at + s > last.t + 300) want.push({ k: "a" + q.ahead.at + "+" + s, t: q.ahead.at + s, real: false, step: s });
-    say({ list: want.map(({ k, t, real }) => ({ k, t, real })), every, asOf: frames[0][0], ground: { x: g.x, y: g.y, w: g.w, h: g.h, N: SIZE * 2 ** g.z, km: g.km } });
-    for (const k of mine.keys()) if (!want.some(p => p.k === k)) mine.delete(k);
+    listed = true; const shown = first && want.find(p => p.from === first.t); if (shown) say({ now: ["r" + first.t, shown.k] });
+    say(all_.list = { list: want.map(({ k, t, real }) => ({ k, t, real })), every, asOf: frames[0][0], ground: land });
+    const wanted = new Set(want.map(p => p.k)); for (const m of [mine, all_.pics]) for (const k of m.keys()) if (!wanted.has(k)) m.delete(k); for (const k of all_.moves.keys()) if (!k.split(">").every(x => wanted.has(x))) all_.moves.delete(k);
 
     const make = async p => {
       if (mine.has(p.k) && q.have.pics.includes(p.k)) return;
-      const raw = new Uint8Array(g.w * g.h);
-      await Promise.all(g.tiles.map(async ([x, y]) => {
-        const { p: d, size } = p.real ? await rainTile(q, p.from, path.get(p.from), g.z, x, y, left) : await inLine(RB, left, () => dots(`/tab/rainbow/${q.ahead.at}/${p.step}/${g.z}/${x}/${y}.png`)), [of, o, k] = part(g, [x, y], size);
+      const old = all_.pics.get(p.k); if (old && mine.has(p.k)) { say(Object.assign({ pic: p.k }, old)); return; }        // (the page let go of it)
+      const same = p.real && first && first.t === p.from ? first : null, raw = same ? same.raw : new Uint8Array(g.w * g.h);
+      if (!same) await Promise.all(g.tiles.map(async ([x, y]) => {
+        const { p: d, size } = p.real ? await early.get([p.from, x, y].join()) || await rainTile(q, p.from, path.get(p.from), g.z, x, y, left) : await inLine(RB, left, () => dots(`/tab/rainbow/${q.ahead.at}/${p.step}/${g.z}/${x}/${y}.png`)), [of, o, k] = part(g, [x, y], size);
         (p.real ? rainViewer : rainbow)(d, size, of, raw, g.w, o, k); }));
       if (left()) throw LEFT;
-      const most = new Uint32Array(64), a = smooth(raw, g.w, g.h, squares(raw, g.w, g.h)); for (let i = 0; i < raw.length; i += 5) most[raw[i] >> 2]++;
+      const { most, a } = same || worked(raw);
       const m = { pic: p.k, a, most }, own = [a.buffer];
       if (p.real && p.t === last.t) { m.soft = softer(a, g.w, g.h, 5 / g.km); own.push(m.soft.a.buffer); }
-      mine.set(p.k, cells(raw, g.w, g.h, Q)); say(m, own);
+      mine.set(p.k, cells(raw, g.w, g.h, Q)); all_.pics.set(p.k, { a: a.slice(), most, soft: m.soft && { a: m.soft.a.slice(), w: m.soft.w, h: m.soft.h } }); say(m, own);
     };
     // Movements, from the i-th to the next: once both are here, and the two before them, which mostly went the same way (at the end, without)
     const been = new Set(q.have.moves), here = i => want[i] && mine.has(want[i].k), pairs = F => { const a = new Float32Array(2 * F.w * F.h); for (let i = 0; i < F.u.length; i++) { a[2 * i] = F.u[i] / F.w; a[2 * i + 1] = F.v[i] / F.h; } return a; };
@@ -322,15 +362,15 @@ async function answer(q) {
       been.add(k); const near = [[i - 1, i], [i + 1, i + 2]].filter(([p, r]) => here(p) && here(r) && Math.abs(want[r].t - want[p].t - s) < 0.3 * s)[0];
       const F = movement(mine.get(a.k), mine.get(b.k), g.km * Q, s, near ? [near.map(p => mine.get(want[p].k))] : []), m = { move: k, a: pairs(F), w: F.w, h: F.h }, own = [m.a.buffer];
       if (b.real && b.t === last.t) { m.on = pairs(drift(F)); own.push(m.on.buffer); }
-      say(m, own); if (left()) return; } };
+      all_.moves.set(k, { a: m.a.slice(), on: m.on && m.on.slice(), w: m.w, h: m.h }); say(m, own); if (left()) return; } };
     // The newest real one first, for that is what is seen first; then the others, by how near they are to it
     const todo = want.slice().sort((a, b) => Math.abs(a.t - last.t) - Math.abs(b.t - last.t));
     const pull = async () => { while (todo.length) { const p = todo.shift(); if (left()) throw LEFT;
       try { await make(p); } catch (e) { if (e === LEFT) throw e; if (p.real) wrong = e; else { say({ ahead: e.message, code: e.code || 0 }); for (let i = todo.length - 1; i >= 0; i--) if (!todo[i].real) todo.splice(i, 1); } }
       moves(false); } };
     await Promise.all([pull(), pull()]); moves(true);
-    if (!left()) say({ done: true, fault: wrong ? wrong.message : "" });
+    if (!left()) { say({ done: true, fault: wrong ? wrong.message : "" }); if (early.size || want.some(p => !q.have.pics.includes(p.k))) await keep(q.view.name); }
   } catch (e) { if (e !== LEFT && !left()) say({ fault: e.message || String(e), code: e.code || 0 }); }
 }
-if (typeof importScripts === "function") onmessage = e => { asked = e.data.n; if (e.data.frames) answer(e.data); };
+if (typeof importScripts === "function") onmessage = e => { if (e.data.kept) return void before(e.data); asked = e.data.n; if (e.data.frames) answer(e.data); };
 else module.exports = { SOLID, FAINT, rainViewer, rainbow, squares, smooth, softer, kinds, cells, movement, drift, ground, part, level };

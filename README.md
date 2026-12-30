@@ -199,7 +199,8 @@ from and to, and how long is left until then. It stays there until it is closed.
 Summary has a line on it until it is over. The tablet looks for storms every three hours while it is on the internet, whether Solar shows or not, and away from it the last forecast stands,
 for three days. It says when that is from. Another device's browser has the line on the Summary, not the warning.
 
-The radar and the satellite are fetched while they are looked at, and again every few minutes for as long as they are.
+The satellite is fetched while it is looked at, and again every few minutes for as long as it is. The radar too; and while Tropo is in front on a Wi-Fi that costs nothing, every ten minutes
+without being looked at, so that it is there when its page is opened. What was worked out of it is kept, a day at most: after a restart the page begins with that, says how old it is, and fetches only what is new.
 
 **Where you are** is on the wind, the sea, the radar and the satellite: a blue dot, as on the other maps, that says "You". It goes by whichever GPS has a
 position ([above](#where-you-are)). When none has one any more it is a ring, where you were last, and the page says how long ago that was.
