@@ -260,7 +260,7 @@ class Fields:
         """Why it didn't come, for the page; and it isn't asked again for a while"""
         say, rest = str(e), APART_S
         if not isinstance(e, WeatherError):
-            say, rest = "The answer isn't what it was: Tropo has to learn to read it again", 1800
+            say, rest = ("NOAA's CoastWatch" if key == "algae" else "Open-Meteo") + " has changed how it answers, so Tropo needs an update", 1800
             print("%s: %r" % (key, e), flush=True)
         elif e.code == 429:                     # (it says which: so many in a minute, in an hour, in a day)
             rest = 6 * 3600 if "aily" in e.said else 1800 if "ourly" in e.said else APART_S

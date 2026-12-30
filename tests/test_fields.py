@@ -123,11 +123,11 @@ class TestFields(unittest.TestCase):
         sky.down = {"wind"}
         f.map_get("wind", "i")
         v = f.view("wind", "i")
-        self.assertEqual((v["error"], list(v["maps"])), ("Open-Meteo doesn't give it now (HTTP 503)", ["i"]))         # what was there stands
+        self.assertEqual((v["error"], list(v["maps"])), ("Open-Meteo isn't working right now (HTTP 503)", ["i"]))         # what was there stands
         for bad in (b"[]", b"{}", b"no", b'[{"hourly": {}}]', b'{"hourly": {"time": []}}'):
             with mock.patch.object(weather, "fetch", lambda *a, bad=bad, **k: (bad, {})), mock.patch("builtins.print"):
                 f.map_get("wind", "i")
-            self.assertIn("isn't what it was", f.error["wind"])
+            self.assertIn("Open-Meteo has changed how it answers", f.error["wind"])
 
     def test_two_maps_in_a_minute(self):
         """More places than anybody gets in a minute: the second map waits for the next one, and a spot that is picked meanwhile doesn't. When there is
@@ -204,7 +204,7 @@ class TestFields(unittest.TestCase):
         for sky.inland in (None, "No data is available for this location"):
             f.rest.clear()
             f.place_get("sea", -38.45, 175.9)
-            self.assertEqual(f.place("sea", -38.45, 175.9)["error"], "There is no forecast of the sea there")
+            self.assertEqual(f.place("sea", -38.45, 175.9)["error"], "There is no sea forecast for that place")
         self.net["online"] = False
         f = fields.Fields()
         self.assertTrue(f.place("air", -36.83, 175.70)["data"] and not f.place("air", -36.83, 175.70)["busy"])
@@ -250,7 +250,7 @@ class TestFields(unittest.TestCase):
         f.index.clear()
         with mock.patch("builtins.print"):
             f.algae_get()
-        self.assertIn("isn't what it was", f.error["algae"])
+        self.assertIn("CoastWatch has changed how it answers", f.error["algae"])
 
     def test_what_is_read(self):
         def at(t0, speed, way=None, gust=None, unit="km/h"):

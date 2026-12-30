@@ -185,7 +185,7 @@ class TestBoardsPage(unittest.TestCase):
         pg.evaluate("go('s-more')")
         pg.locator('#s-more a[data-go="s-tbfw"]').tap()
         self.until(pg, "document.getElementById('bd-new').textContent.startsWith('Newest: 29 December')", 10)
-        self.assertEqual((text("state"), text("how"), pg.locator("#bd-go").is_disabled()), ("No radio connected", "Plug it in with a USB-C cable that carries data, then pick which radio it is.", True))
+        self.assertEqual((text("state"), text("how"), pg.locator("#bd-go").is_disabled()), ("No radio connected", "Plug it in with a USB-C cable that carries data, then choose which radio it is.", True))
         self.assertIn("\u201cThe T-Beam on the tablet's Bluetooth\u201d", text("new"))
         keep("none")
         b = pretend_board.Board(h.files, inside=(0, 8), board="T-DECK")

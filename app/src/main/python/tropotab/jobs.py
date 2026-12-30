@@ -48,7 +48,7 @@ def tool(panel):
     def run(job, *args, timeout=panel.JOB_TIMEOUT_S):
         tools = panel.fw_store.tools_dir()
         if tools is None:
-            raise panel.JobError("The tablet has no Tropo build yet: connect it to the internet and tap Check now")
+            raise panel.JobError("There is no firmware on the tablet yet. Connect to the internet, then tap Check for updates in More > DM-32UV firmware")
         with _lock:
             if _now["runs"] and _now["tools"] != tools:
                 tools = _now["tools"]           # a newer build came while others of this job run: all with the same
@@ -100,6 +100,6 @@ def tool(panel):
         if got.get("error"):
             raise panel.JobError(got["error"], code=got.get("code"))
         if got.get("result") is None:
-            raise panel.JobError("The radio tool stopped (exit %s)" % code)
+            raise panel.JobError("The radio's program stopped (%s)" % code)
         return got["result"]
     return run

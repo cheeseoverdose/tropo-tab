@@ -20,14 +20,18 @@
 +      <button class="primary wide" id="u-checkin" data-dm32>Check in for mail</button>
 +      <p class="note dm32note">Connect the radio to check in.</p>
        <p class="note center" id="u-mailnote" style="margin:6px 0 14px"></p>
-@@ -609,5 +609,5 @@
+@@ -609,7 +609,7 @@
        <button class="primary wide" id="k-new">New message</button>
 -      <a href="#" class="ap-link" id="k-tomap" data-go="s-aprs">Stations heard, on the map ›</a>
 +      <a href="#" class="ap-link" id="k-tomap" data-go="s-aprs">See stations on the map ›</a>
        <div class="list" id="k-clist"></div>
 -      <p class="note" id="k-cnone">Text messages with other APRS stations, through the radio's APRS<span class="w-dm32"> (its frequency and callsign in Tools &gt; APRS)</span><span class="w-lily">, which goes over its link</span>. They <span class="w-dm32">work with packet off too, and </span>stay here<span class="w-dm32">: the radio keeps the last 8</span>.</p>
+-    </div>
+-    <div class="card pickone" id="k-pick"><p class="note" style="margin:0">Pick a conversation, or start a new one.</p></div>
 +      <p class="note" id="k-cnone">Text messages to and from other APRS stations<span class="w-lily">, over the radio's link</span>. They are kept here<span class="w-dm32">; the radio itself keeps only the last 8</span>.</p>
-     </div>
++    </div>
++    <div class="card pickone" id="k-pick"><p class="note" style="margin:0">Choose a conversation, or start a new one.</p></div>
+     <div class="card" id="k-thread" hidden>
 @@ -617,10 +617,10 @@
          <h2 id="k-tt" style="margin:0;text-align:right;text-transform:none;letter-spacing:0;font-size:18px;color:var(--fg)"></h2></div>
 -      <label class="field" id="k-tofield" hidden><span>To: a callsign with its SSID, like ZL1ABC-7</span><input id="k-to" type="text" autocapitalize="characters" autocomplete="off" spellcheck="false" placeholder="ZL1ABC-7"></label>
@@ -86,6 +90,11 @@
 +          <div class="card" style="padding:14px 14px 4px" id="mh-heldcard" hidden><h2 style="margin-bottom:4px">Kept at home</h2>
 +            <p class="note" style="margin:0 0 6px">These stay in Gmail and are not sent by radio.</p><div class="mlist" id="mh-held"></div></div>
            <div class="card" style="padding:14px 14px 4px" id="mh-sentcard" hidden><h2 style="margin-bottom:4px">From the field</h2><div class="mlist" id="mh-sent"></div></div>
+@@ -693,3 +693,3 @@
+       </div>
+-      <div class="card pickone" id="ml-pick"><p class="note" style="margin:0">Pick an email to read it here.</p></div>
++      <div class="card pickone" id="ml-pick"><p class="note" style="margin:0">Choose an email to read it here.</p></div>
+       <div class="card" id="ml-read" hidden>
 @@ -702,3 +702,3 @@
          <div id="ml-rmore" hidden style="margin-top:10px"><p class="note" id="ml-rmoret" style="margin:0 0 8px"></p><button class="wide" id="ml-rrest"></button></div>
 -        <div class="row" style="margin-top:12px"><button class="primary" id="ml-reply">Reply</button><button id="ml-rapprove" hidden>Approve the sender</button><button class="danger" id="ml-rdel">Delete</button></div>
@@ -309,16 +318,23 @@
 -        <p class="note">With the programming cable in the radio, the tablet copies its track, waypoints and courses by itself: the first time all of it, then only what's new.</p>
 +        <p class="note">The tablet copies the radio's tracks, waypoints and courses whenever it is connected.</p>
        </details>
-@@ -945,3 +936,3 @@
+@@ -945,4 +936,4 @@
            <ol class="steps">
 -            <li>Do this on a computer that has the T-Deck's card in it, with this page open in its browser (on the tablet: More &gt; The tablet &gt; Other devices). Or put the card in the tablet's own slot, and press Load on the tablet.</li>
+-            <li>Press the green button. On the card, open <b>maps</b> and pick the <b>sea</b> folder.</li>
 +            <li>Do this on a computer that has the T-Deck's card in it, with this page open in its browser (on the tablet: More &gt; Tablet &gt; Other devices). Or put the card in the tablet's own slot, and press Load on the tablet.</li>
-             <li>Press the green button. On the card, open <b>maps</b> and pick the <b>sea</b> folder.</li>
-@@ -967,3 +958,3 @@
++            <li>Press the green button. On the card, open <b>maps</b> and choose the <b>sea</b> folder.</li>
+             <li>The browser asks if you want to upload the files: say yes. They only go to the tablet.</li>
+@@ -967,6 +958,6 @@
            <ol class="steps">
 -            <li>Do this on a computer that has the T-Deck's card in it, with this page open in its browser (on the tablet: More &gt; The tablet &gt; Other devices). Or put the card in the tablet's own slot, and press Load on the tablet.</li>
+-            <li>Press the green button. On the card, open <b>maps</b> and pick the <b>aerial</b> folder.</li>
 +            <li>Do this on a computer that has the T-Deck's card in it, with this page open in its browser (on the tablet: More &gt; Tablet &gt; Other devices). Or put the card in the tablet's own slot, and press Load on the tablet.</li>
-             <li>Press the green button. On the card, open <b>maps</b> and pick the <b>aerial</b> folder.</li>
++            <li>Press the green button. On the card, open <b>maps</b> and choose the <b>aerial</b> folder.</li>
+             <li>The browser asks if you want to upload the files: say yes. They only go to the tablet.</li>
+-            <li>Only their overview comes here (zooms up to 13): all of them would fill the tablet. Leave this page open meanwhile. If it stops, pick the same folder again and it carries on.</li>
++            <li>Only their overview comes here (zooms up to 13): all of them would fill the tablet. Leave this page open meanwhile. If it stops, choose the same folder again and it carries on.</li>
+           </ol>
 @@ -1003,22 +994,19 @@
  <section id="s-more" data-title="More">
 -  <h3 class="grp">Reference</h3>
@@ -410,9 +426,11 @@
 +      <label class="field" style="margin:10px 0 0"><span>Uplink tone (Hz, empty for none)</span><input id="sd-tone" type="text" inputmode="decimal" placeholder="67.0" autocomplete="off"></label>
 +      <div class="btns"><button class="primary" id="sd-minesave">Save</button><button id="sd-minedel">Remove</button></div>
      </details>
-@@ -1106,3 +1091,3 @@
-     <div class="seg five" id="st-seg" style="margin-top:0"><button data-v="fm">FM</button><button data-v="linear">Linear</button><button data-v="digi">Packet</button><button data-v="pic">Pictures</button><button data-v="all">All</button></div>
+@@ -1105,4 +1090,4 @@
+   <div class="card">
+-    <div class="seg five" id="st-seg" style="margin-top:0"><button data-v="fm">FM</button><button data-v="linear">Linear</button><button data-v="digi">Packet</button><button data-v="pic">Pictures</button><button data-v="all">All</button></div>
 -    <div class="check" style="border-top:0;padding-top:2px"><span>Working ones only<small>Heard by an operator in the last 3 days, by AMSAT's status page.</small></span><input id="st-working" type="checkbox"></div>
++    <div class="seg3" id="st-seg"><button data-v="fm">FM</button><button data-v="linear">Linear</button><button data-v="digi">Packet</button><button data-v="pic">Pictures</button><button data-v="all">All</button></div>
 +    <div class="check" style="border-top:0;padding-top:2px"><span>Only working satellites<small>Reported heard in the last 3 days (AMSAT)</small></span><input id="st-working" type="checkbox"></div>
      <div class="list" id="st-list"></div>
 @@ -1112,9 +1097,9 @@
@@ -476,13 +494,17 @@
 -        its own beacons too.</p>
 -      <p class="note w-lily">It goes over the link, on the link's channel. The suffix and the weather you pick stay set on the
 -        radio, for the beacons it sends by itself too (their text and how often: the radio's own page).</p>
-+      <p class="note w-dm32">The radio tunes to its APRS frequency, waits for a clear channel, sends, then goes back to your channel. The suffix and weather you pick here stay set on the radio.</p>
-+      <p class="note w-lily">It goes over the link. The suffix and weather you pick here stay set on the radio. Its beacon text and timing are on the radio's own page.</p>
++      <p class="note w-dm32">The radio tunes to its APRS frequency, waits for a clear channel, sends, then goes back to your channel. The suffix and weather you choose here stay set on the radio.</p>
++      <p class="note w-lily">It goes over the link. The suffix and weather you choose here stay set on the radio. Its beacon text and timing are on the radio's own page.</p>
      </div>
-@@ -1203,3 +1182,2 @@
+@@ -1203,5 +1182,4 @@
      <p class="note" id="k-note"></p>
 -    <p class="note dm32note"><span class="w-dm32">Packet needs the radio on the cable: it is the modem.</span><span class="w-lily">Packet needs the radio on the cable: its link carries it.</span></p>
-   </div>
+-  </div>
+-  <div class="tabs4" id="k-tabs">
++  </div>
++  <div class="seg3" id="k-tabs">
+     <button data-k="term" class="on">Terminal</button>
 @@ -1209,3 +1187,3 @@
      <button data-k="heard">Heard</button>
 -    <button data-k="set">Setup</button>
@@ -697,13 +719,17 @@
 -    <p class="note dm32note">Writing needs the DM-32UV on the programming cable. Your changes are kept here meanwhile.</p>
 +    <p class="note dm32note">Connect the DM-32UV to write to it. Your changes are kept here.</p>
      <div class="btns" id="ce-acts"><button class="primary" id="ce-write" data-dm32>Write to the radio</button><button class="danger" id="ce-discard">Discard changes</button></div>
-@@ -1461,4 +1438,4 @@
+@@ -1461,7 +1438,7 @@
      <div class="btns"><button data-go="s-cp">Backups</button><a class="btn" id="ce-rf" data-dm32 href="/editor/codeplug/" target="_blank" rel="noopener">RadioFoundry's editor</a></div>
 -    <p class="note" id="ce-none" hidden>No codeplug on the tablet yet: plug the radio in with the programming cable and switch it on. The tablet backs it up by itself, and it opens here.</p>
 -    <p class="note" id="ce-how">Your changes stay on the tablet until you write them. The tablet backs up what's on the radio first, so you can go back. Writing leaves the radio's own settings as the radio has them.</p>
 +    <p class="note" id="ce-none" hidden>Nothing here yet. Connect the DM-32UV and switch it on: its codeplug is copied here by itself.</p>
 +    <p class="note" id="ce-how">Changes stay here until you write them to the radio. The radio is backed up first, so you can go back.</p>
    </div>
+   <div id="ce-body" hidden>
+-    <div class="seg five" id="ce-seg"><button data-k="channels">Channels</button><button data-k="zones">Zones</button><button data-k="contacts">Contacts</button><button data-k="lists">Groups</button><button data-k="radio">Radio</button></div>
++    <div class="seg3" id="ce-seg"><button data-k="channels">Channels</button><button data-k="zones">Zones</button><button data-k="contacts">Contacts</button><button data-k="lists">Groups</button><button data-k="radio">Radio</button></div>
+     <div class="msplit">
 @@ -1483,3 +1460,3 @@
    <div class="card">
 -    <h2>The radio's codeplug</h2>
@@ -1061,6 +1087,11 @@
 -  $("rx-vt").textContent = (p.sent ? "Sent: " : "Heard: ") + p.mode + ", " + new Date(p.time * 1000).toLocaleString() +
 +  $("rx-vt").textContent = (p.sent ? "Sent: " : "Heard: ") + p.mode + ", " + new Date(p.time * 1000).toLocaleString("en-NZ", { dateStyle: "medium", timeStyle: "short" }) +
      (p.complete ? "" : p.sent ? " (stopped partway)" : " (part: the signal went)");
+@@ -2426,3 +2401,3 @@
+   try { const j = await api("/api/received/" + rxSel + "/use", { body: {} });
+-    go("s-send"); await loadPhotos(j.id); toast("Added to your photos: pick a mode and send"); }
++    go("s-send"); await loadPhotos(j.id); toast("Added to your photos. Choose a mode and send"); }
+   catch (e) { toast(e.message); } };
 @@ -2437,6 +2412,6 @@
    const tx = radio && live && r.radio_tx === "sending";
 -  const head = live ? (tx ? "Sending " : "Receiving ") + r.mode : "Listen for pictures";
@@ -1125,7 +1156,7 @@
 @@ -2627,3 +2601,3 @@
    hid($("g-sel"), sel); hid($("g-selall"), !sel); hid($("g-selbar"), !sel);
 -  txt($("g-seln"), !sel ? "" : n ? nDays(n) + " picked" : "Pick days, or a whole month");
-+  txt($("g-seln"), !sel ? "" : n ? nDays(n) + " picked" : "Pick days or months");
++  txt($("g-seln"), !sel ? "" : n ? nDays(n) + " chosen" : "Choose days or months");
    txt($("g-selall"), n && n === gpsDays.length ? "Select none" : "Select all");
 @@ -2643,3 +2617,3 @@
    const n = days.length, one = n === 1, L = drawGpsLink.L || {};
@@ -1173,21 +1204,23 @@
 @@ -2876,9 +2849,9 @@
    sea: { layer: "Sea floor", done: "The sea floor is on the tablet",
 -    what: "The map you made for the T-Deck: depth contours, reefs, bays and the areas closed to fishing, on the GPS and APRS maps here too.",
-+    what: "Depth contours, reefs, bays and areas closed to fishing: the map you made for the T-Deck.",
-     none: "No sea floor map in that folder: on the T-Deck's card, open maps and pick sea",
+-    none: "No sea floor map in that folder: on the T-Deck's card, open maps and pick sea",
 -    remove: "Remove the sea floor map from the tablet? The one on the T-Deck's card stays." },
++    what: "Depth contours, reefs, bays and areas closed to fishing: the map you made for the T-Deck.",
++    none: "No sea floor map in that folder: on the T-Deck's card, open maps and choose sea",
 +    remove: "Remove the sea floor map from the tablet? The memory card keeps its copy." },
    aerial: { layer: "Aerial photos", done: "The aerial photos are on the tablet",
 -    what: "The aerial photos you made for the T-Deck, as an overview: closer in than about 1 : 20 000 the topo map shows.",
-+    what: "The aerial photos you made for the T-Deck, as an overview. Closer in you see the topo map.",
-     none: "No aerial photos in that folder: on the T-Deck's card, open maps and pick aerial",
+-    none: "No aerial photos in that folder: on the T-Deck's card, open maps and pick aerial",
 -    remove: "Remove the aerial photos from the tablet? Those on the T-Deck's card stay." },
++    what: "The aerial photos you made for the T-Deck, as an overview. Closer in you see the topo map.",
++    none: "No aerial photos in that folder: on the T-Deck's card, open maps and choose aerial",
 +    remove: "Remove the aerial photos from the tablet? The memory card keeps its copy." },
  };
 @@ -2892,3 +2865,3 @@
      txt($(id + "-st"), mine ? "Loading" : half ? "Not finished" : here ? "On the tablet" : "Not on the tablet");
 -    txt($(id + "-what"), here ? "On the map, tap the layer's name (top left) and pick " + P.layer + ". " + mb(s.bytes) + " on the tablet." : P.what);
-+    txt($(id + "-what"), here ? "To see it, tap the layer button at the top left of the map and pick " + P.layer + ". It takes " + mb(s.bytes) + "." : P.what);
++    txt($(id + "-what"), here ? "To see it, tap the layer button at the top left of the map and choose " + P.layer + ". It takes " + mb(s.bytes) + "." : P.what);
      const box = $(id + "-lines"); box.textContent = "";
 @@ -2897,3 +2870,3 @@
      txt($(id + "-warn"), j.read_only ? "The tablet's SD card is read-only: a map can't be kept on it." : half ?
@@ -1233,7 +1266,7 @@
 +    note = st.listen ? "Over the link, as " + (st.term_call || st.call) + "." :
 +      !st.rx ? "Not hearing anything. Put the radio on an FM channel and close Tools > SSTV." :
 +      st.can_send ? "On the radio's channel" + (st.narrow ? " (12.5 kHz)" : "") + ", as " + (st.term_call || st.call) + "." :
-+      "Receive only. To send, pick an FM simplex channel in the amateur band.";
++      "Receive only. To send, choose an FM simplex channel in the amateur band.";
      note += " Heard " + st.heard + ", sent " + st.sent + (st.dropped ? ", unsent " + st.dropped : "") + (st.lost ? ", lost " + st.lost : "") + ".";
 @@ -3065,2 +3038,3 @@
    txt($("k-note"), note);
@@ -1314,7 +1347,7 @@
    for (const z of ["small", "medium", "large"]) txt($("d-z-" + z), "about " + dur2(L.photo[z].air_s));
 -  txt($("d-lim"), "A photo is shrunk to the size picked. Any other file can be " + Math.round(L.file / 1024) + " KB (packed) at most, about " + dur2(L.file_s) +
 -    " on the air. Nothing of yours is on the air more than " + (L.air_s / 60) + " minutes: a file stops by itself before that. Nothing is encrypted, and every piece begins with your callsign.");
-+  txt($("d-lim"), "Photos are shrunk to the size you pick. Other files: up to " + Math.round(L.file / 1024) + " KB, about " + dur2(L.file_s) +
++  txt($("d-lim"), "Photos are shrunk to the size you choose. Other files: up to " + Math.round(L.file / 1024) + " KB, about " + dur2(L.file_s) +
 +    " on the air. Sending always stops within " + (L.air_s / 60) + " minutes. Nothing is encrypted.");
    drawDmTest(j.test, s, L);
 @@ -3325,11 +3300,10 @@
@@ -1386,7 +1419,7 @@
 -  txt($("t-lim"), "A photo is shrunk to the size picked. " + (lily && !(st && st.radio) ? "" : "Any other file can be " + Math.round(L.file / 1024) + " KB at most " +
 -    (lily ? (s.to && s.to !== "QST" ? "to " + s.to : "to a station not heard yet") + " now" : "through this radio") + ", about " + dur2(L.file_s) +
 -    " on the air. ") + "One message or file is never on the air more than " + (L.air_s / 60) + " minutes in all: it stops by itself before that. Nothing is encrypted, and every burst begins with both callsigns.");
-+  txt($("t-lim"), "Photos are shrunk to the size you pick. " + (lily && !(st && st.radio) ? "" : "Other files" + (lily ? s.to && s.to !== "QST" ? " to " + s.to : " to a station not heard yet" : "") + ": up to " + Math.round(L.file / 1024) + " KB, about " + dur2(L.file_s) +
++  txt($("t-lim"), "Photos are shrunk to the size you choose. " + (lily && !(st && st.radio) ? "" : "Other files" + (lily ? s.to && s.to !== "QST" ? " to " + s.to : " to a station not heard yet" : "") + ": up to " + Math.round(L.file / 1024) + " KB, about " + dur2(L.file_s) +
 +    " on the air. ") + "Sending always stops within " + (L.air_s / 60) + " minutes. Nothing is encrypted.");
    const c = st && st.coming;
 @@ -3506,7 +3479,7 @@
@@ -1692,7 +1725,7 @@
 -$("f-cable").onclick = () => api("/api/link/close?any=1", { body: {} }).then(() => { toast("The cable is back with the bridge"); rLoad(); })
 +$("f-cable").onclick = () => api("/api/link/close?any=1", { body: {} }).then(() => { toast("The cable is free again"); rLoad(); })
    .catch(e => toast(e.message));
-@@ -4357,8 +4327,8 @@
+@@ -4357,17 +4327,17 @@
    fetch("/api/firmware/stock", { method: "POST", body: fd, headers: { "X-Tropo": "1" } })
 -    .then(r => r.json().catch(() => ({ error: "The tablet didn't take it (HTTP " + r.status + ")" }))).then(j => {
 +    .then(r => r.json().catch(() => ({ error: "It didn't load (HTTP " + r.status + ")" }))).then(j => {
@@ -1704,13 +1737,18 @@
 -$("f-stockdel").onclick = async () => await ask("Remove your stock file from the tablet?", "Remove", true) &&
 +$("f-stockdel").onclick = async () => await ask("Remove Baofeng's file from the tablet?", "Remove", true) &&
    api("/api/firmware/stock", { method: "DELETE" }).then(rLoad).catch(e => toast(e.message));
-@@ -4369,5 +4339,5 @@
+ // Codeplug
+-const REASON = { "automatic": "automatic", "by hand": "by hand", "before a restore": "before a restore",
+-  "before a firmware update": "before an update", "before the editor": "before the editor" };
++const REASON = { "automatic": "Automatic", "by hand": "By hand", "before a restore": "Before a restore", "before a firmware update": "Before an update",
++  "before the editor": "Before the editor", "written by the editor": "Written by the editor" };
+ function drawCp() {
    const c = RC, list = c.backups, br = c.bridge || {};
 -  txt($("c-radio"), c.connected ? "on the cable" : c.radio ? "not connected (its backups below)" : "not connected");
 +  txt($("c-radio"), c.connected ? "Connected" : "Not connected");
    txt($("c-checked"), br.checked ? ago(Date.now() / 1000 - br.checked) + (br.error ? ": " + br.error : "") : "–");
 -  txt($("c-count"), list.length ? list.length + (list.length === 1 ? " backup" : " backups") : "none");
-+  txt($("c-count"), list.length ? list.length + (list.length === 1 ? " backup" : " backups") : "None");
++  txt($("c-count"), list.length ? String(list.length) : "None");
    const editorHas = c.cable === "editor";
 @@ -4391,4 +4361,4 @@
    if (sel) {
@@ -1765,6 +1803,11 @@
 -    ceField("Name, 16 letters at most", '<input id="cf-name" type="text" maxlength="16" autocomplete="off" value="' + esc(c.name) + '">') +
 +    ceField("Name (up to 16 letters)", '<input id="cf-name" type="text" maxlength="16" autocomplete="off" value="' + esc(c.name) + '">') +
      '<div class="seg" id="cf-mode"><button data-v="fm">FM</button><button data-v="dmr">DMR</button></div>' +
+@@ -4539,3 +4509,3 @@
+       R.power.map((p, i) => ceOpt(i, p, c.power === null ? "" : c.power)).join("") + "</select>") +
+-    ceField("Time-out", '<select id="cf-tot">' + [0, 30, 60, 90, 120, 180, 240, 300, 600].map(s => ceOpt(s, s ? s + " s" : "The radio's", c.tot)).join("") +
++    ceField("Time-out", '<select id="cf-tot">' + [0, 30, 60, 90, 120, 180, 240, 300, 600].map(s => ceOpt(s, s ? s + " s" : "The radio's setting", c.tot)).join("") +
+       (![0, 30, 60, 90, 120, 180, 240, 300, 600].includes(c.tot) ? ceOpt(c.tot, c.tot + " s", c.tot) : "") + "</select>") + "</div>" +
 @@ -4558,3 +4528,3 @@
      try { const tx = ceMhz("cf-tx", "Transmit"); if (!cf("cf-rxonly").checked && !R.ham.some(([lo, hi]) => tx >= lo && tx <= hi))
 -      t = "Transmit is outside New Zealand's 2 m and 70 cm amateur bands: an amateur licence doesn't cover sending there. Tick Receive only unless you're licensed for it."; } catch (e) {}
@@ -1893,6 +1936,21 @@
 -const SENT_STATE = { "at home": "At home, going out", mailed: "Mailed ✓", failed: "Didn't go" };
 +const SENT_STATE = { "at home": "Going out from home", mailed: "Mailed ✓", failed: "Didn't go" };
  function drawMail() {
+@@ -5046,3 +5016,3 @@
+   for (const m of j.inbox) {
+-    const bits = ["Fetched", ...attsText(m.atts), kb(m.bytes), Math.round(m.air_s) + " s"];
++    const bits = ["Fetched", ...attsText(m.atts), kb(m.bytes), Math.round(m.air_s) + " s on the air"];
+     if (m.more) bits.push((j.rest.includes(m.num) ? "the rest comes next time" : "more at home"));
+@@ -5055,3 +5025,3 @@
+     const bits = [first ? "Comes first next time ✓" : "Waits in Gmail", ...(x.photo ? ["photo"] : []), ...(x.file ? ["file"] : []),
+-      kb(x.bytes), x.air_s + " s"];
++      kb(x.bytes), x.air_s + " s on the air"];
+     mlRow(ib, { who: x.from, subject: x.subject, sub: bits.join(" · "), click: () => wantFirst(x.num, !first) });
+@@ -5067,3 +5037,3 @@
+     mlRow(ob, { who: "To " + (m.rcpt[0] || "") + (m.rcpt.length > 1 ? " +" + (m.rcpt.length - 1) : ""), t: m.t, subject: m.subject,
+-      sub: ["Goes at the next check-in", ...attsText(m.atts), Math.round(m.air_s) + " s"].join(" · "),
++      sub: ["Goes at the next check-in", ...attsText(m.atts), Math.round(m.air_s) + " s on the air"].join(" · "),
+       sel: ML.open && ML.open.id === m.id && ML.pane === "read", click: () => mailOpen(m.id) });
 @@ -5105,3 +5075,3 @@
  async function wantFirst(num, on) {
 -  try { await api("/api/mail/want", { body: { num, on } }); toast(on ? "It comes first at the next check-in (tap again: in its turn)" : "It comes in its turn"); mailLoad(true); }
@@ -1913,6 +1971,11 @@
 -    "On: the radio stays on the mail channel, listening for your field station's check-ins.");
 +    "On. The radio stays on the mail channel, listening for your field station.");
    txt($("mr-last"), live ? "Now" : l && l.t ? when(l.t) + " · " + (l.frames || 0) + " frames, " + mmss(l.tx_s || 0) +
+@@ -5171,3 +5141,3 @@
+   txt($("ml-raddr"), m.box === "in" || m.box === "wait" || m.box === "held" ? (m.name && m.name !== m.frm ? m.frm : "") : "");
+-  txt($("ml-rcame"), m.box === "in" ? "Came " + when(m.t_box) + " in " + Math.round(m.air_s) + " s" :
++  txt($("ml-rcame"), m.box === "in" ? "Came " + when(m.t_box) + ", " + Math.round(m.air_s) + " s on the air" :
+     m.box === "out" ? "Goes at the next check-in" : m.box === "sent" ? (SENT_STATE[m.state] || m.state) :
 @@ -5199,3 +5169,3 @@
      txt($("ml-rmoret"), "The rest of this email, " + m.more.toLocaleString() + " more characters, is still at home.");
 -    txt($("ml-rrest"), asked ? "It comes at the next check-in" : "Get the rest next check-in · about " + Math.max(3, Math.round(Math.min(m.more, 1500) * 0.6 / BPS + 1)) + " s");
@@ -1956,7 +2019,7 @@
 -    (role === "home" ? "This station keeps its radio in data mode to answer. " : "") + "Not through a relay. It hasn't been on the air yet: FM packet is the proven way." :
 -    "FM packet: the check-in goes as 1200 baud packet on the mail channel below. Both Pis set the same here.");
 +  txt($("ms-linknote"), KIND.lily ? (l70 ? "Mail goes over the link. Your other station needs the same kind of radio, on the same channel. Each station's SSID here must match its radio's." :
-+    "Mail is set to go by " + (dmr ? "DMR data" : "FM packet") + ", which this radio doesn't have. Pick the link.") :
++    "Mail is set to go by " + (dmr ? "DMR data" : "FM packet") + ", which this radio doesn't have. Choose the link.") :
 +    l70 ? "Mail goes over the 70 cm link (432.650 MHz unless you changed it). Set both stations to it. Each station's SSID here must match its radio's (Tools > APRS > SSID). It is slower than FM packet, can't go through a relay, and hasn't been tried on the air yet." :
 +    dmr ? "Mail goes over DMR. Put both radios on the same DMR simplex channel, and set both stations to DMR data. It can't go through a relay, and hasn't been tried on the air yet." :
 +    "Mail goes as 1200 baud packet on the mail channel below. Set both stations the same.");

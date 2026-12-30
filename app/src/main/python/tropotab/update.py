@@ -44,8 +44,7 @@ def _open(url, accept, what="Tropo Tab"):
     try:
         return urllib.request.urlopen(q, timeout=60)
     except urllib.error.HTTPError as e:
-        raise UpdateError("There's no release of %s to be seen on GitHub (while its repository is private, only you "
-                          "can see one)" % what if e.code == 404 else "GitHub is busy. Try again later" if e.code in (403, 429) else
+        raise UpdateError("GitHub shows no release of %s. Try again later" % what if e.code == 404 else "GitHub is busy. Try again later" if e.code in (403, 429) else
                           "GitHub answered HTTP %d" % e.code)
     except (urllib.error.URLError, OSError) as e:
         raise UpdateError("Can't reach GitHub (%s)" % why(e))
@@ -114,7 +113,7 @@ class Updates:
     def put(name):
         """One that was fetched, put in: where Tropo has the tablet to itself"""
         if not re.fullmatch(r"tropo-tab-\d+\.apk", str(name)) or not os.path.isfile(os.path.join(droid.out_dir(), name)):
-            raise ValueError("There's no such update here")
+            raise ValueError("That update isn't on the tablet any more")
         try:
             droid.install(name)
         except OSError as e:

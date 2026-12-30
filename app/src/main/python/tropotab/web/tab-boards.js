@@ -40,7 +40,7 @@
       txt(e.lastChild, b.bytes ? (b.bytes / 1e6).toFixed(1) + " MB" + (b.here ? ", ready" : "") : ""); }
     txt($("bd-state"), run ? j.title : r ? nameOf(there) + " connected" : !B.cable.in ? "No radio connected" : !B.cable.allowed ? "Radio plugged in" : "Radio without Tropo");
     txt($("bd-how"), run ? "Leave the cable in." : r ? r.newest ? "Up to date (Tropo " + r.firmware + ")." : r.newest === false ? "It has Tropo " + r.firmware + ". An update is available." : "It has Tropo " + r.firmware + "." :
-      !B.cable.in ? "Plug it in with a USB-C cable that carries data, then pick which radio it is." : !B.cable.allowed ? "Android asks whether Tropo may use it. Tap OK." : "It has other firmware, or none. Pick which radio it is, then install.");
+      !B.cable.in ? "Plug it in with a USB-C cable that carries data, then choose which radio it is." : !B.cable.allowed ? "Android asks whether Tropo may use it. Tap OK." : "It has other firmware, or none. Choose which radio it is, then install.");
     const go_ = $("bd-go"); txt(go_, r && r.newest ? "Install again" : r ? "Update" : "Install on the " + nameOf(on)); go_.disabled = run || !B.cable.in || (!B.new && !B.online); go_.className = r && r.newest ? "" : "primary"; $("bd-look").disabled = run || B.looking;
     txt($("bd-new"), (B.new ? "Newest: " + day(B.new.date) + (B.new.subject ? ", \u201c" + B.new.subject + "\u201d." : ".") : B.looking ? "Checking\u2026" : B.online ? "" : "Connect to the internet once to download it.") + (B.error ? " " + B.error + "." : ""));
     txt($("mo-tbfw"), run ? "Installing\u2026" : r && r.newest === false ? "Update available" : "");

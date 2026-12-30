@@ -7,6 +7,9 @@
 /* Headings as they are written, a size up from the Pi's small capitals; and larger words under the bar's pictures */
 .card h2, h3.grp { font-size:15px; text-transform:none; letter-spacing:0; color:var(--dim2); } h3.grp { margin:2px 4px 8px; }
 @media (min-width: 580px) and (max-width: 999px) { nav button { font-size:12.5px; } }
+#st-seg { margin:0 0 4px; background:#141a1f; }              /* (tabs inside a card: a darker ground, or they have none) */
+/* A dot in a list says new: only there is it seen (the Pi's page has a grey one on every row); the codeplug's lists have none */
+.mlist .dot { background:none; } #ce-list .dot { display:none; }
 /* What folds is a row: its name, what there is of it now, and an arrow at the end that turns */
 .fold > summary, details.card > summary { display:flex; flex-wrap:nowrap; align-items:center; gap:12px; min-height:30px; font-size:16px; font-weight:600; color:var(--fg); text-transform:none; letter-spacing:0; cursor:pointer; list-style:none; }
 .fold > summary .h { flex:none; max-width:70%; font-size:16px; color:var(--fg); text-transform:none; letter-spacing:0; } .fold > summary .h::after, .fold[open] > summary .h::after { content:none; } .fold > summary .v { min-width:0; color:var(--dim); font-weight:400; } .fold > summary .v.good { color:var(--accent); } .fold > summary .v.warn { color:var(--warn); }

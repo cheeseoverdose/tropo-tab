@@ -172,7 +172,7 @@ class Boards:
 
     def install(self, board, anyway=False):
         if board not in BOARDS:
-            raise ValueError("Pick which radio it is")
+            raise ValueError("Choose which radio it is")
         try:
             self.panel.jobs.start("board", "Installing Tropo on the " + BOARDS[board][0], lambda job: self._work(job, board, anyway))
         except self.panel.Busy as e:

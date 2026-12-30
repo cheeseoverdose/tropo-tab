@@ -219,7 +219,7 @@ SERVER = [
     # Firmware, the map and the codeplug
     ("install the newest build (More > Firmware)", "update it in More > DM-32UV firmware"),
     ("update Tropo (More > Firmware)", "update it in More > DM-32UV firmware"),
-    ("The Pi has no Tropo build yet: connect it to the internet and tap Check now", "There is no firmware here yet. Connect to the internet and tap Check for updates"),
+    ("The Pi has no Tropo build yet: connect it to the internet and tap Check now", "There is no firmware on the tablet yet. Connect to the internet, then tap Check for updates in More > DM-32UV firmware"),
     ("update mode needs your stock firmware file on the Pi first (the codec comes from it)", "update mode needs Baofeng's firmware file first"),
     ("Update mode needs your stock firmware file on the Pi first (the codec comes from it)", "Update mode needs Baofeng's firmware file first"),
     ("The radio holds the contour map: Navigation settings > Contour lines draws them.", "The map is on the radio. Turn it on there in Navigation settings > Contour lines."),

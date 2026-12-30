@@ -40,7 +40,7 @@ def told(j):
     elif j.get("give_back") is True:
         droid.give_back()
     else:
-        raise ValueError("Not something the tablet does")
+        raise ValueError("The tablet can't do that")
 
 
 def routes(app, ok, door):

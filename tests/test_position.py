@@ -130,7 +130,7 @@ class TestPhone(unittest.TestCase):
         # (something else has the port at first: it is tried again)
         with socket.create_server((self.addr, self.port)):
             self.p.set(True)
-            self.assertTrue(until(lambda: "can't be listened on" in (self.p.why or "")))
+            self.assertTrue(until(lambda: "is in use" in (self.p.why or "")))
         self.assertTrue(until(self._open))
         self.assertIsNone(self.p.why)
         for _ in range(3):                                          # (and comes back)

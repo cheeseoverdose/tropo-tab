@@ -419,7 +419,7 @@ def tbeam(d, sim):
         # A code that isn't the T-Beam's, and the one that it shows then
         code = view("open")["code"]
         a = do(op="pair", address=v["addr"], code="%06d" % ((int(code) + 1) % 1000000))
-        assert a["error"] and "take that code" in a["error"] and not a["address"], a
+        assert a["error"] and "Wrong code" in a["error"] and not a["address"], a
         w = view("open")
         assert w["code"] != code and w["paired"] == "0", w
         t = time.monotonic()

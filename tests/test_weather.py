@@ -178,7 +178,7 @@ class TestFetched(unittest.TestCase):
         self.assertIsNone(w.sun_error)
         with mock.patch.object(weather, "fetch", lambda *a, **k: (b"[1, 2]", {})), mock.patch("builtins.print"):
             w.sun_look()
-        self.assertIn("answer has changed", w.sun_error)
+        self.assertIn("NOAA has changed how it answers", w.sun_error)
         self.assertIsNotNone(w.sun)                                 # what was there stands
 
     def test_the_radar(self):
@@ -193,7 +193,7 @@ class TestFetched(unittest.TestCase):
         self.assertIn("something unexpected", weather.Weather().radar()["error"])        # pictures from anywhere else aren't shown
         for bad in (b"{}", b"no", b'{"host": "https://a.rainviewer.com", "radar": {"past": [{"time": 1, "path": "/v2/../x?y"}]}}'):
             with mock.patch.object(weather, "fetch", lambda *a, bad=bad, **k: (bad, {})):
-                self.assertRegex(weather.Weather().radar()["error"], "^RainViewer (has changed how it works|sent something unexpected)")
+                self.assertRegex(weather.Weather().radar()["error"], "^RainViewer (has changed how it answers|sent something unexpected)")
         self.sky.down = {"rain"}
         self.assertIn("HTTP 503", weather.Weather().radar()["error"])
 

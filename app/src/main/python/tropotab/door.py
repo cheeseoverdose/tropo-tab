@@ -91,7 +91,7 @@ class Door:
         with self.lock:
             now = time.monotonic()
             if now < self.shut:
-                said = "Too many wrong ones: wait a minute, then use the new code the tablet shows."
+                said = "Too many wrong codes. Wait a minute, then type the new one from the tablet."
             elif hmac.compare_digest("".join(c for c in code if c.isdigit()), self.code):
                 self.wrong = 0
                 token = secrets.token_urlsafe(24)

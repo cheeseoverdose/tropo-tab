@@ -2,6 +2,7 @@
 # test_words.py - the Pi's pages in the tablet's words (tropotab/page.py): every sentence it changes is still there to be
 # changed, none that a person reads still speaks of a Pi they haven't got, and the scripts are still scripts.
 
+import ast
 import os
 import re
 import shutil
@@ -53,14 +54,36 @@ class TestWords(unittest.TestCase):
             self.assertEqual(left, [], "%s has changed under these edits: tools/page_diff.py says how to put them right" % name)
             self.assertEqual(page.patched(text, page.own(diff))[1] == [], False)
 
+    @staticmethod
+    def written():
+        """All that may reach the screen: the page with the tablet's scripts, and what the programs say"""
+        mine = os.path.join(TOP, "app", "src", "main", "python", "tropotab")
+        text = PAGE() + "".join(page.own(n) for n in sorted(os.listdir(os.path.join(mine, "web"))) if re.match(r"tab.*\.js$", n))
+        said = [now for _, now in page.SERVER]
+        for n in sorted(os.listdir(mine)):
+            if n.endswith(".py") and n != "page.py":
+                with open(os.path.join(mine, n), encoding="utf-8") as f:
+                    said += [x.value for x in ast.walk(ast.parse(f.read())) if isinstance(x, ast.Constant) and isinstance(x.value, str)]
+        return text, shown(text) + "\n" + "\n".join(said)
+
     def test_signposts(self):
         """Where a text sends one to a page under More, there is a page by that name"""
-        text = PAGE() + "".join(page.own(n) for n in sorted(os.listdir(os.path.join(TOP, "app", "src", "main", "python", "tropotab", "web"))) if re.match(r"tab.*\.js$", n))
+        text, says = self.written()
         there = set(re.findall(r'data-title="([^"$]+)"', text)) | set(re.findall(r'page\("\w+", "([^"]+)"', text)) | {"T-Beam by Bluetooth", "T-Beam and T-Deck firmware"}
-        said = set(re.findall(r"More (?:>|&gt;) ([A-Z][\w-]*(?: [A-Za-z][\w-]*)*)", shown(text) + "\n" + "\n".join(now for _, now in page.SERVER)))
+        said = set(re.findall(r"More (?:>|&gt;) ([A-Z][\w-]*(?: [A-Za-z][\w-]*)*)", says))
         self.assertGreaterEqual(len(said), 6)
         for s in said:
             self.assertTrue(any(s == t or s.startswith(t + " ") for t in there), "there is no page %s under More" % s)
+
+    def test_the_buttons_it_names(self):
+        """Where a text says to tap something, there is a button that says so"""
+        text, says = self.written()
+        there = set(re.sub(r"<[^>]+>", "", b).strip() for b in re.findall(r"<button\b[^>]*>(.*?)</button>", text, re.S)) - {""}
+        there |= {"Allow", "OK", "Load"}                                # (Android's own two; and a button whose words the script puts there)
+        said = set(re.findall(r"\b[Tt]ap ([A-Z][\w' -]*)", says))
+        self.assertGreaterEqual(len(said), 6)
+        for s in said:
+            self.assertTrue(any(s == b or s.startswith(b + " ") for b in there), "there is no button %s" % s)
 
     def test_nothing_speaks_of_the_pi(self):
         for name in FILES:

@@ -30,7 +30,7 @@ class Programs:
         with self.lock:
             os.makedirs(paths.BRIDGE_RUN, exist_ok=True)
             if not droid.program_start(name):
-                return 1, "", "Android didn't start it"
+                return 1, "", "Android didn't start it. Try again"
             end = time.monotonic() + wait
             while not worker.running(name) and time.monotonic() < end:
                 time.sleep(0.1)
@@ -39,7 +39,7 @@ class Programs:
     def stop(self, name):
         with self.lock:
             if not droid.program_stop(name):
-                return 1, "", "It didn't stop: close Tropo Tab and open it again"
+                return 1, "", "It didn't stop. Close Tropo Tab and open it again"
             # What it was doing is over: gone with it, as systemd clears a service's folder in /run
             folder = paths.BRIDGE_RUN if name == "bridge" else paths.SSTV_RUN
             shutil.rmtree(folder, ignore_errors=True)
@@ -271,7 +271,7 @@ class Panel:
         def api_tab_set():
             j = request.get_json(force=True) or {}
             if any(k.startswith("air") for k in j):
-                raise ValueError("No such setting: a T-Beam's Bluetooth has a page of its own")          # (/api/tab/air)
+                raise ValueError("That is set in More > T-Beam by Bluetooth")          # (/api/tab/air)
             if "boot" in j:
                 droid.at_boot(bool(j.pop("boot")))
             if j:

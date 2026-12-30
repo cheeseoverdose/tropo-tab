@@ -242,7 +242,7 @@ class Weather:
             self.sun_error = str(e)
             return
         except (KeyError, TypeError, ValueError, AttributeError) as e:
-            self.sun_error = "NOAA's answer has changed: Tropo has to learn to read it again"
+            self.sun_error = "NOAA has changed how it answers, so Tropo needs an update"
             print("The sun: %r" % e, flush=True)
             return
         self.sun, self.sun_error = sun, None
@@ -284,7 +284,7 @@ class Weather:
                 j = json.loads(data)
                 host, frames = str(j["host"]), sorted([int(f["time"]), str(f["path"])] for f in j["radar"]["past"])
             except (KeyError, TypeError, ValueError):
-                raise WeatherError("RainViewer has changed how it works, so Tropo needs an update")
+                raise WeatherError("RainViewer has changed how it answers, so Tropo needs an update")
             # (the page loads pictures from there: only from RainViewer's own, and only by a plain path)
             if not re.fullmatch(r"https://([\w-]+\.)*rainviewer\.com", host) and "TROPOTAB_RADAR" not in os.environ or \
                     any(not re.fullmatch(r"(/[\w.-]+)+", p) for _, p in frames):
@@ -353,7 +353,7 @@ class Weather:
                     self._bow_fault(e)
                     return None
                 except (KeyError, TypeError, ValueError):
-                    self._bow_fault(WeatherError("Rainbow Weather's answer has changed: Tropo has to learn to read it again"))
+                    self._bow_fault(WeatherError("Rainbow Weather has changed how it answers, so Tropo needs an update"))
                     return None
                 b.update(at=at, say="")
                 b.pop("rest", None)
