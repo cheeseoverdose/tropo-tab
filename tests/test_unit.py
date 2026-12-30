@@ -20,7 +20,7 @@ DM32 = os.access(os.path.join(FIRMWARE, "tests", "host", "navSim"), os.X_OK)
 UNITS = {"Auto": "whichever is connected", "DM-32UV": "2 m + 70 cm, FM and DMR", "T-Beam Supreme": "SX1262, 865 MHz", "T-Deck": "SX1262, 865 MHz",
          "T-Display P4": "SX1262, 433 MHz", "All": "show everything"}
 ANY = ["Band plans", "APRS", "Packet radio", "Mail", "Tablet"]           # whichever it is, and with none
-LILY = ["T-Beam by Bluetooth", "T-Beam and T-Deck firmware"]                  # a LilyGO radio's, and with none: what connects one, and what puts Tropo on it
+LILY = ["T-Beam by Bluetooth", "LilyGO firmware"]                  # a LilyGO radio's, and with none: what connects one, and what puts Tropo on it
 NO_RADIO = ["Repeater maps", "Satellites", "Callsign", "Headset jack"]            # a DM-32UV's, that do without one too
 OWN = ["DMR data", "DM-32UV firmware", "Codeplug", "Codeplug backups"]                                  # nobody else's
 # What can be seen: More's rows, the tabs of Messages, the ways to send a photo, the cards of Pictures; and the headings with nothing under them

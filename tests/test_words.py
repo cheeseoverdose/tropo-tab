@@ -69,7 +69,7 @@ class TestWords(unittest.TestCase):
     def test_signposts(self):
         """Where a text sends one to a page under More, there is a page by that name"""
         text, says = self.written()
-        there = set(re.findall(r'data-title="([^"$]+)"', text)) | set(re.findall(r'page\("\w+", "([^"]+)"', text)) | {"T-Beam by Bluetooth", "T-Beam and T-Deck firmware"}
+        there = set(re.findall(r'data-title="([^"$]+)"', text)) | set(re.findall(r'page\("\w+", "([^"]+)"', text)) | {"T-Beam by Bluetooth", "LilyGO firmware"}
         said = set(re.findall(r"More (?:>|&gt;) ([A-Z][\w-]*(?: [A-Za-z][\w-]*)*)", says))
         self.assertGreaterEqual(len(said), 6)
         for s in said:

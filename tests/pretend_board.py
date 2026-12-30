@@ -1,4 +1,4 @@
-# pretend_board.py - a T-Beam or a T-Deck on the cable that isn't there, for the tests of what puts Tropo on one (tropotab/boards.py, esp32.py): a chip with a flash, whose ROM
+# pretend_board.py - a T-Beam, a T-Deck or a T-Display P4 on the cable that isn't there, for the tests of what puts Tropo on one (tropotab/boards.py, esp32.py): a chip with a flash, whose ROM
 # has the program that writes it. The two lines of its port start it in that, as a real one's do (they are read from what tests/fake_tablet.py writes down of them), and with Tropo
 # in its flash it answers as Tropo does (Tropo Pi's fake_lily.py). Shop is GitHub with a release of the firmware.
 
@@ -21,31 +21,37 @@ MB = 1 << 20
 PARTS = (("nvs", 1, 2, 0x9000, 0x6000), ("phy_init", 1, 1, 0xF000, 0x1000), ("factory", 0, 0, 0x10000, 0x300000), ("nav", 1, 0x40, 0x310000, 0x200000), ("store", 1, 0x81, 0x510000, 0x2F0000))
 
 
-def image(version, size=150000, mb=8, seed=1, chip=9):
-    """What ESP-IDF's merge-bin makes of a build: its starter, the table of the flash's parts, the program; nothing between them"""
+P4_PARTS = (("nvs", 1, 2, 0x9000, 0x6000), ("phy_init", 1, 1, 0xF000, 0x1000), ("factory", 0, 0, 0x10000, 0x400000), ("web", 1, 0x41, 0x410000, 0x200000), ("nav", 1, 0x40, 0x610000, 0x200000),
+            ("store", 1, 0x81, 0x810000, 0x7F0000))
+
+
+def image(version, size=150000, mb=8, seed=1, chip=9, revs=(0, 99)):
+    """What ESP-IDF's merge-bin makes of a build: its starter, the table of the flash's parts, the program; nothing between them. A T-Display P4's (chip=18) starts 8 KB in,
+    and after its program comes its browser's"""
     dice = random.Random(seed)
     some = lambda n: b"".join(bytes([dice.randrange(256)]) * dice.randrange(1, 6) for _ in range(n))[:n]                        # noqa: E731
-    head = bytes([0xE9, 3, 2, {4: 2, 8: 3, 16: 4}[mb] << 4]) + bytes(8) + struct.pack("<H", chip) + bytes(10)
-    table = b"".join(struct.pack("<HBBII16sI", 0x50AA, kind, sub, at, n, name.encode(), 0) for name, kind, sub, at, n in PARTS)
+    head = bytes([0xE9, 3, 2, {4: 2, 8: 3, 16: 4}[mb] << 4]) + bytes(8) + struct.pack("<HBHH", chip, 0, *revs) + bytes(5)
+    table = b"".join(struct.pack("<HBBII16sI", 0x50AA, kind, sub, at, n, name.encode(), 0) for name, kind, sub, at, n in (P4_PARTS if chip == 18 else PARTS))
     desc = struct.pack("<III4x32s32s", 0xABCD5432, 0, 0, version.encode(), b"tropo_deck").ljust(256, b"\0")
-    b = bytearray(b"\xff" * (0x10000 + size))
-    b[:20000], b[0x8000:0x8000 + len(table)], b[0x10000:] = (head + some(20000))[:20000], table, (head + struct.pack("<II", 0x3C000020, size) + desc + some(size))[:size]
-    return bytes(b)
+    b, at = bytearray(b"\xff" * (0x10000 + size)), 0x2000 if chip == 18 else 0
+    b[at:at + 20000], b[0x8000:0x8000 + len(table)], b[0x10000:] = (head + some(20000))[:20000], table, (head + struct.pack("<II", 0x3C000020, size) + desc + some(size))[:size]
+    return bytes(b.ljust(0x410000, b"\xff") + some(size // 2) if chip == 18 else b)
 
 
 class Board(fake_lily.FakeLily):
     """files: the app's folder, for its lines.txt. inside: the MB of flash and of PSRAM in the chip. stays: its lines don't get it into the ROM's program (a person's finger on
     BOOT does: press()). spoil: this many blocks of what is written come wrong into the flash. slow: seconds that it takes over a block"""
 
+    MB, START = 8, 0
+
     def __init__(self, files, flash=None, inside=(8, 0), stays=False, spoil=0, slow=0, **kw):
         self.files, self.inside, self.stays, self.spoil, self.slow = files, inside, stays, spoil, slow
-        self.flash = bytearray(b"\xff" * (8 * MB))
+        self.flash = bytearray(b"\xff" * (self.MB * MB))
         self.flash[:len(flash or b"")] = flash or b""
         self.regs, self.buf, self.loading, self.log = {}, bytearray(), None, []
         self.loader = self.by_button = False
         self.dead = True
         super().__init__(**kw)
-        self.board = kw.get("board", "T-BEAM-SUPREME")
         self.start(False)
         threading.Thread(target=self._watch, daemon=True).start()
 
@@ -58,7 +64,7 @@ class Board(fake_lily.FakeLily):
         self.loader, self.by_button, self.regs, self.buf = loader, by_button, {}, bytearray()
         self.log.append("loader" if loader else "program")
         at = self.flash.find(struct.pack("<I", 0xABCD5432), 0x10020, 0x10024)
-        self.runs = bytes(self.flash[at + 16:at + 48]).split(b"\0")[0].decode() if at > 0 and self.flash[0] == 0xE9 else None
+        self.runs = bytes(self.flash[at + 16:at + 48]).split(b"\0")[0].decode() if at > 0 and self.flash[self.START] == 0xE9 else None
         self.dead = loader or self.runs is None
         if self.runs:
             self.version = b"\n".join(b"git=" + self.runs.encode() if x.startswith(b"git=") else x for x in self.version.split(b"\n"))
@@ -81,20 +87,22 @@ class Board(fake_lily.FakeLily):
             at += len(whole)
             for x in whole.splitlines():
                 port, dtr, rts = x.split()
-                if port != self.port:
-                    continue
-                if (dtr, rts) == ("0", "0"):
-                    stay = False
-                elif (dtr, rts) == ("1", "0"):
-                    stay = True
-                elif (dtr, rts) == ("0", "1"):
-                    self.start(stay and not self.stays)
+                if port == self.port:
+                    stay = self.line(dtr == "1", rts == "1", stay)
+
+    def line(self, dtr, rts, stay):
+        """The two lines of an ESP32-S3's own USB port: what they were is what counts"""
+        if rts and not dtr:
+            self.start(stay and not self.stays)
+        return stay if rts else dtr
 
     # --- The program in its ROM ---
 
     def hears(self, b):
         if not self.loader:
-            return b if not self.dead else b""
+            return super().hears(b) if not self.dead else b""
+        if not self.reads():
+            return b""
         self.buf += b
         while True:
             a = self.buf.find(0xC0)
@@ -108,8 +116,15 @@ class Board(fake_lily.FakeLily):
                     body = data + bytes([bool(bad), bad, 0, 0])
                     out = struct.pack("<BBHI", 1, what, len(body), v) + body
                     os.write(self.master, b"\xc0" + out.replace(b"\xdb", b"\xdb\xdd").replace(b"\xc0", b"\xdb\xdc") + b"\xc0")
+                self.said()
                 if not self.loader:
                     return b""
+
+    def reads(self):                    # (whether what comes is anything but rubbish to it)
+        return True
+
+    def said(self):
+        pass
 
     def rom(self, what, check, q):
         w = lambda n: struct.unpack_from("<%dI" % n, q)                                                                          # noqa: E731
@@ -168,22 +183,76 @@ class Board(fake_lily.FakeLily):
         return self.regs.get(at, {0x40001000: 9, 0x60004038: 0 if self.by_button else 8, **fuses}.get(at, 0))
 
 
+class P4(Board, fake_lily.FakeP4):
+    """A T-Display P4. Its lines go straight to the processor: RTS is its reset, DTR its BOOT button. Its port has a speed, and at another one it hears rubbish. rev: the chip's
+    (103: 1.3); kind: what the chip says it is; quickest: the speed that its ROM's program goes up to, or 0, it refuses to"""
+
+    MB, START = 16, 0x2000
+
+    def __init__(self, files, rev=103, kind=18, quickest=921600, **kw):
+        self.rev, self.kind, self.quickest, self.pressed, self.next_rom = rev, kind, quickest, False, None
+        super().__init__(files, **kw)
+
+    def usb(self, **kw):
+        return dict({"name": self.port, "vid": 0x1A86, "pid": 0x55D3, "chip": "CdcAcm", "product": "USB Single Serial"}, **kw)
+
+    def line(self, dtr, rts, held):
+        if rts:
+            self.loader, self.dead = False, True                        # in reset for as long as that is on
+        elif held:
+            self.start(dtr and not self.stays)
+        return rts
+
+    def start(self, loader, by_button=False):
+        self.baud, self.next_rom = 115200, None
+        super().start(loader, by_button)
+
+    def reads(self):
+        return self._same()
+
+    def said(self):
+        if self.next_rom:
+            self.baud, self.next_rom = self.next_rom, None
+            self.bauds.append(self.baud)
+
+    def rom(self, what, check, q):
+        if what == 0x14:
+            return [(what, 0, bytes(12) + struct.pack("<II", self.kind, 0), 0)]
+        if what == 0x0F:
+            baud = struct.unpack_from("<I", q)[0]
+            if not self.quickest:
+                return [(what, 0, b"", 5)]
+            self.next_rom = baud if baud <= self.quickest else 1        # (more than it can: nothing is heard any more)
+            return [(what, 0, b"", 0)]
+        return super().rom(what, check, q)
+
+    def reg(self, at):
+        major, minor = divmod(self.rev, 100)
+        fuses = {0x5012D044: 0xDDEEFF02, 0x5012D048: 0xAABB, 0x5012D04C: minor | (major & 3) << 4 | (major >> 2) << 23}
+        return self.regs.get(at, fuses.get(at, 0))
+
+
 class Shop:
-    """GitHub, with the newest release: .put({file: bytes}, sha, subject); .down: it doesn't answer; .asked"""
+    """GitHub, with the newest release: .put({file: bytes}, sha, subject), and the T-Display P4's: .put_p4(bytes, sha, subject); .down: it doesn't answer; .asked"""
 
     def __init__(self):
-        self.files, self.sha, self.subject, self.down, self.asked, self.spoilt = {}, "0" * 40, "", False, [], False
+        self.files, self.sha, self.subject, self.down, self.asked, self.spoilt, self.p4 = {}, "0" * 40, "", False, [], False, None
         shop = self
 
         class One(BaseHTTPRequestHandler):
             def do_GET(self):
                 shop.asked.append(self.path)
-                if self.path == "/latest" and not shop.down:
-                    at = "http://127.0.0.1:%d/file/" % shop.server.server_port
-                    b = json.dumps({"tag_name": "v7", "name": "Tropo Deck and Tropo Beam 1.7", "target_commitish": shop.sha, "published_at": "2026-12-29T07:00:00Z", "body": shop.subject + "\n\nMore of it.",
-                                    "assets": [{"name": n, "size": len(f), "browser_download_url": at + n, "digest": "sha256:" + hashlib.sha256(f).hexdigest()} for n, f in shop.files.items()]}).encode()
+                if self.path in ("/latest", "/p4") and not shop.down:
+                    at, own = "http://127.0.0.1:%d/file/" % shop.server.server_port, self.path == "/p4"
+                    if own and shop.p4 is None:
+                        self.send_error(404)
+                        return
+                    files, sha, subject = ({"tropo-p4.bin": shop.p4[0]}, *shop.p4[1:]) if own else (shop.files, shop.sha, shop.subject)
+                    b = json.dumps({"tag_name": "p4" if own else "v7", "name": "Tropo P4 1.8" if own else "Tropo Deck and Tropo Beam 1.7", "target_commitish": sha,
+                                    "published_at": "2026-12-30T01:00:00Z" if own else "2026-12-29T07:00:00Z", "body": subject + "\n\nMore of it",
+                                    "assets": [{"name": n, "size": len(f), "browser_download_url": at + n, "digest": "sha256:" + hashlib.sha256(f).hexdigest()} for n, f in files.items()]}).encode()
                 elif self.path.startswith("/file/") and not shop.down:
-                    b = shop.files[self.path[6:]]
+                    b = shop.p4[0] if self.path[6:] == "tropo-p4.bin" else shop.files[self.path[6:]]
                     b = b[:-1] + b"!" if shop.spoilt else b
                 else:
                     self.send_error(503)
@@ -196,11 +265,14 @@ class Shop:
             def log_message(self, *a):
                 pass
         self.server = ThreadingHTTPServer(("127.0.0.1", 0), One)
-        self.env = {"TROPOTAB_BOARDS": "http://127.0.0.1:%d/latest" % self.server.server_port}
+        self.env = {"TROPOTAB_BOARDS": "http://127.0.0.1:%d/latest" % self.server.server_port, "TROPOTAB_BOARDS_P4": "http://127.0.0.1:%d/p4" % self.server.server_port}
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
 
     def put(self, files, sha, subject):
         self.files, self.sha, self.subject = files, sha, subject
+
+    def put_p4(self, image, sha, subject):
+        self.p4 = image, sha, subject
 
     def close(self):
         self.server.shutdown()

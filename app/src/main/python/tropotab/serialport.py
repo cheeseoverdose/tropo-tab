@@ -31,6 +31,7 @@ class Serial(serialutil.SerialBase):
     """The cable, as serial.Serial is on Linux"""
 
     _p, _bare = None, False
+    drives = False                      # whoever opens it means those two lines: what puts firmware on a T-Display P4 (esp32.py)
     _air, _looked = False, 0.0          # a T-Beam's Bluetooth, and when the cables were last looked at
 
     def open(self):
@@ -40,7 +41,7 @@ class Serial(serialutil.SerialBase):
             raise serialutil.SerialException("Port is already open.")
         try:
             self._air = air.is_air(self._port)
-            self._bare = not self._air and bare_lines(self._port)
+            self._bare = not self._air and not self.drives and bare_lines(self._port)
             if self._air:
                 air.near(self._port)
             self._p = droid.usb_open(self._port, *self._set(), *self._lines())

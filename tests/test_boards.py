@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
-# test_boards.py - Tropo put on a T-Beam or a T-Deck from the tablet (tropotab/boards.py, esp32.py, web/tab-boards.js): the first time, over other firmware; again, with what it has
-# kept; and all that can go wrong. The board is a pretend one (pretend_board.py). With Espressif's emulator at hand (TROPOTAB_QEMU: its qemu-system-xtensa) the same is
-# asked of the program in the chip's own ROM.
+# test_boards.py - Tropo put on a T-Beam, a T-Deck or a T-Display P4 from the tablet (tropotab/boards.py, esp32.py, web/tab-boards.js): the first time, over other firmware; again, with
+# what it has kept; and all that can go wrong. The board is a pretend one (pretend_board.py). With Espressif's emulator at hand (TROPOTAB_QEMU: its qemu-system-xtensa,
+# TROPOTAB_QEMU_P4: its qemu-system-riscv32) the same is asked of the program in the chip's own ROM.
 
 import os
 import random
 import shutil
 import socket
+import struct
 import subprocess
 import sys
 import tempfile
@@ -26,6 +27,7 @@ from tropotab import boards, esp32  # noqa: E402
 
 OLD, NEW = "1" * 40, "abcdef0123456789abcdef0123456789abcdef01"
 QEMU = os.environ.get("TROPOTAB_QEMU") or shutil.which("qemu-system-xtensa")
+QEMU_P4 = os.environ.get("TROPOTAB_QEMU_P4") or shutil.which("qemu-system-riscv32")
 
 
 class TestBoards(unittest.TestCase):
@@ -38,8 +40,8 @@ class TestBoards(unittest.TestCase):
             self.h = run_here.Here(more={"online": True})
         self.addCleanup(self.h.close)
 
-    def board(self, **kw):
-        b = pretend_board.Board(self.h.files, **kw)
+    def board(self, of=pretend_board.Board, **kw):
+        b = of(self.h.files, **kw)
         self.addCleanup(b.close)
         self.h.given(usb=[b.usb()])
         return b
@@ -67,7 +69,8 @@ class TestBoards(unittest.TestCase):
         dice = random.Random(8)
         b = self.board(flash=bytes(dice.randrange(256) for _ in range(1 << 16)) * 128)
         v = self.view()
-        self.assertEqual((v["cable"], v["radio"], [x["name"] for x in v["boards"]]), ({"in": True, "allowed": True}, None, ["T-Beam Supreme", "T-Beam 1W", "T-Deck"]))
+        self.assertEqual([(x["name"], x["cable"]) for x in v["boards"]], [(n, {"in": n != "T-Display P4", "allowed": n != "T-Display P4"}) for n in ("T-Beam Supreme", "T-Beam 1W", "T-Deck", "T-Display P4")])
+        self.assertIsNone(v["radio"])
         j = self.done(install="T-BEAM-SUPREME")
         self.assertEqual((j["error"], j["result"]), (None, {"version": NEW[:7], "runs": True}), j)
         self.right(b, self.new["tropo-supreme.bin"])
@@ -75,7 +78,7 @@ class TestBoards(unittest.TestCase):
             self.assertEqual(bytes(b.flash[at:at + n]).count(0xFF), n, hex(at))
         self.assertEqual((b.log[0], b.log[-1], b.runs), ("program", "program", NEW[:7]))
         v = self.view()
-        self.assertEqual((v["radio"], v["new"]["subject"]), ({"board": "T-BEAM-SUPREME", "firmware": NEW[:7], "newest": True}, "The T-Beam on the tablet's Bluetooth"))
+        self.assertEqual((v["radio"], v["boards"][0]["new"]["subject"]), ({"board": "T-BEAM-SUPREME", "firmware": NEW[:7], "newest": True}, "The T-Beam on the tablet's Bluetooth"))
         self.assertTrue(v["boards"][0]["here"] and not v["boards"][1]["here"])
         # The program first, what starts it after it
         self.assertEqual([x[1] for x in b.log if x[0] == "wrote"], [0x10000, 0x8000, 0])
@@ -150,10 +153,10 @@ class TestBoards(unittest.TestCase):
         self.shop.down = True
         self.shop.files = {}
         v = self.h.ask("/api/tab/boards", {"look": True})[1]
-        while not v["error"]:
+        while not v["boards"][0]["error"]:
             time.sleep(0.05)
             v = self.view()
-        self.assertEqual(v["error"], "GitHub answered HTTP 503")
+        self.assertEqual(v["boards"][0]["error"], "GitHub answered HTTP 503")
         self.h.given(usb=[])
         self.assertIn("isn't connected", self.done(install="T-BEAM-SUPREME")["error"])
         self.assertEqual(self.h.ask("/api/tab/boards", {"install": "SOMETHING"})[0], 400)
@@ -161,6 +164,101 @@ class TestBoards(unittest.TestCase):
             with self.assertRaises(ValueError):
                 esp32.about(wrong)
         self.assertTrue(boards.is_it("abcdef0", NEW) and boards.is_it("v12-3-gabcdef01", NEW) and not boards.is_it("abcdef0-dirty", NEW) and not boards.is_it("1234567", NEW) and not boards.is_it("fake", NEW))
+
+
+class TestP4(TestBoards):
+    """The same with a T-Display P4: another chip, a serial port's before it, a release of its own"""
+    test_the_first_time = test_a_newer_one = test_another_board = test_with_the_button = test_what_goes_wrong = None
+
+    def setUp(self):
+        super().setUp()
+        self.p4 = pretend_board.image(NEW[:7], size=1300000, mb=16, seed=4, chip=18, revs=(100, 199))
+        self.shop.put_p4(self.p4, NEW, "The P4 from a tablet")
+
+    def lines(self, b):
+        with open(os.path.join(self.h.files, "lines.txt")) as f:
+            return [tuple(x.split()[1:]) for x in f if x.split()[0] == b.port]
+
+    def test_a_p4_the_first_time(self):
+        """Over LilyGO's own firmware: at the higher speed; what that one kept is wiped, what is written isn't wiped before it too; and it starts and answers as Tropo"""
+        dice = random.Random(8)
+        b = self.board(pretend_board.P4, flash=bytes(dice.randrange(256) for _ in range(1 << 16)) * 256)
+        self.assertEqual([x["cable"]["in"] for x in self.view()["boards"]], [False, False, False, True])
+        self.assertIn("isn't connected", self.done(install="T-DECK")["error"])
+        j = self.done(install="T-DISPLAY-P4")
+        self.assertEqual((j["error"], j["result"]), (None, {"version": NEW[:7], "runs": True}), j)
+        self.right(b, self.p4)
+        for at, n in ((0x9000, 0x7000), (0x610000, 0x200000), (0x810000, 0x7F0000)):
+            self.assertEqual(bytes(b.flash[at:at + n]).count(0xFF), n, hex(at))
+        self.assertEqual([x[1] for x in b.log if x[0] == "wrote"], [0x490000, 0x410000, 0x110000, 0x90000, 0x10000, 0x8000, 0x2000])        # what starts it last
+        self.assertFalse([x for x in b.log if x[0] == "erased" and 0x410000 <= x[1] < 0x610000])
+        self.assertEqual((b.bauds[0], b.log[-1], b.runs), (921600, "program", NEW[:7]))
+        self.assertIn("An ESP32-P4, revision 1.3, aa:bb:dd:ee:ff:02", "\n".join(j["log"]))
+        self.assertEqual(self.lines(b)[-1], ("0", "0"))
+        v = self.view()
+        self.assertEqual((v["radio"], v["boards"][3]["new"]["name"], v["boards"][3]["here"]), ({"board": "T-DISPLAY-P4", "firmware": NEW[:7], "newest": True}, "Tropo P4 1.8", True))
+
+    def test_a_newer_one_on_a_p4(self):
+        """Its settings, tracks and messages stay, and only what differs is written: most of it is the same here"""
+        old = pretend_board.image(OLD[:7], size=1300000, mb=16, seed=7, chip=18, revs=(100, 199))
+        b = self.board(pretend_board.P4, flash=self.p4[:0x10000] + old[0x10000:0x90000] + self.p4[0x90000:])
+        kept = {at: bytes(range(256)) * 8 for at in (0x9000, 0x610000, 0xFF0000)}
+        for at, x in kept.items():
+            b.flash[at:at + len(x)] = x
+        end = time.monotonic() + 30
+        while (self.view()["radio"] or {}).get("firmware") != OLD[:7]:
+            self.assertLess(time.monotonic(), end)
+            time.sleep(0.1)
+        j = self.done(install="T-DISPLAY-P4")
+        self.assertEqual((j["error"], j["result"]["runs"], b.runs), (None, True, NEW[:7]), j)
+        self.right(b, self.p4)
+        for at, x in kept.items():
+            self.assertEqual(bytes(b.flash[at:at + len(x)]), x, hex(at))
+        self.assertEqual([x[:2] for x in b.log if x[0] in ("wrote", "erased")], [("wrote", 0x10000)])
+
+    def test_a_p4_it_is_not_for(self):
+        """A newer chip than the firmware is built for, and another chip on such a cable: nothing is changed on them"""
+        b = self.board(pretend_board.P4, rev=301)
+        self.assertEqual(self.done(install="T-DISPLAY-P4")["error"], "This P4 has a chip of revision 3.1, and the firmware is for 1.0 to 1.99. Nothing was changed on it")
+        self.assertEqual((b.flash.count(0xFF), b.log[-1], self.lines(b)[-1]), (len(b.flash), "program", ("0", "0")))           # (and it runs again)
+        b = self.board(pretend_board.P4, kind=9)
+        self.assertEqual(self.done(install="T-DISPLAY-P4")["error"], "That radio has a different chip. Nothing is broken. You can try again")
+        self.assertEqual((b.flash.count(0xFF), b.log[-1]), (len(b.flash), "program"))
+        self.shop.put_p4(self.new["tropo-deck.bin"], NEW, "Another board's by mistake")
+        self.assertEqual(self.done(install="T-DISPLAY-P4")["error"], "That is firmware for another chip")
+
+    def test_a_p4_with_its_buttons(self):
+        b = self.board(pretend_board.P4, stays=True)
+        j = self.done(install="T-DISPLAY-P4")
+        self.assertEqual(j["code"], "button")
+        self.assertIn("use the lower pair of buttons: hold BOOT, press Reset", j["error"])
+        b.press()
+        j = self.done(install="T-DISPLAY-P4")
+        self.assertEqual((j["error"], j["result"]["runs"], b.runs, b.log[-1]), (None, True, NEW[:7], "program"), j)
+
+    def test_a_cable_that_is_slow(self):
+        """Where the higher speed isn't to be had it is written at the first one"""
+        for quickest in (0, 460800):
+            b = self.board(pretend_board.P4, quickest=quickest)
+            j = self.done(install="T-DISPLAY-P4")
+            self.assertEqual((j["error"], b.runs), (None, NEW[:7]), (quickest, j))
+            self.assertEqual("higher speed" in "\n".join(j["log"]), quickest > 0)
+            self.right(b, self.p4)
+
+    def test_no_release_of_it(self):
+        """The other boards' is had all the same"""
+        self.shop.p4 = None
+        self.board(pretend_board.P4)
+        self.assertEqual(self.done(install="T-DISPLAY-P4")["error"], "GitHub shows no release of the T-Display P4's firmware. Try again later")
+        self.assertEqual([bool(x["bytes"]) for x in self.view()["boards"]], [True, True, True, False])
+
+    def test_a_programming_cable_like_it(self):
+        """A DM-32UV's cable can have the P4's chip in it: while that radio is on it, there is no P4"""
+        cable = {"name": "x", "vid": 0x1A86, "pid": 0x55D3, "allowed": True}
+        for radio, there in (({"board": "DM-32UV"}, False), (None, True)):
+            panel = mock.Mock(**{"bridge_status.return_value": {"gps": {"state": "connected", "radio": radio}}, "jobs.job": None})
+            with mock.patch.object(boards.droid, "usb_list", return_value=[cable]), mock.patch.object(boards.droid, "network", return_value={"online": False}):
+                self.assertEqual(boards.Boards(panel).view()["boards"][3]["cable"]["in"], there)
 
 
 @unittest.skipIf(tp.sync_playwright is None and not os.environ.get("CI"), "needs playwright")
@@ -173,6 +271,7 @@ class TestBoardsPage(unittest.TestCase):
         shop = pretend_board.Shop()
         self.addCleanup(shop.close)
         shop.put({"tropo-supreme.bin": pretend_board.image(NEW[:7], size=400000), "tropo-deck.bin": pretend_board.image(NEW[:7], mb=16)}, NEW, "The T-Beam on the tablet's Bluetooth")
+        shop.put_p4(pretend_board.image(NEW[:7], mb=16, chip=18, revs=(100, 199)), NEW, "The P4 from a tablet")
         with mock.patch.dict(os.environ, shop.env):
             h = self.tablet(online=True)
         pg, bad = self.page(h, "/")
@@ -212,53 +311,88 @@ class TestBoardsPage(unittest.TestCase):
         self.assertEqual((text("how"), text("go")), ("Up to date (Tropo %s)." % NEW[:7], "Install again"))
         self.assertEqual(pg.locator("#bd-which button.there").inner_text().split("\n")[0], "T-Beam Supreme")
         keep("done")
+        # A T-Display P4 in its place: its plug says which it is
+        q = pretend_board.P4(h.files)
+        self.addCleanup(q.close)
+        h.given(usb=[q.usb()])
+        self.until(pg, "document.getElementById('bd-go').textContent === 'Install on the T-Display P4' && !document.getElementById('bd-go').disabled", 20)
+        self.assertEqual((text("state"), text("how")), ("Radio plugged in", "It doesn't answer as Tropo. It has other firmware, or it is still starting."))
+        self.assertIn("Newest: 30 December", text("new"))
+        self.assertIn("\u201cThe P4 from a tablet\u201d", text("new"))
+        self.assertEqual(pg.evaluate("[...document.querySelectorAll('#s-tbfw [data-for]')].filter(e => !e.hidden).every(e => e.dataset.for === 'p4')"), True)
+        keep("p4")
+        pg.locator("#bd-go").tap()
+        self.until(pg, "document.getElementById('bd-state').textContent === 'T-Display P4 connected' && document.getElementById('bd-title').textContent === 'Done'", 60)
+        self.assertEqual((text("step"), text("how")), ("Now running Tropo %s." % NEW[:7], "Up to date (Tropo %s)." % NEW[:7]))
+        keep("p4-done")
         self.assertEqual(bad, [])
 
 
-@unittest.skipUnless(QEMU, "needs Espressif's emulator")
 class TestTheRomItself(unittest.TestCase):
-    def test_the_real_rom(self):
-        """The program in the chip's own ROM, run by the emulator: it is found, it writes what it is sent and nothing beside that, and says rightly what is there"""
+    """The program in the chip's own ROM, run by the emulator: it is found, it writes what it is sent and nothing beside that, and says rightly what is there"""
+
+    def rom(self, of, emulator, machine, straps, mb, *more):
         folder = tempfile.mkdtemp(prefix="tropo-tab-")
         self.addCleanup(shutil.rmtree, folder)
         dice = random.Random(5)
-        old = bytes(dice.randrange(256) for _ in range(1 << 16)) * 128
-        with open(os.path.join(folder, "flash.bin"), "wb") as f:
-            f.write(old)
+        self.old, self.path = bytes(dice.randrange(256) for _ in range(1 << 16)) * (16 * mb), os.path.join(folder, "flash.bin")
+        with open(self.path, "wb") as f:
+            f.write(self.old)
         with socket.socket() as s:
             s.bind(("127.0.0.1", 0))
             port = s.getsockname()[1]
-        p = subprocess.Popen([QEMU, "-nographic", "-machine", "esp32s3", "-m", "4M", "-drive", "file=%s/flash.bin,if=mtd,format=raw" % folder, "-global", "driver=esp32s3.gpio,property=strap_mode,value=0x07",
+        p = subprocess.Popen([emulator, "-nographic", "-machine", machine, *more, "-drive", "file=%s,if=mtd,format=raw" % self.path, "-global", "driver=%s.gpio,property=strap_mode,value=%s" % (machine, straps),
                               "-serial", "tcp:127.0.0.1:%d,server,nowait" % port], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         self.addCleanup(p.wait)
         self.addCleanup(p.kill)
         import serial
-        end = time.monotonic() + 20
+        self.end = time.monotonic() + 20
         while True:
             try:
                 ser = serial.serial_for_url("socket://127.0.0.1:%d" % port, timeout=0.1)
                 break
             except serial.SerialException:
-                self.assertLess(time.monotonic(), end)
+                self.assertLess(time.monotonic(), self.end)
                 time.sleep(0.2)
         self.addCleanup(ser.close)
-        rom = esp32.Rom(ser)
+        rom = of(ser)
         while not rom.hello():
-            self.assertLess(time.monotonic(), end)
-        rom.chip()
-        rom.attach(8)
-        image = pretend_board.image("0123456", size=90000)
-        parts, want = esp32.parts_of(image), bytearray(old)
-        for at, b in parts:
+            self.assertLess(time.monotonic(), self.end)
+        return rom
+
+    def writes(self, rom, image, wiped):
+        want = bytearray(self.old)
+        for at, b in esp32.parts_of(image):
             self.assertFalse(rom.same(at, b))
             rom.write(at, b)
             self.assertTrue(rom.same(at, b))
             want[at:at + len(b)] = b
-        rom.erase(0x9000, 0x7000)
-        want[0x9000:0x10000] = b"\xff" * 0x7000
-        self.assertTrue(rom.same(0x9000, b"\xff" * 0x7000))
-        with open(os.path.join(folder, "flash.bin"), "rb") as f:
+        for at, n in wiped:
+            rom.erase(at, n)
+            want[at:at + n] = b"\xff" * n
+            self.assertTrue(rom.same(at, b"\xff" * n))
+        with open(self.path, "rb") as f:
             self.assertEqual(f.read(), bytes(want))
+
+    @unittest.skipUnless(QEMU, "needs Espressif's emulator")
+    def test_an_s3(self):
+        rom = self.rom(esp32.Rom, QEMU, "esp32s3", "0x07", 8, "-m", "4M")
+        rom.chip()
+        rom.attach(8)
+        self.writes(rom, pretend_board.image("0123456", size=90000), [(0x9000, 0x7000)])
+
+    @unittest.skipUnless(QEMU_P4, "needs Espressif's emulator")
+    def test_a_p4(self):
+        with tempfile.NamedTemporaryFile(suffix=".bin") as fuses:                      # (revision 1.3, and its number)
+            b = bytearray(1024)
+            struct.pack_into("<III", b, 0x44 - 0x2C, 0xDDEEFF02, 0xAABB, 0x13)
+            fuses.write(b)
+            fuses.flush()
+            rom = self.rom(esp32.RomP4, QEMU_P4, "esp32p4", "0x302", 16, "-drive", "file=%s,if=none,format=raw,id=efuse" % fuses.name, "-global", "driver=nvram.esp32p4.efuse,property=drive,value=efuse")
+            rom.faster()
+            self.assertEqual({k: v for k, v in rom.chip().items() if k in ("mac", "rev")}, {"mac": "aa:bb:dd:ee:ff:02", "rev": 103})
+            rom.attach(16)
+            self.writes(rom, pretend_board.image("0123456", size=90000, mb=16, chip=18, revs=(100, 199)), [(0x9000, 0x7000), (0xF80000, 0x80000)])
 
 
 if __name__ == "__main__":
