@@ -28,7 +28,7 @@ button { font:inherit; font-weight:600; width:100%%; padding:14px; border:0; bor
 p { color:#8a969e; } .bad { color:#ffb74d; }</style></head><body><form method="post" action="/tab/door">
 <h1>Tropo Tab</h1><p>%s</p><input name="code" inputmode="numeric" autocomplete="off" maxlength="6" autofocus>
 <button>Open</button></form></body></html>"""
-ASK = "Type the six numbers on the tablet: More, The tablet, Other devices."
+ASK = "Type the code from the tablet. It is in More &gt; Tablet, under Other devices."
 
 
 def _mark(token):
@@ -80,7 +80,7 @@ class Door:
         if getattr(self.inside, "yes", False) or self.known():
             return None
         if not self.others:
-            return Response("Tropo Tab isn't open to other devices.\n", status=403, mimetype="text/plain")
+            return Response("Tropo Tab doesn't let other devices in. Turn that on in More > Tablet, under Other devices.\n", status=403, mimetype="text/plain")
         if request.path == "/tab/door" and request.method == "POST":
             return self._try(request.form.get("code") or "")
         if request.path == "/" and request.method == "GET":

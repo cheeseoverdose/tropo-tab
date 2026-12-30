@@ -127,7 +127,7 @@ final class Web extends WebView {
         try {
             activity.startActivity(new Intent(Intent.ACTION_VIEW, u).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
         } catch (ActivityNotFoundException | SecurityException e) {
-            toast("No app here opens that");
+            toast("No app on the tablet can open that");
         }
     }
 
@@ -251,7 +251,7 @@ final class Web extends WebView {
             activity.startActivityForResult(ask, PICK);
         } catch (ActivityNotFoundException e) {
             picked(Activity.RESULT_CANCELED, null);
-            toast("No app here picks files");
+            toast("No app on the tablet can choose files");
         }
     }
 
@@ -303,9 +303,9 @@ final class Web extends WebView {
     private void saving(From from, String name, String type) {
         Runnable go = () -> new Thread(() -> {
             try (InputStream in = from.open()) {
-                toast("Saved in Downloads: " + Files.save(activity, name, type, in));
+                toast("Saved to Downloads: " + Files.save(activity, name, type, in));
             } catch (IOException | RuntimeException e) {
-                toast("It didn't save: " + e.getMessage());
+                toast("Not saved: " + e.getMessage());
             }
         }, "save").start();
         if (Build.VERSION.SDK_INT >= 29 || Tablet.may(activity, Manifest.permission.WRITE_EXTERNAL_STORAGE)) go.run();
@@ -338,7 +338,7 @@ final class Web extends WebView {
                 else a.page.deny();
             } else if (a.then != null) {
                 if (yes) a.then.run();
-                else toast("Not saved: Android keeps files from an app that isn't allowed Storage");
+                else toast("Not saved. Tropo Tab isn't allowed to use the tablet's storage");
             }
             // Said no to for good: Android doesn't ask again, only its own page for the app can change it
             boolean never = !yes && names.length > 0 && how.length > 0 && how[0] == PackageManager.PERMISSION_DENIED
@@ -377,7 +377,7 @@ final class Web extends WebView {
                 try {
                     activity.startActivity(i);
                 } catch (ActivityNotFoundException e) {
-                    toast("This tablet has no such page");
+                    toast("This tablet doesn't have that page");
                 }
             });
         }
@@ -429,7 +429,7 @@ final class Web extends WebView {
                     activity.startActivity(new Intent(Intent.ACTION_VIEW).setDataAndType(Files.uri(activity, f), Files.type(f.getName()))
                             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK));
                 } catch (ActivityNotFoundException e) {
-                    toast("This tablet has no installer for it");
+                    toast("This tablet can't install it");
                 }
             });
         }

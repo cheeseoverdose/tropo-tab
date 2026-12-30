@@ -26,6 +26,12 @@ def pi(name):
         return f.read()
 
 
+def PAGE(name="panel.html"):
+    """A page as the tablet shows it"""
+    text = page.said(name, pi(name))
+    return page.patched(text, page.own(page.DIFFS[name]))[0] if name in page.DIFFS else text
+
+
 def shown(text):
     """The text without its comments: what may reach the screen (a // inside a string stays, with what follows it)"""
     text = re.sub(r"<!--.*?-->|/\*.*?\*/", "", text, flags=re.S)
@@ -40,9 +46,25 @@ class TestWords(unittest.TestCase):
                 self.assertTrue(was in text, "%s no longer says this, page.py has to follow it: %s" % (name, was))
                 self.assertNotEqual(was, now)
 
+    def test_the_edits_fit(self):
+        """What is written anew on the page (web/panel.diff) has its place on the Pi's: all of it, and none twice"""
+        for name, diff in page.DIFFS.items():
+            text, left = page.patched(page.said(name, pi(name)), page.own(diff))
+            self.assertEqual(left, [], "%s has changed under these edits: tools/page_diff.py says how to put them right" % name)
+            self.assertEqual(page.patched(text, page.own(diff))[1] == [], False)
+
+    def test_signposts(self):
+        """Where a text sends one to a page under More, there is a page by that name"""
+        text = PAGE() + "".join(page.own(n) for n in sorted(os.listdir(os.path.join(TOP, "app", "src", "main", "python", "tropotab", "web"))) if re.match(r"tab.*\.js$", n))
+        there = set(re.findall(r'data-title="([^"$]+)"', text)) | set(re.findall(r'page\("\w+", "([^"]+)"', text)) | {"T-Beam by Bluetooth", "T-Beam and T-Deck firmware"}
+        said = set(re.findall(r"More (?:>|&gt;) ([A-Z][\w-]*(?: [A-Za-z][\w-]*)*)", shown(text) + "\n" + "\n".join(now for _, now in page.SERVER)))
+        self.assertGreaterEqual(len(said), 6)
+        for s in said:
+            self.assertTrue(any(s == t or s.startswith(t + " ") for t in there), "there is no page %s under More" % s)
+
     def test_nothing_speaks_of_the_pi(self):
         for name in FILES:
-            for line in shown(page.said(name, pi(name))).split("\n"):
+            for line in shown(PAGE(name)).split("\n"):
                 if re.search(r"\b([Tt]he|[Tt]his) Pi\b", line):
                     self.fail("%s still says: %s" % (name, line.strip()[:200]))
                 for word in ("iPhone", "iPad", "Ethernet", "Raspberry"):
@@ -50,20 +72,18 @@ class TestWords(unittest.TestCase):
                         self.fail("%s still says %s: %s" % (name, word, line.strip()[:200]))
 
     def test_other_stations_keep_theirs(self):
-        text = page.said("panel.html", pi("panel.html"))
-        for said in ("Its Pi didn't answer", "for a Tropo Pi", "any Tropo Pi", "its Pi answers once it has the whole thing"):
-            self.assertTrue(said in text, said)
+        self.assertEqual(page.words("Its Pi didn't answer: any Tropo Pi, the other Pi. The Pi is on"), "Its Pi didn't answer: any Tropo Pi, the other Pi. The tablet is on")
 
     def test_the_scripts_still_parse(self):
         node = shutil.which("node")
         if not node:
             self.skipTest("needs node")
         with tempfile.TemporaryDirectory() as tmp:
-            for name in FILES + ["web/tab.js", "web/tab-unit.js", "web/tab-boards.js", "web/tab-air.js", "web/tab-head.js", "web/tab-save.js", "web/tab-own.js", "web/tides.js", "web/tab-weather.js", "web/sunmoon.js", "web/tab-rain.js", "web/tab-field.js", "web/tab-wind.js", "web/tab-sea.js", "web/tab-today.js", "web/tab-kestrel.js", "web/rain-worker.js", "web/tab-gps.js", "web/map-fast.js", "web/map-worker.js", "web/map-wasm.js", "web/sea3d-light.js", "web/sea3d-reader.js", "web/sea3d-wasm.js"]:
+            for name in FILES + ["web/tab.js", "web/tab-unit.js", "web/tab-boards.js", "web/tab-air.js", "web/tab-head.js", "web/tab-save.js", "web/tab-own.js", "web/tides.js", "web/tab-weather.js", "web/sunmoon.js", "web/tab-rain.js", "web/tab-field.js", "web/tab-wind.js", "web/tab-sea.js", "web/tab-today.js", "web/bites.js", "web/tab-fish.js", "web/tab-kestrel.js", "web/rain-worker.js", "web/tab-gps.js", "web/map-fast.js", "web/map-worker.js", "web/map-wasm.js", "web/sea3d-light.js", "web/sea3d-reader.js", "web/sea3d-wasm.js"]:
                 if name.startswith("web/"):
                     text = page.own(name[4:])
                 elif name.endswith(".html"):
-                    text = "\n".join(re.findall(r"<script>(.*?)</script>", page.said(name, pi(name)), re.S))
+                    text = "\n".join(re.findall(r"<script>(.*?)</script>", PAGE(name), re.S))
                 else:
                     text = page.said(name, pi(name))
                 path = os.path.join(tmp, "x.js")

@@ -85,7 +85,7 @@ class Loader:
             raise ValueError("sea or aerial")
         folder = next((c[kind] for c in self.cards(again=True) if c[kind]), None)
         if folder is None:
-            raise ValueError("There's no %s on a card in the tablet: put the T-Deck's card in its slot" %
+            raise ValueError("No %s found. Put the T-Deck's card in the tablet's slot" %
                              ("sea floor map" if kind == "sea" else "aerial photos"))
         with self.lock:
             if self.now["running"]:
@@ -102,7 +102,7 @@ class Loader:
             self._load(kind, folder)
             self.now = dict(self.now, running=False, finished=time.time())
         except (OSError, ValueError) as e:
-            text = "The card went: put it back and press Load again, it carries on" if isinstance(e, OSError) else str(e)
+            text = "The card was taken out. Put it back and tap Load to carry on" if isinstance(e, OSError) else str(e)
             print("Maps from the card:", repr(e), flush=True)
             self.now = dict(self.now, running=False, error=text, finished=time.time())
         except Exception as e:

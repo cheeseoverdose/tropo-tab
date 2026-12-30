@@ -7,7 +7,7 @@
 #                (UDP or TCP, port 10110), or fetched from there (TCP), as the phone's app does it. Only once it is switched on
 #
 # It is put into what the bridge says of the radio's GPS, so the Pi's programs and pages need to know nothing of it: "from" says
-# whose it is. A track is kept of it only when that is switched on: a radio keeps its own.
+# whose it is. A track is kept of it only when that is switched on: a radio keeps its own. What sits still leaves none (still.py).
 
 import calendar
 import re
@@ -17,7 +17,7 @@ import threading
 import time
 import traceback
 
-from . import droid, settings
+from . import droid, settings, still
 
 LIVE_S = 15.0               # a position older than this isn't where you are now
 RADIO_LIVE_S = 25.0         # the radio on the cable is asked every ten seconds
@@ -178,7 +178,7 @@ class Phone:
                         tcp = socket.create_server((self.at, self.port), backlog=2)
                         self.why = None
                     except OSError as e:
-                        self.why = "Port %d can't be listened on: %s" % (self.port, e.strerror)
+                        self.why = "Port %d is in use: %s" % (self.port, e.strerror)
                 if talk is not None and now - max(asked, self.nmea.said) > 2 * AGAIN_S:         # (it takes calls, but isn't a GPS; or has gone)
                     talk.close()
                     del into[talk]
@@ -246,6 +246,8 @@ class Position:
         self.looked = -1e9                      # when the page last asked how things are
         self.own, self.own_at, self.own_state = None, -1e9, {}
         self.track, self.kept, self.point = [], time.monotonic(), None
+        self.still, self.still_of, self.still_at = None, None, None     # whether it goes anywhere, by whose fixes, and the last one's time
+        self.fixed = -1e9                       # when there was a fix for the track last
 
     # --- The three of them ---
 
@@ -309,15 +311,19 @@ class Position:
         """A point of the track now and then, while one is kept"""
         p = self.now() if settings.get("track") else None
         now = time.monotonic()
-        if p and now - p["at"] < 3 and (p["fix"].get("acc") or 0) < 40:
-            f = p["fix"]
-            was = self.point
+        if p and now - p["at"] < 3 and p["at"] != self.still_at:
+            f, was = p["fix"], self.point
+            if self.still is None or self.still_of != p["from"]:
+                self.still, self.still_of = still.Still(), p["from"]
+            self.still_at = p["at"]
+            lat, lon = self.still.fix(p["at"], f["lat"], f["lon"], f.get("acc"), f.get("speed_kmh"), f.get("course"), f.get("hdop"))
             import gps_store
-            far = was and gps_store.distance_m(round(was["lat"] * 1e7), round(was["lon"] * 1e7), round(f["lat"] * 1e7), round(f["lon"] * 1e7))
-            if was is None or now - was["m"] > GAP_S or far >= STEP_M and now - was["m"] >= STEP_S:
-                self.point = {"lat": f["lat"], "lon": f["lon"], "alt": f["alt"], "time": int(time.time()), "m": now,
-                              "seg": was is None or now - was["m"] > GAP_S}
+            far = was and gps_store.distance_m(round(was["lat"] * 1e7), round(was["lon"] * 1e7), round(lat * 1e7), round(lon * 1e7))
+            if (f.get("acc") or 0) < 40 and (was is None or far >= STEP_M and now - was["m"] >= STEP_S):
+                self.point = {"lat": round(lat, 7), "lon": round(lon, 7), "alt": f["alt"], "time": int(time.time()), "m": now,
+                              "seg": was is None or now - self.fixed > GAP_S}
                 self.track.append(self.point)
+            self.fixed = now
         if self.track and (now - self.kept > KEEP_S or not settings.get("track")):
             self.keep()
 

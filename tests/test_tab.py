@@ -210,7 +210,7 @@ class Tab(unittest.TestCase):
             return out
         s, text, _ = ask("/")
         self.assertEqual(s, 401)
-        self.assertIn("six numbers", text)
+        self.assertIn("Type the code from the tablet", text)
         self.assertEqual(ask("/api/status")[0], 401)
         wrong = "%06d" % ((int(code) + 1) % 1000000)
         self.assertEqual(ask("/tab/door", body="code=" + wrong)[0], 401)
@@ -471,7 +471,7 @@ class Tab(unittest.TestCase):
             with open(os.path.join(self.files, "state.json")) as f:
                 return json.load(f)
         s = until(notice, lambda s: s["text"] != "", 10)
-        self.assertIn("able", s["text"])
+        self.assertIn("radio", s["text"].lower())
 
     def test_the_tablets_own_pages(self):
         """Where Tropo has the tablet to itself: its Wi-Fi, screen, sound, clock and power"""

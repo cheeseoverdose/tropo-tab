@@ -37,7 +37,7 @@ def pi():
         name = "pi-%08x" % z.getinfo(PACK).CRC
         folder = os.path.join(FILES, name)
         if not os.path.exists(os.path.join(folder, "tropo_pi.py")):
-            droid.panel_doing("Unpacking (once for each version)")
+            droid.panel_doing("Getting this version ready")
             part = folder + ".part"
             shutil.rmtree(part, ignore_errors=True)
             with zipfile.ZipFile(io.BytesIO(z.read(PACK))) as inner:

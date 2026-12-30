@@ -49,7 +49,7 @@ def near(name, s=25):
                 wanted(name)
     finally:
         scan.stop()
-    raise OSError("The T-Beam isn't in reach of Bluetooth, or it is off")
+    raise OSError("The T-Beam is out of range or switched off")
 
 
 class Air:
@@ -91,7 +91,7 @@ class Air:
     def start(self, what, *a):
         with self.lock:
             if self.doing:
-                raise ValueError("It is still at it")
+                raise ValueError("Still busy. Wait a moment")
             t = droid.ble_trouble()
             if t:
                 raise ValueError(t)
@@ -125,7 +125,7 @@ class Air:
             scan.stop()
             self.looked = time.time()
         if not self.heard:
-            self.error = "No T-Beam says that it is here. Its Bluetooth has to be on, and nothing else connected to it"
+            self.error = "No T-Beam found. Check that its Bluetooth is on and that nothing else is connected to it"
 
     def _pair(self, address, name, code):
         self.step = "Pairing"
@@ -144,24 +144,24 @@ class Air:
         """With one that was heard, and the code that it shows"""
         code = re.sub(r"\D", "", str(code or ""))
         if len(code) != 6:
-            raise ValueError("The code has six digits")
+            raise ValueError("The code is six digits")
         self._pair(address, (self.heard.get(address) or {}).get("name") or "T-Beam", code)
 
     def pair_by_cable(self):
         """With the one that is on the cable: it is asked for its code there"""
         c = self._cabled()
         if not c:
-            raise ValueError("The T-Beam's firmware is from before Bluetooth: put the newest on it first" if c is not None else "The T-Beam isn't on the cable")
-        self.step = "Asking it for a code"
+            raise ValueError("Update the T-Beam's firmware first. This version has no Bluetooth" if c is not None else "The T-Beam isn't connected")
+        self.step = "Getting its code"
         self._ask(dict({} if c.get("on") else {"bt_on": True}, bt_pair=True))
         end = time.monotonic() + 15
         while not ((self._cabled() or {}).get("code") and (self._cabled() or {}).get("addr")):
             if time.monotonic() > end:
-                raise ValueError("The T-Beam gave no code")
+                raise ValueError("The T-Beam didn't send its code")
             time.sleep(0.3)
         c = self._cabled()
         # Heard first: Android has to know what kind of an address it is
-        self.step = "Looking for it"
+        self.step = "Searching"
         self.look_for(c["addr"])
         self._pair(c["addr"], c["name"], c["code"])
 
@@ -174,7 +174,7 @@ class Air:
                     return
         finally:
             scan.stop()
-        raise OSError("The tablet doesn't hear the T-Beam's Bluetooth")
+        raise OSError("The tablet can't find the T-Beam's Bluetooth")
 
     def _ask(self, new):
         with self.tp.pkt_lock:

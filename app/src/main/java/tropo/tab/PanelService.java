@@ -283,11 +283,10 @@ public final class PanelService extends Service {
         NotificationManager m = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
         if (low && !warned) {
             m.notify(LOW, builder(WARNINGS).setSmallIcon(R.drawable.ic_note).setColor(Color.rgb(255, 167, 38))
-                    .setContentTitle("Take the cable out of the radio")
-                    .setContentText("The tablet is at " + p + "%. Without power the cable can key the radio.")
-                    .setStyle(new Notification.BigTextStyle().bigText("The tablet is at " + p + "%. If it goes flat with the cable in, "
-                            + "the cable has no power, and it can then hold the radio on the air. Take the cable out of the radio "
-                            + "first, or charge the tablet."))
+                    .setContentTitle("Unplug the radio's cable")
+                    .setContentText("The tablet is at " + p + " %. If it goes flat, the radio could be left transmitting.")
+                    .setStyle(new Notification.BigTextStyle().bigText("The tablet is at " + p + " %. If it goes flat with the cable plugged in, "
+                            + "the radio could be left transmitting. Unplug the cable from the radio first, or charge the tablet."))
                     .setContentIntent(open()).setAutoCancel(true).build());
             if (Owner.has(this)) aloud();
         }

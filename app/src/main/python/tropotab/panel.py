@@ -246,7 +246,7 @@ class Panel:
                            ("tab-unit.js", "text/javascript"), ("tab-boards.js", "text/javascript"), ("tab-air.js", "text/javascript"), ("tab-own.js", "text/javascript"), ("tab-save.js", "text/javascript"),
                            ("tab-gps.js", "text/javascript"), ("tab-weather.js", "text/javascript"), ("tab-rain.js", "text/javascript"), ("rain-worker.js", "text/javascript"), ("tab-kestrel.js", "text/javascript"),
                            ("tab-field.js", "text/javascript"), ("tab-wind.js", "text/javascript"), ("tab-sea.js", "text/javascript"), ("tab-today.js", "text/javascript"),
-                           ("sunmoon.js", "text/javascript"),
+                           ("sunmoon.js", "text/javascript"), ("bites.js", "text/javascript"), ("tab-fish.js", "text/javascript"), ("fish.json", "application/json"),
                            ("tides.js", "text/javascript"), ("tides.json", "application/json"),
                            ("wx-coast.json", "application/json"), ("sea3d-light.js", "text/javascript"), ("sea3d-reader.js", "text/javascript"),
                            ("sea3d-wasm.js", "text/javascript"), ("map-fast.js", "text/javascript"), ("map-worker.js", "text/javascript"),
@@ -363,7 +363,7 @@ class Panel:
                         raise ValueError("first: radio, tablet or phone")
                     settings.put(position=j["first"])
                 if "phone_at" in j and not re.fullmatch(r"(?:[\w.-]{1,50}(?::\d{1,5})?)?", str(j["phone_at"])):
-                    raise ValueError("An address like 192.168.1.23, or 192.168.1.23:11123")
+                    raise ValueError("Type an address like 192.168.1.23 or 192.168.1.23:11123")
                 settings.put(**{k: j[k] for k in ("track", "phone", "phone_at") if k in j})
             return ok(addresses=self.tablet.now()["addresses"], **self.position.view())
 
@@ -397,7 +397,7 @@ class Panel:
             if part == "place" and request.args.get("kind") in fields.PLACES:
                 lat, lon = (float(request.args.get(k, "nan")) for k in ("lat", "lon"))
                 if not (-60 < lat < -20 and 150 < lon <= 180):
-                    raise ValueError("A place in or about New Zealand")
+                    raise ValueError("That place is outside New Zealand")
                 return ok(**self.fields.place(request.args["kind"], lat, lon))
             if part == "ducting":
                 if not own:                             # (his licence: shown to whoever has the tablet, passed on to nobody)
@@ -446,7 +446,7 @@ class Panel:
             try:
                 n = droid.pdf_pages(path)
             except OSError as e:
-                raise ValueError("The PDF doesn't open: %s" % e)
+                raise ValueError("The PDF won't open: %s" % e)
             imgs = "".join('<img loading="lazy" src="/tab/pdf/%s/%d.png" alt="Page %d">' % (name, i + 1, i + 1)
                            for i in range(n))
             return self._text('<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width='
@@ -597,14 +597,14 @@ class Panel:
                 if job is not None and job.finished is None:
                     line = job.title
                 elif cables and not any(c["allowed"] for c in cables):
-                    line = "A cable is in: open Tropo Tab to allow it"
+                    line = "A radio cable is plugged in. Open Tropo Tab to allow it"
                 elif st.get("state") in ("connected", "copying", "up to date"):
                     by = air.is_air(says.get("cable"))
-                    line, lily = "The T-Beam is connected by Bluetooth" if by else "The radio is on the cable", bool((st.get("radio") or {}).get("lily"))
+                    line, lily = "T-Beam connected by Bluetooth" if by else "Radio connected", bool((st.get("radio") or {}).get("lily"))
                 elif cables:
-                    line = "The cable is in: no answer from the radio"
+                    line = "The radio isn't answering"
                 else:
-                    line = "Looking for the T-Beam by Bluetooth" if air.port() else "No cable" if not self.drop.about() else "Listening to the Kestrel"
+                    line = "Looking for the T-Beam by Bluetooth" if air.port() else "No radio connected" if not self.drop.about() else "Kestrel connected"
                 droid.panel_state(line, self.busy(), settings.get("stay"), lily, bool(self.drop.about() or air.port()), by)
             except Exception:
                 traceback.print_exc()
@@ -621,7 +621,7 @@ def main():
     proc.install()
     serialport.install()
     patches.new_start()
-    droid.panel_doing("Starting the panel")
+    droid.panel_doing("Starting")
     sys.argv = ["tropo_pi.py"]
     webp.install()
     p = Panel(folder)

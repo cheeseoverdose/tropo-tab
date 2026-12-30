@@ -87,6 +87,7 @@ SAYS = {
     "sea3d/index.html": [
         ("3D sea floor - Tropo Pi", "3D sea floor - Tropo Tab"),
         ('content="Tropo Pi"', 'content="Tropo Tab"'),
+        ("</style>", "#side:has(.sheet:not([hidden])) ~ #hint { display:none; }          /* not over an open menu */\n</style>"),
         # Drawn in this tablet's own way (web/sea3d-light.js)
         ('<script src="/3d/app.js"></script>', '<script src="/sea3d-reader.js"></script>\n<script src="/sea3d-light.js"></script>\n'
          '<script src="/3d/app.js"></script>'),
@@ -118,9 +119,11 @@ SAYS = {
         ('name: "Tropo Pi"', 'name: "Tropo Tab"'),
     ],
 }
+# The tablet's own words and order, page by page, on top of those: a unified diff of the Pi's file as it is after them (tools/page_diff.py)
+DIFFS = {"panel.html": "panel.diff"}
 SEVERAL = re.compile(r"\b(the|The|this|This) Pi\b(?!-)")
 HEAD = '<link rel="stylesheet" href="/tab.css">\n<script src="/tab-head.js"></script>\n'
-TAIL = '<script src="/tab.js"></script>\n<script src="/tides.js"></script>\n<script src="/sunmoon.js"></script>\n<script src="/tab-weather.js"></script>\n<script src="/tab-rain.js"></script>\n<script src="/tab-field.js"></script>\n<script src="/tab-wind.js"></script>\n<script src="/tab-sea.js"></script>\n<script src="/tab-today.js"></script>\n<script src="/tab-kestrel.js"></script>\n<script src="/tab-gps.js"></script>\n<script src="/tab-unit.js"></script>\n<script src="/tab-boards.js"></script>\n<script src="/tab-air.js"></script>\n<script src="/tab-own.js"></script>\n'
+TAIL = '<script src="/tab.js"></script>\n<script src="/tides.js"></script>\n<script src="/sunmoon.js"></script>\n<script src="/bites.js"></script>\n<script src="/tab-weather.js"></script>\n<script src="/tab-rain.js"></script>\n<script src="/tab-field.js"></script>\n<script src="/tab-wind.js"></script>\n<script src="/tab-sea.js"></script>\n<script src="/tab-today.js"></script>\n<script src="/tab-fish.js"></script>\n<script src="/tab-kestrel.js"></script>\n<script src="/tab-gps.js"></script>\n<script src="/tab-unit.js"></script>\n<script src="/tab-boards.js"></script>\n<script src="/tab-air.js"></script>\n<script src="/tab-own.js"></script>\n'
 
 
 def words(text):
@@ -133,6 +136,31 @@ def said(name, text):
     for was, now in SAYS.get(name, ()):
         text = text.replace(was, now)
     return words(text)
+
+
+def patched(text, diff):
+    """A unified diff put on a text: (the text, what of it didn't fit and was left out: the first line of each such piece)"""
+    lines, out, at, left, hunks = text.split("\n"), [], 0, [], []
+    for row in diff.split("\n"):
+        m = re.match(r"@@ -(\d+)(?:,(\d+))? ", row)
+        if m:           # (one that only adds is said to be after a line)
+            hunks.append((int(m.group(1)) - (m.group(2) != "0"), [], []))
+        elif hunks and row[:1] in (" ", "-", "+"):
+            if row[0] != "+":
+                hunks[-1][1].append(row[1:])
+            if row[0] != "-":
+                hunks[-1][2].append(row[1:])
+    moved = 0
+    for start, was, now in hunks:
+        # Where it says, or as near as it is found: lines may have come or gone above it
+        near = sorted((k for k in range(at, len(lines) - len(was) + 1) if was and lines[k] == was[0] and lines[k:k + len(was)] == was),
+                      key=lambda k: abs(k - start - moved)) if lines[start + moved:start + moved + len(was)] != was or start + moved < at else [start + moved]
+        if not near:
+            left.append((was or now)[0].strip()[:80])
+            continue
+        out += lines[at:near[0]] + now
+        at, moved = near[0] + len(was), near[0] - start
+    return "\n".join(out + lines[at:]), left
 
 
 class Pages:
@@ -149,6 +177,8 @@ class Pages:
         if self.have.get(name, (None,))[0] != mark:
             with open(path, encoding="utf-8") as f:
                 text = said(name, f.read())
+            if name in DIFFS:
+                text = patched(text, own(DIFFS[name]))[0]
             if name == "panel.html":
                 text = text.replace("</head>", HEAD + "</head>", 1).replace("</body>", TAIL + "</body>", 1)
             self.have[name] = (mark, text)
@@ -168,6 +198,48 @@ SERVER = [
     ("On the iPhone: Settings > Camera > Formats > Most Compatible", "A JPEG or a PNG will do"),
     ("plug it into the Pi", "plug it into the tablet, and allow Tropo Tab to use it"),
     ("The sound card is sending already", "It is sending already"),
+    ("That isn't a photo the Pi can read. ", "Tropo can't read that photo. "),
+    ("A JPEG or a PNG will do", "Use a JPEG or a PNG"),
+    ("Only the device it was written on can take a message down", "Only the device that sent a message can delete it"),
+    ("That message isn't there any more", "That message has been deleted"),
+    # How the radio is connected, in the words that the pages have for it
+    ("No programming cable found: plug it into the tablet, and allow Tropo Tab to use it", "No radio cable found. Plug it into the tablet, and allow Tropo Tab to use it"),
+    ("No programming cable found", "No radio cable found"),
+    ("The radio doesn't answer on the programming cable: is it switched on, running Tropo, with the cable in?", "The radio isn't answering. Check that it is plugged in, switched on and running Tropo"),
+    ("The radio doesn't answer on the programming cable: switch it on, with the cable in. If it won't start, or runs Baofeng's firmware, install through update mode instead",
+     "The radio isn't answering. Plug it in and switch it on. If it won't start, or has Baofeng's firmware, use update mode instead"),
+    ("The firmware on the radio can't take an update without keys (it has no stub entry): install through update mode instead", "The firmware on the radio can't be updated this way. Use update mode instead"),
+    ("The radio isn't answering on the programming cable", "The radio isn't answering"),
+    ("The radio stopped answering on the cable", "The radio stopped answering"),
+    ("The radio isn't on the cable: plug it in and switch it on", "The radio isn't connected. Plug it in and switch it on"),
+    ("The radio isn't on the cable", "The radio isn't connected"),
+    ("The radio on the cable isn't the one", "The radio that is connected isn't the one"),
+    ("The Codeplug Editor has the programming cable: close it first", "RadioFoundry's editor is using the cable. Close it first"),
+    ("The Codeplug Editor has the programming cable", "RadioFoundry's editor is using the cable"),
+    # Firmware, the map and the codeplug
+    ("install the newest build (More > Firmware)", "update it in More > DM-32UV firmware"),
+    ("update Tropo (More > Firmware)", "update it in More > DM-32UV firmware"),
+    ("The Pi has no Tropo build yet: connect it to the internet and tap Check now", "There is no firmware here yet. Connect to the internet and tap Check for updates"),
+    ("update mode needs your stock firmware file on the Pi first (the codec comes from it)", "update mode needs Baofeng's firmware file first"),
+    ("Update mode needs your stock firmware file on the Pi first (the codec comes from it)", "Update mode needs Baofeng's firmware file first"),
+    ("The radio holds the contour map: Navigation settings > Contour lines draws them.", "The map is on the radio. Turn it on there in Navigation settings > Contour lines."),
+    ("The radio holds part of the map: Load the map goes on from there.", "Part of the map is on the radio. Load again and it carries on."),
+    ("The radio holds another contour map: Load the map puts this one in its place.", "The radio has another contour map. Load this one to replace it."),
+    ("blocks: Load the map goes on from there.", "blocks. Load again and it carries on."),
+    ("The Pi has no map file: update the Pi (More > The Pi)", "There is no map file here. Update Tropo Tab"),
+    ("Not loaded: the radio's DMR ID database needs the room", "Not loaded. The radio's DMR ID database takes up the room"),
+    ("The radio had no contour map: nothing to remove.", "The radio has no contour map."),
+    ("The radios changed since the Pi looked: Find the radios again", "The radios have changed. Tap Find radios again"),
+    ("Another radio is on this cable now: Find the radios again", "Another radio is on this cable now. Tap Find radios again"),
+    ("No codeplug to edit yet: plug the radio in with the programming cable, and the Pi backs it up by itself (or Back up now)", "No codeplug to edit yet. Connect the radio, and it is copied here by itself"),
+    ("Your edits are being written to the radio: wait till it's done", "Your changes are being written. Wait until it is done"),
+    ("The codeplug on the radio changed since your edits began (on the radio itself, or in another editor). Write anyway to put yours on it, or discard your edits and start again from the radio's",
+     "The radio's codeplug has changed since you started. Write yours over it, or discard your changes and start from the radio's"),
+    ("The radio's own settings (its weather sources, sound tones and the like) changed since your edits began: they stay as the radio has them", "The radio's own settings have changed since you started. They stay as they are"),
+    ("Writing your codeplug edits", "Writing your changes"), ("Writing your edits", "Writing your changes"), ("Wrote your edits", "Wrote your changes"), ("No edits to write", "Nothing to write"),
+    # Mail
+    ("Put in the mailbox's address and app password first", "Enter the Gmail address and the app password first"),
+    ("Gmail didn't take the app password", "Gmail didn't accept the app password"), ("Gmail took the app password for reading but not for sending", "Gmail accepted the app password for reading but not for sending"),
 ]
 
 

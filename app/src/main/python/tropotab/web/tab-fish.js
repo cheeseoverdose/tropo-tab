@@ -1,0 +1,158 @@
+// tab-fish.js - Weather > Fishing: an almanac. A day's best times to fish and how good the day is (web/bites.js, by the light, the moon and the tide), with the wind
+// and the swell then once the forecast reaches it; a month at a time to pick a day from; what is caught round there in that month, on the Coromandel and in the Bay of
+// Plenty (web/fish.json); and where nobody may fish. The place is the whole tab's. But for the wind and the swell all of it is worked out here, with no internet.
+"use strict";
+(() => {
+  const T = window.tabWeather, X = window.tropoField, { make, note, link, now, clockAt, sunAt, hourAt, keyOf, keyPlus, dayText, Place } = T, { point, knots } = X, H = 3600;
+  const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+  const DAYS = ["Slow day", "Fair day", "Good day", "Very good day", "Excellent day"], GRADES = ["Fair", "Good", "Best"];
+  const RULES = "https://www.mpi.govt.nz/fishing-aquaculture/recreational-fishing/fishing-rules/auckland-kermadec-fishing-rules";
+  let at = null, picked = null, month = null, area = null, book = null, F = {}, id = "", t = null, asking = false, spot = null;
+
+  const top = make(`<div class="card fs-top"><div class="hd"><b id="fs-name">–</b><button id="fs-other">Change place</button></div><p class="note" id="fs-where"></p>
+    <div class="fs-day"><button id="fs-back" aria-label="The day before">‹</button><div><b id="fs-date"></b><span id="fs-rate"></span></div><button id="fs-on" aria-label="The day after">›</button></div>
+    <p id="fs-say"></p><div id="fs-curve"></div><div id="fs-times"></div><p class="note" id="fs-moon"></p></div>`);
+  const cal = make(`<div class="card fs-cal"><div class="hd"><button id="fs-mb" aria-label="The month before">‹</button><h2 id="fs-month"></h2><button id="fs-mn" aria-label="The month after">›</button></div>
+    <div class="fs-week">${["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map(d => `<span>${d}</span>`).join("")}</div><div class="fs-days"></div><p class="note">More fish, better day. Tap a day to see its times.</p></div>`);
+  const what = make(`<div class="card fs-what"><h2></h2><select id="fs-area" aria-label="Which stretch of coast"></select><p class="note" id="fs-about"></p><div class="fs-list"></div><details class="fold"><summary><span class="h">Out of season</span></summary><div class="fs-list"></div></details>
+    <details class="fold" id="fs-club"><summary><span class="h">A season's catch</span></summary><p class="note"></p><div class="fs-bars"></div></details></div>`);
+  const shut = make(`<div class="card fs-shut"><h2>Closed to fishing</h2><ul></ul><p class="note">These are the ones known here, not every rule. Limits and closed areas change: check before you go.</p><div class="btns"></div></div>`);
+  const how = make(`<div class="card"><details class="fold"><summary><span class="h">How the times are worked out</span></summary>
+    <p class="note">A time counts for more when several of these fall together: first and last light, the moon overhead or underfoot, moonrise and moonset, and the turn of the tide. A day rates well when its best hours do. The tablet works it out, so it needs no internet.</p>
+    <p class="note">How far to trust it: University of Auckland studies of thousands of snapper trips found that the moon makes a real difference, but a small one. Let the weather decide first.</p>
+    <p class="note" id="fs-from"></p></details></div>`);
+  const picker = Place.picker(top.querySelector("#fs-other"));
+  $("wx-fish").append(top, picker, cal, what, shut, how); top.after(picker);
+  { const a = link("Fishing rules (MPI)", RULES); a.className = "btn"; shut.lastChild.append(a); }
+
+  // --- The day ------------------------------------------------------------------------------------------------------------------------------
+  const once = f => { const had = new Map(); return (...a) => { const k = a.join(); if (!had.has(k)) { if (had.size > 400) had.clear(); had.set(k, f(...a)); } return had.get(k); }; };
+  const dayOf = once((k, i, lat, lon) => Bites.of(SunMoon, Tides, T.dayFrom(k), T.dayFrom(keyPlus(k, 1)), lat, lon, i)), dayAt = k => dayOf(k, at.i, Math.round(at.at.lat * 20) / 20, Math.round(at.at.lon * 20) / 20);
+  const shown = () => picked || keyOf(now()), isToday = () => shown() === keyOf(now());
+
+  const FISH = "M1 7c3-4.300 8-6.200 13-4.600 2.100.7 3.700 1.900 4.900 3.300L23 2.200v9.600l-4.100-3.500c-1.200 1.400-2.800 2.600-4.900 3.300C9 13.200 4 11.300 1 7z";
+  const fishes = (n, size) => make(`<span class="fs-n" role="img" aria-label="${n} of 5">${Array.from({ length: 5 }, (_, i) => `<svg viewBox="0 0 24 14" width="${size}" class="${i < n ? "on" : ""}"><path d="${FISH}"/></svg>`).join("")}</span>`);
+  // "7:30 to 9:40 pm", "11:30 am to 2:10 pm"
+  const range = (a, b) => { const p = clockAt(a), q = clockAt(b), s = p.slice(-2) === q.slice(-2); return (s ? p.slice(0, -3) : p) + " to " + q; };
+  const NAMES = { dawn: m => "sunrise " + sunAt(m.to), dusk: m => "sunset " + sunAt(m.t), over: m => "moon overhead " + clockAt(m.t), under: m => "moon underfoot " + clockAt(m.t), moonrise: m => "moonrise " + sunAt(m.t), moonset: m => "moonset " + sunAt(m.t),
+    high: m => "high tide " + clockAt(m.t), low: m => "low tide " + clockAt(m.t) }, ORDER = ["dawn", "dusk", "over", "under", "moonrise", "moonset", "high", "low"];
+  const because = b => b.marks.slice().sort((p, q) => ORDER.indexOf(p.k) - ORDER.indexOf(q.k)).map(m => NAMES[m.k](m)).join(", "), cap = s => s.charAt(0).toUpperCase() + s.slice(1);
+  const span = s => { const m = Math.max(1, Math.round(s / 60)), h = Math.floor(m / 60); return h ? h + " h" + (m % 60 ? " " + m % 60 + " min" : "") : m + " min"; };
+  // What the forecast has for a time: the wind and the swell in its middle, and whether that is much for a small boat (20 knots, or a swell of 2 m)
+  const val = (d, k, x) => { if (!d || !d[k]) return null; const i = (x - d.from) / H, a = d[k][Math.floor(i)], b = d[k][Math.floor(i) + 1]; return a === undefined || a === null ? null : b === undefined || b === null ? a : a + (b - a) * (i - Math.floor(i)); };
+  const near = (d, k, x) => { if (!d || !d[k]) return null; const v = d[k][Math.round((x - d.from) / H)]; return v === undefined ? null : v; };
+  function weather(b) {
+    const m = (b.from + b.to) / 2, w = val(F.air, "speed", m), g = val(F.air, "gust", m), s = val(F.sea, "swell", m), way = near(F.air, "way", m);
+    return [[w === null ? "" : w < 2 ? "calm" : "wind " + knots(w) + (way === null ? "" : " from the " + point(way)) + (g !== null && g > w + 9 ? ", gusts " + knots(g) : ""), s === null ? "" : "swell " + window.tropoSea.say.metres(s)].filter(Boolean).join(", "), w >= 37 || g >= 46 || s >= 2];
+  }
+
+  function drawDay() {
+    const k = shown(), d = dayAt(k), n = now(), today = isToday();
+    txt($("fs-name"), at.title);
+    txt($("fs-where"), !at.mine && !at.you ? "No GPS position yet, so this is for Whitianga." : at.i >= 0 && (at.you || at.tap) ? "Tides for " + at.name + ", " + Math.max(1, Math.round(at.km)) + " km away." : "");
+    hid($("fs-where"), !$("fs-where").textContent);
+    txt($("fs-date"), (today || k === keyPlus(keyOf(n), 1) || k === keyPlus(keyOf(n), -1) ? dayText(k) + ", " : "") + new Date(k + "T12:00:00Z").toLocaleDateString("en-NZ", { timeZone: "UTC", weekday: today ? undefined : "short", day: "numeric", month: "long" }).replace(",", ""));
+    $("fs-rate").replaceChildren(fishes(d.rate, 24), DAYS[d.rate - 1]);
+    // In a line: what is on now, or what is best of what is left; of another day the best there is
+    const by_ = (p, q) => q.v - p.v, day = d.times.filter(b => !b.night), left = today ? day.filter(b => b.to > n) : day, on = today && d.times.find(b => n >= b.from && n < b.to), best = left.slice().sort(by_)[0];
+    txt($("fs-say"), on ? GRADES[on.grade] + " fishing time now, until " + clockAt(on.to) + "." + (best && best !== on && best.v > on.v ? " Better still: " + range(best.from, best.to) + "." : "") :
+      best ? (today ? "Best time left today: " : "Best time: ") + range(best.from, best.to) + (today && best.from > n ? ", in " + span(best.from - n) : "") + "." : today ? "No more good times today. Tomorrow has its own." : "No time stands out this day.");
+    $("fs-times").replaceChildren(...d.times.map(b => {
+      const e = make("<div class='fs-t'><b></b><i></i><p></p><p class='fs-wx'></p></div>"), [w, rough] = weather(b); e.classList.add("g" + b.grade); if (today && b.to <= n) e.classList.add("past"); if (b.night) e.classList.add("night"); if (b === on) e.classList.add("now");
+      e.children[0].textContent = range(b.from, b.to); e.children[1].textContent = b === on ? "Now" : GRADES[b.grade]; e.children[2].textContent = cap(because(b)); e.children[3].textContent = cap(w); e.lastChild.classList.toggle("warn", rough); if (!w) e.lastChild.remove(); return e; }));
+    const m = T.moonOn(k), [name, , said] = night(k) || [], kind = T.kindText(T.tideKind(T.dayFrom(k) + 12 * H));
+    $("fs-moon").replaceChildren(T.moonPicture(m.gone, 17), " " + m.name + ". " + kind + ".", ...(name ? [document.createElement("br"), "Maramataka: ", Object.assign(document.createElement("b"), { textContent: name }), ", " + said + "."] : []));
+    curve(d, n);
+  }
+
+  // The day drawn: how good each hour is, and under it the tide; the night is darker. A finger on it reads it off
+  function curve(d, n) {
+    const el = $("fs-curve"), W = Math.max(280, el.clientWidth || 545), A = 78, G = 14, B = 66, F_ = 20, Hi = 16 + A + G + B + F_, x = u => (u - d.from) / (d.to - d.from) * W, y = v => 16 + A - v * A, l = d.tides, up = Math.max(...l.map(q => q.m)), low = Math.min(...l.map(q => q.m)), y0 = 16 + A + G, z = m => y0 + 18 + (up - m) / (up - low) * (B - 34);
+    const tide = u => { const i = Math.max(1, l.findIndex(q => q.t > u)); return Tides.between(l[i - 1], l[i], u); };
+    let o = `<svg viewBox="0 0 ${W} ${Hi}" role="img" aria-label="How good each hour of the day is, and the tide">`;
+    for (const [a, b] of [[d.from, d.dawn], [d.dusk, d.to]]) if (a !== null && b !== null) o += `<rect class="dark" x="${x(a).toFixed(1)}" y="16" width="${Math.max(0, x(b) - x(a)).toFixed(1)}" height="${A + G + B}"/>`;
+    const hourOf = u => Number(new Intl.DateTimeFormat("en-GB", { timeZone: "Pacific/Auckland", hour: "2-digit", hourCycle: "h23" }).format(u * 1000));
+    for (let u = d.from + H; u < d.to; u += H) { const h = hourOf(u); if (h % 3 === 0 && h) o += `<line class="g" x1="${x(u)}" x2="${x(u)}" y1="16" y2="${16 + A + G + B}"/><text class="x" x="${x(u)}" y="${Hi - 5}">${h === 12 ? "noon" : hourAt(u).replace(" ", "\u200a")}</text>`; }
+    const line = d.line.map((v, i) => [x(d.from + i * Bites.STEP), y(v)]), path = p => p.map(([a, b], i) => (i ? "L" : "M") + a.toFixed(1) + " " + b.toFixed(1)).join("");
+    o += `<path class="all" d="${path(line)}L${W} ${y(0)}L0 ${y(0)}Z"/>`;
+    for (const b of d.times) { const i = Math.max(0, Math.round((b.from - d.from) / Bites.STEP)), j = Math.min(d.line.length - 1, Math.round((b.to - d.from) / Bites.STEP)), p = line.slice(i, j + 1); if (p.length > 1) o += `<path class="g${b.grade}" d="${path(p)}L${p[p.length - 1][0].toFixed(1)} ${y(0)}L${p[0][0].toFixed(1)} ${y(0)}Z"/>`; }
+    let c = ""; for (let u = d.from; u <= d.to; u += 600) c += (c ? "L" : "M") + x(u).toFixed(1) + " " + z(tide(u)).toFixed(1);
+    o += `<path class="l" d="${c}"/>`;
+    for (const q of l) if (q.t > d.from + 1500 && q.t < d.to - 1500) { const a = Math.min(W - 27, Math.max(27, x(q.t))); o += `<text class="h" x="${a.toFixed(1)}" y="${(z(q.m) + (q.high ? -6 : 16)).toFixed(1)}">${clockAt(q.t).replace(/ ([ap])m/, "\u200a$1m")}</text>`; }
+    const u = spot !== null ? spot : isToday() ? n : null;
+    if (u !== null && u >= d.from && u <= d.to) { const v = Bites.value(d.marks, u), a = Math.min(W - 60, Math.max(60, x(u))), w = v >= Bites.BEST ? "best" : v >= Bites.GOOD ? "good" : v >= Bites.LEAST ? "fair" : "slow";
+      o += `<line class="n" x1="${x(u).toFixed(1)}" x2="${x(u).toFixed(1)}" y1="16" y2="${16 + A + G + B}"/><circle class="n" cx="${x(u).toFixed(1)}" cy="${y(v).toFixed(1)}" r="5"/><text class="h" x="${a}" y="11">${spot === null ? "Now" : clockAt(u) + ": " + w + ", tide " + tide(u).toFixed(1) + " m"}</text>`; }
+    el.innerHTML = o + "</svg>";
+    el.onpointerdown = el.onpointermove = e => { if (e.type === "pointermove" && !e.buttons && e.pointerType !== "mouse") return; const r = el.getBoundingClientRect(); spot = Math.max(d.from, Math.min(d.to - 1, d.from + (e.clientX - r.left) / r.width * (d.to - d.from))); curve(d, now()); };
+    el.onpointerup = el.onpointerleave = el.onpointercancel = () => { if (spot !== null) { spot = null; curve(d, now()); } };
+  }
+
+  // The night of the moon, by the days from the new moon to the next: from the last quarter on they are told backwards from that
+  const night = once(k => {
+    if (!book) return null; const mid = T.dayFrom(k) + 12 * H, news = SunMoon.phases(mid - 32 * 86400, mid + 32 * 86400).filter(p => p.k === 0).map(p => keyOf(p.t)), last = news.filter(q => q <= k).pop(), next = news.find(q => q > k), days = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / 864e5);
+    if (!last || !next) return null; const a = days(last, k), b = days(k, next); return book.nights[Math.min(29, b <= 8 ? 30 - b : a)];
+  });
+
+  // --- The month ----------------------------------------------------------------------------------------------------------------------------
+  let filling = 0;
+  function drawMonth() {
+    const m = month || shown().slice(0, 7), [Y, M] = m.split("-").map(Number), n = new Date(Date.UTC(Y, M, 0)).getUTCDate(), first = (new Date(Date.UTC(Y, M - 1, 1)).getUTCDay() + 6) % 7, today = keyOf(now()), box = cal.querySelector(".fs-days"), mine = ++filling;
+    txt($("fs-month"), MONTHS[M - 1] + " " + Y);
+    const key = [m, at.i, at.at.lat.toFixed(1), at.at.lon.toFixed(1)].join(), again = box.dataset.k === key; box.dataset.k = key;
+    if (!again) box.replaceChildren(...Array.from({ length: first }, () => document.createElement("i")), ...Array.from({ length: n }, (_, i) => { const k = m + "-" + String(i + 1).padStart(2, "0"), b = make("<button><b></b><span></span></button>"); b.dataset.k = k; b.firstChild.textContent = i + 1; b.onclick = () => { pickDay(k); scrollToEl(top); }; return b; }));
+    for (const b of box.querySelectorAll("button")) { b.classList.toggle("today", b.dataset.k === today); b.classList.toggle("sel", b.dataset.k === shown()); b.classList.toggle("past", b.dataset.k < today); }
+    if (again && !box.dataset.half) return; box.dataset.half = "1";
+    // (a few at a time: a month is some 30 000 places of the moon)
+    const todo = [...box.querySelectorAll("button")].filter(b => !b.dataset.r); (function more() {
+      if (mine !== filling || T.live() !== "fish") return; const end = performance.now() + 14;
+      while (todo.length && performance.now() < end) { const b = todo.shift(), k = b.dataset.k, d = dayAt(k), p = T.moonOn(k); b.dataset.r = d.rate; b.lastChild.replaceWith(fishes(d.rate, 11)); if (p.main) b.append(T.moonPicture(p.gone, 15)); b.setAttribute("aria-label", dayText(k) + ": " + DAYS[d.rate - 1] + (p.main ? ", " + p.name.toLowerCase() : "")); }
+      if (todo.length) requestAnimationFrame(more); else delete box.dataset.half; })();
+  }
+
+  // --- What is about ------------------------------------------------------------------------------------------------------------------------
+  const away = (a, p) => Math.hypot((p.lat - a.lat) * 111.2, (p.lon - a.lon) * 111.2 * Math.cos(a.lat * Math.PI / 180));
+  function drawWhat() {
+    if (!book) return;
+    const m = Number(shown().slice(5, 7)) - 1, close = book.areas.slice().sort((p, q) => away(p, at.at) - away(q, at.at))[0], here = book.areas.find(a => a.id === area) || close, far = !area && away(close, at.at) > 130;
+    txt(what.firstChild, "What's about in " + MONTHS[m]);
+    const sel = $("fs-area"); if (!sel.options.length) { sel.append(...book.areas.map(a => new Option(a.name, a.id))); sel.onchange = () => { area = sel.value; drawWhat(); }; } if (sel.value !== here.id) sel.value = here.id;
+    txt($("fs-about"), (far ? "There is only a list for the Coromandel and the Bay of Plenty so far. " : "") + here.about);
+    const mine = book.fish.filter(f => here.fish[f.id]).map(f => ({ f, much: here.fish[f.id], when: Number(f.months[m]) })).sort((p, q) => q.when + q.much - p.when - p.much || q.much - p.much);
+    const row = ({ f, much, when }) => {
+      const e = make("<div class='fs-f'><div><b></b><small></small></div><div class='fs-m' role='img'></div><p></p></div>"); e.querySelector("b").textContent = f.name; e.querySelector("small").textContent = f.maori && f.maori !== f.name.toLowerCase() ? f.maori : ""; if (much === 1) e.querySelector("small").textContent += (e.querySelector("small").textContent ? ", " : "") + "now and then";
+      e.children[1].replaceChildren(...[...f.months].map((v, i) => { const c = document.createElement("i"); c.className = "m" + v + (i === m ? " on" : ""); c.textContent = MONTHS[i][0]; return c; })); e.children[1].setAttribute("aria-label", "Best in " + ([...f.months].map((v, i) => v === "3" ? MONTHS[i] : "").filter(Boolean).join(", ") || "no month above others")); e.children[2].textContent = f.where + " " + f.how; return e; };
+    // (what one goes out for first, then what is nearer in)
+    const [in_, out] = what.querySelectorAll(".fs-list"), KINDS = [["game", "Game fish"], ["reef", "Reef and inshore"], ["deep", "Deep bottom"]];
+    in_.replaceChildren(...KINDS.flatMap(([k, name]) => { const l = mine.filter(q => q.when >= 2 && q.f.kind === k); return l.length ? [Object.assign(document.createElement("h3"), { textContent: name }), ...l.map(row)] : []; })); const rest = mine.filter(q => q.when < 2); out.replaceChildren(...rest.map(row)); hid(out.parentNode, !rest.length);
+    const c = book.club; hid($("fs-club"), !c.areas.includes(here.id)); if (!$("fs-club").dataset.k) { $("fs-club").dataset.k = "1"; txt($("fs-club").children[1], c.about); const top_ = c.catch[0][1];
+      $("fs-club").lastChild.append(...c.catch.map(([name, n, when]) => { const e = make("<div><span></span><i><u></u></i><b></b><small></small></div>"); e.children[0].textContent = name; e.querySelector("u").style.width = Math.max(1, n / top_ * 100) + "%"; e.children[2].textContent = n; e.children[3].textContent = when; return e; })); }
+    const none = !here.shut.length; hid(shut.querySelector("ul"), none); shut.querySelector("ul").replaceChildren(...here.shut.map(s => { const l = document.createElement("li"); l.textContent = s; return l; }));
+    const from = $("fs-from"); if (!from.firstChild) from.append("What is caught where: the ", link("Mercury Bay Game Fishing Club", "https://mbgfc.co.nz/"), "'s 2024–25 catch list, ", link("Fisheries New Zealand's", "https://www.mpi.govt.nz/"), " gamefish tagging reports, and what local charter boats go for. A guide, not a count. The nights of the moon: Ngāti Kahungunu's names, from Elsdon Best, 1922, as on ", link("Te Ara", "https://teara.govt.nz/en/maramataka-the-lunar-calendar/page-2"), ". Other iwi have their own.");
+  }
+
+  // --- All of it ----------------------------------------------------------------------------------------------------------------------------
+  function pickDay(k) { picked = k === keyOf(now()) ? null : k; spot = null; month = shown().slice(0, 7); draw(); ask(); }
+  function draw() {
+    if (!Tides.ready || T.live() !== "fish") return;
+    at = Place.now(); const k = [at.i, at.at.lat.toFixed(2), at.at.lon.toFixed(2)].join(); if (k !== id) { id = k; F = {}; area = null; }
+    drawDay(); drawMonth(); drawWhat();
+  }
+  // The wind and the swell, for the days that the forecast has
+  async function ask() {
+    if (asking || !at) return; const d = Date.parse(shown() + "T00:00:00Z") / 1000 - now(); if (d > 7.5 * 86400 || d < -2 * 86400 || F.air && now() - F.asked < 900) return;
+    asking = true; const was = id; let busy = false;
+    for (const [kind, p] of [["air", at.at], ["sea", at.sea]]) try { const j = await T.api(`/api/tab/weather/place?kind=${kind}&lat=${p.lat.toFixed(4)}&lon=${p.lon.toFixed(4)}`); if (id === was && j.data) F[kind] = j.data; busy = busy || j.busy; } catch (e) { /* it does without */ }
+    asking = false; if (id === was && !busy) F.asked = now(); if (T.live() !== "fish") return; if (id === was) drawDay(); clearTimeout(t); t = setTimeout(id === was && !busy ? tick : ask, id === was && !busy ? 30000 : 900);
+  }
+  function tick() { clearTimeout(t); if (T.live() !== "fish") return; draw(); t = setTimeout(tick, 30000); ask(); }
+  async function start() {
+    clearTimeout(t);
+    try { await Place.load(); if (!book) { const r = await fetch("/fish.json"); if (!r.ok) throw new Error("HTTP " + r.status); book = await r.json(); } } catch (e) { txt($("fs-say"), "The almanac didn't load: " + e.message); t = setTimeout(start, 3000); return; }
+    if (T.live() !== "fish") return; month = shown().slice(0, 7); tick();
+  }
+  const step = n => { const [Y, M] = (month || shown().slice(0, 7)).split("-").map(Number), d = new Date(Date.UTC(Y, M - 1 + n, 1)); month = d.toISOString().slice(0, 7); drawMonth(); };
+  $("fs-back").onclick = () => pickDay(keyPlus(shown(), -1)); $("fs-on").onclick = () => pickDay(keyPlus(shown(), 1)); $("fs-mb").onclick = () => step(-1); $("fs-mn").onclick = () => step(1);
+  Place.heard(() => { if (T.live() === "fish") tick(); }); addEventListener("resize", () => { if (T.live() === "fish" && at) drawDay(); });
+  T.put("fish", { start, stop() { clearTimeout(t); spot = null; picked = null; } });
+  window.tropoFish = { state: () => ({ at, key: shown(), day: at && dayAt(shown()), month, area, night: night(shown()), F }), pick: pickDay };
+})();

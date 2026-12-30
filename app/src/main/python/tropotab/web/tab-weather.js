@@ -7,10 +7,18 @@
 (() => {
   const APP = window.TropoTab || null, NZ = "Pacific/Auckland", sec = $("s-wx");
   const make = html => { const t = document.createElement("template"); t.innerHTML = html.trim(); return t.content.firstChild; };
+  const note = (...a) => { const p = make("<p class='note'></p>"); p.append(...a); return p; };
+  // At the foot of a page: how it works and what to mind, shut until it is wanted. Who the data is from stands under it, in the open
+  const about = (name, ...what) => { const c = make("<div class='card'><details class='fold'><summary><span class='h'></span></summary></details></div>"); c.querySelector(".h").textContent = name; c.firstChild.append(...what.map(w => typeof w === "string" ? note(w) : w)); return c; };
   const kept = k => { try { return localStorage.getItem(k); } catch (e) { return null; } };
   const keep = (k, v) => { try { if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch (e) { /* no storage */ } };
-  // The buttons; and under one with several parts, those
-  const GROUPS = [["today", "Today"], ["next", "Tomorrow"], ["wind", "Wind"], ["sea", "Sea"], ["tide", "Tides"], ["rain", "Rain", ["rad", "Radar"], ["sat", "Satellite"]], ["radio", "Radio", ["duct", "Ducting"], ["sun", "Solar"]], ["kes", "Kestrel"]];
+  // The buttons, in two rows upright; and under one with several parts, those. What the weather does first, then the sea, then what is of use to a radio
+  const GROUPS = [["today", "Today"], ["next", "Tomorrow"], ["wind", "Wind"], ["rain", "Rain", ["rad", "Radar"], ["sat", "Satellite"]], ["kes", "Kestrel"], ["tide", "Tides"], ["sea", "Sea"], ["fish", "Fishing"], ["sun", "Solar"], ["duct", "Ducting"]];
+  const ICONS = { today: '<circle cx="12" cy="12" r="4"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.600 5.600l1.500 1.500M16.900 16.900l1.500 1.500M18.400 5.600l-1.500 1.500M7.100 16.900l-1.500 1.500"/>', next: '<rect x="4" y="5.500" width="16" height="14.500" rx="2"/><path d="M4 10h16M8.500 3v4M15.500 3v4M10 15h5M13 13l2 2-2 2"/>',
+    wind: '<path d="M3 9h10.500a2.700 2.700 0 1 0-2.600-3.500M3 13h15a2.700 2.700 0 1 1-2.600 3.500M3 17h7"/>', rain: '<path d="M7.200 14.500h9.300a3.700 3.700 0 0 0 .6-7.350 5.400 5.400 0 0 0-10.300-1.250A4.350 4.350 0 0 0 7.200 14.500zM8.500 18l-1 2.500M12.500 18l-1 2.500M16.500 18l-1 2.500"/>',
+    kes: '<path d="M10 14V5a2 2 0 0 1 4 0v9a4 4 0 1 1-4 0z"/><path d="M12 9v7"/>', tide: '<path d="M3 15c2 0 2-1.500 4.500-1.500S10 15 12 15s2.500-1.500 4.500-1.500S19 15 21 15M3 19.500c2 0 2-1.500 4.500-1.500s2.500 1.500 4.500 1.500 2.500-1.500 4.500-1.500 2.500 1.500 4.500 1.500M12 10.500V3M9 6l3-3 3 3"/>',
+    sea: '<path d="M3 8c2 0 2-1.500 4.500-1.500S10 8 12 8s2.500-1.500 4.500-1.500S19 8 21 8M3 13c2 0 2-1.500 4.500-1.500S10 13 12 13s2.500-1.500 4.500-1.500S19 13 21 13M3 18c2 0 2-1.500 4.500-1.500S10 18 12 18s2.500-1.500 4.500-1.500S19 18 21 18"/>', fish: '<path d="M3 12c3-4.500 7.500-6 11.500-4.500 2 .8 3 1.800 3.900 2.900L21.500 7.500v9l-3.100-2.900c-.9 1.100-1.900 2.100-3.900 2.900C10.500 18 6 16.500 3 12zM8 11v.01"/>',
+    sun: '<path d="M13.500 2.500L5 13.500h6l-1 8 8.500-11.500h-6z"/>', duct: '<circle cx="12" cy="10" r="1.700"/><path d="M12 12v9M8.500 21h7M8.600 13.400a4.800 4.800 0 0 1 0-6.800M15.400 6.600a4.800 4.800 0 0 1 0 6.800M5.800 16.200a8.800 8.800 0 0 1 0-12.400M18.200 3.800a8.800 8.800 0 0 1 0 12.400"/>' };
   const PARTS = GROUPS.flatMap(([id, name, ...more]) => more.length ? more : [[id, name]]), groupOf = id => GROUPS.find(g => g[0] === id || g.slice(2).some(p => p[0] === id));
   const P = {};                         // what each does when it is opened and left: { start, stop }
   let part = PARTS.some(p => p[0] === kept("wx.part")) ? kept("wx.part") : "today", live = null, online = true, since = "";
@@ -54,9 +62,9 @@
   const seg = make("<div class='seg3' id='wx-seg' role='tablist'></div>"), sub = make("<div class='seg3' id='wx-sub' role='tablist'></div>"), kes = make("<div class='wx-part' id='wx-kes'></div>");
   kes.append(...sec.childNodes); sec.append(seg, sub);
   const tabButton = (id, name) => { const b = make("<button role='tab'></button>"); b.dataset.p = id; b.textContent = name; b.onclick = () => pick(id); return b; };
-  for (const [id, name] of GROUPS) seg.append(tabButton(id, name));
+  for (const [id, name] of GROUPS) { const b = tabButton(id, name); b.prepend(make(`<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">${ICONS[id]}</svg>`)); seg.append(b); }
   for (const [id] of PARTS) sec.append(id === "kes" ? kes : make(`<div class="wx-part" id="wx-${id}"></div>`));
-  seg.querySelector("[data-p=radio]").append(make("<span class='badge' id='wx-sunb' hidden>!</span>"));
+  seg.querySelector("[data-p=sun]").append(make("<span class='badge' id='wx-sunb' hidden>!</span>"));
   P.kes = {};
   // One of the parts; or a button with several, and then the one of them that was open last
   function pick(id) {
@@ -76,7 +84,7 @@
     live = on;
     if (live && P[live].start) P[live].start();
   }
-  const offline = what => "The tablet isn't on the internet. " + what;
+  const offline = what => "You are offline. " + what;
 
   // --- The place that all of it is for ---------------------------------------------------------------------------------------------
   const POINTS = ["north", "north-east", "east", "south-east", "south", "south-west", "west", "north-west"], point = d => POINTS[Math.round(d / 45) % 8];
@@ -84,7 +92,7 @@
   function called(p) {
     const far = ([name, la, lo]) => { const y = (p.lat - la) * 111.2, x = (p.lon - lo) * 111.2 * Math.cos(la * Math.PI / 180); return [name, Math.hypot(x, y), (Math.atan2(x, y) * 180 / Math.PI + 360) % 360]; }, l = (coast ? coast.names : []).map(far);
     if (Tides.ready) for (const [i] of Tides.near(p.lat, p.lon).slice(0, 3)) { const q = Tides.place(i); l.push(far([q.name.split(/ [-(]/)[0], q.lat, q.lon])); }
-    const near = l.sort((a, b) => a[1] - b[1])[0]; return !near ? "Where you tapped" : near[1] < 2.5 ? "Near " + near[0] : Math.round(near[1]) + " km " + point(near[2]) + " of " + near[0];
+    const near = l.sort((a, b) => a[1] - b[1])[0]; return !near ? "The spot you chose" : near[1] < 2.5 ? "Near " + near[0] : Math.round(near[1]) + " km " + point(near[2]) + " of " + near[0];
   }
   // The one that was picked: one of those that there are tides for, by its name, or a spot, "@latitude,longitude" with its name behind it when it has one: a
   // tap on the map, a point of your own, a town. Else where you are, with the tides of the nearest of those. The sea is taken at the spot itself, or where
@@ -104,23 +112,23 @@
     const kept_ = (p, name) => `@${p.lat.toFixed(4)},${p.lon.toFixed(4)}` + (name ? " " + name : ""), put = (p, name) => pick(kept_(p, name));
     // The list to choose another from, in the card that the button opens and shuts, and is lit up while it is open; opens(): what is to go then
     function picker(button, opens) {
-      const card = make("<div class='card td-places' hidden><div class='hd'><h2>Another place</h2><button>Pick on the map</button></div><input type='search' placeholder='Find a place' autocomplete='off' aria-label='Find a place'><div class='list'></div></div>"), [top, find, list] = card.children;
+      const card = make("<div class='card td-places' hidden><div class='hd'><h2>Choose a place</h2><button>Choose on the map</button></div><input type='search' placeholder='Search' autocomplete='off' aria-label='Search for a place'><div class='list'></div></div>"), [top, find, list] = card.children;
       card.show = yes => { hid(card, !yes); button.classList.toggle("on", yes); button.setAttribute("aria-expanded", yes); if (!yes) find.value = ""; };
       card.show(false); top.lastChild.onclick = () => { card.show(false); window.tropoToday.map(true); };
       const b = (name, small, does, on) => { const e = make("<button><span><b></b><small></small></span></button>"); e.querySelector("b").textContent = name; e.querySelector("small").textContent = small; if (on) e.classList.add("sel"); e.onclick = () => { card.show(false); does(); }; return e; };
       const plain = s => s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, ""), away = (p, lat, lon) => Math.hypot((p.lat - lat) * 111.2, (p.lon - lon) * 111.2 * Math.cos(lat * Math.PI / 180));
       // Those to choose from, the nearest first: { name, km, key: what is kept of it, more }
       function those(q, at) {
-        const l = Tides.near(at.lat, at.lon).map(([i, km]) => { const p = Tides.place(i); return { name: p.name, km, key: p.name, at: p, more: p.by ? ", by the tide at " + p.by : "" }; });
+        const l = Tides.near(at.lat, at.lon).map(([i, km]) => { const p = Tides.place(i); return { name: p.name, km, key: p.name, at: p, more: p.by ? ", using the tide at " + p.by : "" }; });
         // (a town that has tides, or was here before, isn't there twice)
         for (const [name, lat, lon] of [...INLAND, ...(q && coast ? coast.names : [])]) { const n = plain(name); if (!n.includes(q) || l.some(p => plain(p.name).startsWith(n) && (!p.at || away(p.at, lat, lon) < 15))) continue;
-          l.push({ name, always: !q, km: away(at, lat, lon), key: kept_({ lat, lon }, name), more: ", with the tides at " + Tides.place(Tides.near(lat, lon)[0][0]).name }); }
+          l.push({ name, always: !q, km: away(at, lat, lon), key: kept_({ lat, lon }, name), more: ", tides from " + Tides.place(Tides.near(lat, lon)[0][0]).name }); }
         return l.filter(p => plain(p.name).includes(q)).sort((a, b) => a.km - b.km).filter((p, i) => i < (q ? 40 : 20) || p.always);
       }
       function fill() {
         const q = plain(find.value.trim()), at = here(), l = those(q, at);
-        list.replaceChildren(...(q ? [] : [b(at.guess ? "Whichever is nearest" : "Where you are", at.guess ? "It goes by the GPS, once there is a position" : "It goes along with you", () => pick(null), !mine)]),
-          ...l.map(p => b(p.name, Math.round(p.km) + " km" + p.more, () => pick(p.key), mine === p.key)), ...(l.length ? [] : [note("There is none of that name here. Pick on the map takes any spot.")]));
+        list.replaceChildren(...(q ? [] : [b(at.guess ? "Nearest to you" : "Where you are", at.guess ? "Needs a GPS position first" : "Follows you", () => pick(null), !mine)]),
+          ...l.map(p => b(p.name, Math.round(p.km) + " km" + p.more, () => pick(p.key), mine === p.key)), ...(l.length ? [] : [note("No place with that name. Choose it on the map instead.")]));
       }
       find.oninput = fill;
       button.onclick = () => { card.show(card.hidden); if (!card.hidden) { if (opens) opens(); fill(); scrollToEl(card); } };
@@ -154,15 +162,15 @@
 
   // --- Tides -----------------------------------------------------------------------------------------------------------------------
   P.tide = (() => {
-    const box = $("wx-tide"), top = make(`<div class="card td-top"><div><div class="hd"><b id="td-name">–</b><button id="td-other">Another place</button></div>
+    const box = $("wx-tide"), top = make(`<div class="card td-top"><div><div class="hd"><b id="td-name">–</b><button id="td-other">Change place</button></div>
       <p class="note" id="td-where"></p><div class="td-next" id="td-next"></div><p id="td-now"></p><p class="note" id="td-kind"></p></div><div id="td-curve"></div></div>`);
     box.append(top, Place.picker(top.querySelector("#td-other")),
       make(`<div class="card" id="td-sky"><h2>Sun and moon</h2><div class="sk"></div></div>`),
       make(`<div class="card"><div class="hd"><h2>Day by day</h2><input type="date" id="td-date" aria-label="Go to a day"></div><div id="td-days"></div>
         <div class="btns"><button id="td-back">Earlier</button><button id="td-today">Today</button><button id="td-on">Later</button></div></div>`),
-      make(`<p class="note">Worked out on the tablet, with no internet: the tides from LINZ's tide tables and Nautical Almanac (Toitū Te Whenua Land Information New Zealand,
-        CC BY 4.0), the sun and the moon by their paths. Heights are above chart datum, about the lowest the tide gets. Wind and air pressure move the real sea off them.
-        Dawn and dusk are when the sun is 6 degrees under. Not for navigation: LINZ's own tables are.</p>`));
+      about("About these times", "The tides, the sun and the moon are worked out on the tablet, so this page works without internet.",
+        "Heights are above chart datum, which is about the lowest tide. Wind and air pressure can make the real tide higher or lower.", "Dawn and dusk are when the sun is 6 degrees below the horizon."),
+      note("Tides: LINZ, Toitū Te Whenua Land Information New Zealand (CC BY 4.0). Not for navigation."));
     let place = -1, first = null, t = null, spot = null, P_ = null;
     const choose = () => { P_ = Place.now(); place = P_.i; };
 
@@ -170,8 +178,9 @@
       const n = now(), p = P_, near = Tides.turns(place, n - 32 * 3600, n + 50 * 3600);
       const k = near.findIndex(x => x.t > n), a = near[k - 1], b = near[k];
       txt($("td-name"), p.name);
-      txt($("td-where"), (p.tap ? "The nearest to " + (p.tap.name || "the spot you picked") + ", " + Math.max(1, Math.round(p.km)) + " km away." : p.mine ? "The place you picked." : !p.you ? "No GPS position yet, so this is Whitianga's." : "The nearest to you, " + Math.max(1, Math.round(p.km)) + " km away.") +
-        (p.by ? " It goes by the tide at " + p.by + (p.about ? ", roughly." : ".") : ""));
+      const far = Math.max(1, Math.round(p.km)) + " km away.", which = [p.tap ? "The nearest tides to " + (p.tap.name || "the spot you chose") + ", " + far : p.mine ? "" : !p.you ? "No GPS position yet, so this is for Whitianga." : "Nearest to you, " + far,
+        p.by ? "Worked out from the tide at " + p.by + (p.about ? ", roughly." : ".") : ""].filter(Boolean).join(" ");
+      txt($("td-where"), which); hid($("td-where"), !which);
       const next = $("td-next"), high = near.find(x => x.t > n && x.high), low = near.find(x => x.t > n && !x.high);
       next.replaceChildren(...[high, low].sort((x, y) => x.t - y.t).map(x => { const d = make("<div><small></small><b></b><span></span></div>");
         d.children[0].textContent = x.high ? "Next high" : "Next low"; d.children[1].textContent = said(x.t); d.children[2].textContent = x.m.toFixed(1) + " m, in " + span(x.t - n); return d; }));
@@ -319,10 +328,10 @@
       if (!C.W) return;
       const p = spot(), at = C.on(p), was = !!p && !p.live, name = me.lastChild;
       hid(me, !at); hid(where, !!at && !was);
-      if (!p) txt(where, "Where you are shows here once there is a position: the radio's GPS, the tablet's own or a phone's. GPS, Your position, says how they are.");
+      if (!p) txt(where, "No position yet, so you aren't on the map. See Your position on the GPS page.");
       else if (!at) { const o = Object.entries(VIEWS).filter(([k, v]) => k !== C.view && p.lon > v.box[0] && p.lon < v.box[2] && p.lat > v.box[1] && p.lat < v.box[3]).map(([, v]) => v.name)[0];
-        txt(where, (was ? "Where you were last is off this map" : "You are off this map") + (o ? ": " + o + " has it." : ".")); }
-      else if (was) txt(where, "The ring is where you were" + (p.t ? " " + ago(now() - p.t) : " last") + ". No GPS has a position now.");
+        txt(where, (was ? "Your last position is off this map." : "You are off this map.") + (o ? " Switch to " + o + "." : "")); }
+      else if (was) txt(where, "The ring is your last position" + (p.t ? ", " + ago(now() - p.t) : "") + ".");
       if (!at) return;
       const w = map.clientWidth, h = map.clientHeight, x = at[0] * w, y = at[1] * h, k = w / C.W;
       cls(me, was ? "sky-me was" : "sky-me"); me.style.left = x.toFixed(1) + "px"; me.style.top = y.toFixed(1) + "px";
@@ -347,7 +356,7 @@
 
   // Pictures as they come over that map, one after another: kind "rad" or "sat". frames(way) gives { list: [{ t }] }, the newest last
   function sky(kind, o) {
-    const C = chart(kind, Object.assign({ slide: "Which picture" }, o), other => show(other)), { box, card, map, mid, say, play, slide, label } = C, ways = o.ways || null;
+    const C = chart(kind, Object.assign({ slide: "Time of the picture" }, o), other => show(other)), { box, card, map, mid, say, play, slide, label } = C, ways = o.ways || null;
     let way = null, sets = {}, at = -1, playing = !matchMedia("(prefers-reduced-motion: reduce)").matches, t = null, t2 = null, tFree = null, job = null, why = "";
     if (ways) { way = ways.some(w => w[0] === kept("wx." + kind + ".way")) ? kept("wx." + kind + ".way") : ways[0][0]; const s = make("<div class='seg3 sky-w'></div>");
       for (const [k, name] of ways) { const b = make("<button></button>"); b.dataset.w = k; b.textContent = name; b.onclick = () => { way = k; keep("wx." + kind + ".way", k); show(true); }; s.append(b); } map.after(s); }
@@ -361,7 +370,7 @@
       c.clearRect(0, 0, C.W, C.H);
       if (n) { c.globalAlpha = o.alpha; c.drawImage(r[at].pic, 0, 0); c.globalAlpha = 1; txt(label, said(r[at].t) + (at === n - 1 ? ", newest" : "")); } else txt(label, "–");
       const wait = job ? setOf().frames.filter(f => !f.pic && !f.none && !f.bad).length : 0, old = n ? now() - r[n - 1].t : 0;
-      const s = !online && !n ? offline(o.needs) : why && !n ? why : !n ? "Loading…" : !online ? "Not on the internet: these are from " + ago(old) : why ? why : wait ? "Loading " + wait + " more…" : "";
+      const s = !online && !n ? offline(o.needs) : why && !n ? why : !n ? "Loading…" : !online ? "You are offline. These are from " + ago(old) + "." : why ? why : wait ? "Loading " + wait + " more…" : "";
       txt(say, s); hid(say, !s);
     }
     function beat() {
@@ -408,7 +417,6 @@
     P[kind] = { start() { clearTimeout(tFree); show(); }, stop() { job = null; clearTimeout(t); clearTimeout(t2); tFree = setTimeout(() => { sets = {}; at = -1; }, 300000); } };
     box.append(...o.notes());
   }
-  const note = (...a) => { const p = make("<p class='note'></p>"); p.append(...a); return p; };
   const tile = (lo, la, z) => [(lo + 180) / 360 * 2 ** z, (1 - Math.asinh(Math.tan(la * Math.PI / 180)) / Math.PI) / 2 * 2 ** z];
   // The radar's tiles over a map: each drawn where it belongs, as soon as it is here. true when any came
   async function tiles(c, v, z, url, wanted) {
@@ -421,27 +429,27 @@
   // The rain radar is web/tab-rain.js's. What it has in common with the plain one here, for where the browser part isn't up to that: RainViewer's
   // own pictures over the map, as they come
   let radarHost = null;
-  const RADAR = { merc: true, sea: "#0d151c", land: "#222c34", line: "#9fb0bd", slide: "What time",
+  const RADAR = { merc: true, sea: "#0d151c", land: "#222c34", line: "#9fb0bd", slide: "Time",
     async list() { const j = await api("/api/tab/weather/radar"); if (j.error) throw new Error(j.error); radarHost = j.host; return j; },
     // Where no radar sees, darker (RainViewer's map of that): nothing there doesn't mean no rain
     can: () => !!radarHost,
     cover(u, v, wanted) { const c = document.createElement("canvas"); c.width = v.W; c.height = v.H; const z = Math.min(5, VIEWS[v.view].z);
       tiles(c.getContext("2d"), v, z, (x, y) => `${radarHost}/v2/coverage/0/512/${z}/${x}/${y}/0/0_0.png`, wanted).then(ok => { if (ok && u.canvas.width === v.W && wanted()) { u.globalAlpha = 0.45; u.drawImage(c, 0, 0); u.globalAlpha = 1; } }); } };
-  const RADAR_BY = () => note("Radar pictures from ", link("RainViewer", "https://www.rainviewer.com/"), ", New Zealand's from MetService. Coast: LINZ (CC BY 4.0) and Natural Earth.");
+  const RADAR_BY = () => note("Radar: ", link("RainViewer", "https://www.rainviewer.com/"), ", with MetService's radars. Coast: LINZ (CC BY 4.0) and Natural Earth.");
   P.rad = {}; P.wind = {}; P.sea = {}; P.today = {}; P.next = {};
   const onLand = p => coast && coast.land.some(r => { let inside = false; for (let i = 0, j = r.length - 2; i < r.length; j = i, i += 2) if ((r[i + 1] > p.lat) !== (r[j + 1] > p.lat) && p.lon < (r[j] - r[i]) * (p.lat - r[i + 1]) / (r[j + 1] - r[i + 1]) + r[i]) inside = !inside; return inside; });
   window.tabWeather = { VIEWS, RADAR, RADAR_BY, api, make, kept, keep, note, link, chart, offline, said, clockAt, sunAt, hourAt, keyOf, keyPlus, dayText, week: t => fWeek.format(t * 1000), spot, mercY, now, online: () => online, live: () => live,
-    towns: () => coast ? coast.towns : [], MAPS, Place, point, called, pick, picked: () => since, tideDays: () => P.tide.days(), coasts, onLand, tideKind, kindText, moonOn, moonPicture, skyOn, dayFrom,
+    towns: () => coast ? coast.towns : [], MAPS, Place, point, called, pick, picked: () => since, tideDays: () => P.tide.days(), coasts, onLand, tideKind, kindText, about, moonOn, moonPicture, skyOn, dayFrom,
     put(kind, does) { P[kind] = does; if (live === kind) does.start(); },
-    plain() { sky("rad", Object.assign({}, RADAR, { alpha: 0.9, again: 240000, needs: "The radar needs it.", none: "RainViewer's pictures didn't come. Trying again in a minute.", slide: "Which picture",
+    plain() { sky("rad", Object.assign({}, RADAR, { alpha: 0.9, again: 240000, needs: "The radar needs the internet.", none: "The radar didn't load. Trying again in a minute.", slide: "Time of the picture",
       async frames() { const j = await RADAR.list(); return { host: j.host, list: j.frames.map(([t, path]) => ({ t, path })) }; },
       pick: (list, v) => list.filter((_, i) => (list.length - 1 - i) % v.every === 0),
       draw: (c, got, f, v, wanted) => tiles(c.getContext("2d"), v, VIEWS[v.view].z, (x, y) => `${got.host}${f.path}/512/${VIEWS[v.view].z}/${x}/${y}/2/1_1.png`, wanted),
-      notes: () => [note("Rain as weather radars see it: light rain is blue, heavy rain yellow to red. The last two hours. Darker sea is where no radar reaches. Tap the map to stop it or play it."), RADAR_BY()] }));
+      notes: () => [note("The last two hours. Light rain is blue, heavy rain yellow to red. The darker area is out of the radars' reach. Tap the map to stop or play it."), RADAR_BY()] }));
       if (live === "rad") P.rad.start(); } };
 
-  sky("sat", { merc: false, sea: "#05080b", land: "#10161b", line: "#ffd54f", halo: "#0009", alpha: 1, again: 300000, needs: "The satellite pictures need it.", none: "NASA's pictures didn't come. Trying again in a minute.",
-    ways: [["ir", "Clouds, day and night"], ["day", "By day, sharper"]],
+  sky("sat", { merc: false, sea: "#05080b", land: "#10161b", line: "#ffd54f", halo: "#0009", alpha: 1, again: 300000, needs: "The satellite pictures need the internet.", none: "The pictures didn't load. Trying again in a minute.",
+    ways: [["ir", "Day and night"], ["day", "Daytime, sharper"]],
     async frames(way) { const j = await api("/api/tab/weather/satellite?kind=" + way); if (j.error) throw new Error(j.error);
       return { wms: j.wms, layer: j.layer, list: Array.from({ length: 7 }, (_, i) => ({ t: j.newest - 1800 * (6 - i) })) }; },
     pick: list => list,
@@ -455,41 +463,41 @@
         for (let i = 0; i < d.length; i += 4) { const g = d[i] + d[i + 1] + d[i + 2]; lo = Math.min(lo, g / 3); hi = Math.max(hi, g / 3); } if (hi - lo < 5) return null; } catch (e) { /* not to be looked into: taken as it is */ }
       return true;
     },
-    notes: () => [note("Japan's Himawari weather satellite, a picture every half hour of the last three hours. They come out some 40 minutes to an hour after they are taken. Day and night it shows how cold the cloud tops are: the higher a cloud the brighter, the highest coloured. By day there are sharper ones."),
-      note("Pictures from NASA's ", link("Global Imagery Browse Services", "https://www.earthdata.nasa.gov/gibs"), ", part of its Earth Science Data and Information System, from the Japan Meteorological Agency's satellite.")] });
+    notes: () => [about("About these pictures", "Day and night shows how high the clouds are: the brighter, the higher, and the highest are coloured. Daytime is an ordinary photo, so it is dark at night.",
+        "There is a picture every half hour for the last three hours. Each comes out 40 to 60 minutes after it was taken.",
+        note("From the Japan Meteorological Agency's Himawari satellite, through NASA's ", link("Global Imagery Browse Services", "https://www.earthdata.nasa.gov/gibs"), " (GIBS), part of its Earth Science Data and Information System (ESDIS).")),
+      note("Pictures: NASA GIBS and Himawari. Coast: LINZ (CC BY 4.0) and Natural Earth.")] });
 
   // --- William Hepburn's ducting maps ----------------------------------------------------------------------------------------------
   P.duct = (() => {
     const box = $("wx-duct"), SITE = "https://www.dxinfocentre.com/tropo_aus.html";
     box.append(make(`<div class="card" id="dk-off"><h2>Tropospheric ducting</h2>
-        <p style="margin:0">William R. Hepburn's maps of where VHF and UHF signals can carry far past the horizon, forecast six days ahead for Australia and New Zealand.</p>
-        <p class="note" id="dk-terms">They are his, and free for personal hobby use only: not to be passed on or put anywhere else. Switched on, this tablet fetches them straight from his
-          site, the DX Info Centre, twice a day, for you alone.</p>
-        <div class="btns"><button class="primary" id="dk-on">Switch them on</button><button class="dk-site">Open his page</button></div></div>`),
+        <p style="margin:0">Maps of where VHF and UHF signals may carry far beyond the horizon, up to six days ahead. They are made by William R. Hepburn.</p>
+        <p class="note" id="dk-terms">They are free for personal hobby use only, so please don't share them. The tablet gets them straight from his site, the DX Info Centre, twice a day.</p>
+        <div class="btns"><button class="primary" id="dk-on">Turn on</button><button class="dk-site">Open his site</button></div></div>`),
       make(`<div class="card" id="dk-card" hidden><div class="hd"><h2 id="dk-t">–</h2><span class="val" id="dk-n"></span></div>
         <img id="dk-im" alt="The ducting forecast" draggable="false"><div class="dk-by"><p class="note" id="dk-say" hidden></p>
         <div class="sky-bar"><button id="dk-prev" aria-label="Back"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><input type="range" id="dk-slide" min="0" max="0" value="0" aria-label="Which map">
           <button id="dk-next" aria-label="On"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button></div>
         <div class="dk-days"><small>The past week</small><div id="dk-past"></div></div></div></div>`),
-      make(`<div id="dk-notes" hidden><p class="note">Tap the map for the next one. The time it is for is written on it in UTC: New Zealand is <span id="dk-utc"></span> hours ahead of that. The scale runs from 0,
-          nothing out of the ordinary, to 10 and more; from about 5 signals duct over most of the area. U marks unsettled places.</p>
-        <p class="note" id="dk-when"></p><p class="note">Forecast © William R. Hepburn, the DX Info Centre. For personal hobby use only.</p>
-        <div class="btns" style="margin-bottom:14px"><button class="dk-site">Open his page</button><button id="dk-stop">Switch them off</button></div></div>`));
+      make(`<div id="dk-notes" hidden><p class="note">Tap the map for the next one. The time on it is in UTC; New Zealand is <span id="dk-utc"></span> hours ahead. The scale runs from 0 (normal) to 10 and over. From about 5, signals carry far over most of that area. U means unsettled.</p>
+        <p class="note" id="dk-when"></p><p class="note">© William R. Hepburn, DX Info Centre. For personal hobby use only.</p>
+        <div class="btns" style="margin-bottom:14px"><button class="dk-site">Open his site</button><button id="dk-stop">Turn off</button></div></div>`));
     let J = null, at = -1, t = null, was = "";
     const all = () => J ? [...(J.past || []), ...(J.maps || [])] : [], src = m => "/tab/ducting/" + m.id + ".png?" + encodeURIComponent(J.made || J.looked || "");
     const ahead = [new Image(), new Image()];
     function draw() {
       const on = !!(J && J.on), list = all(), n = list.length, away = !!(J && J.elsewhere);
       hid($("dk-off"), !J || on); hid($("dk-card"), !on); hid($("dk-notes"), !on); hid($("dk-on"), away);
-      if (away) txt($("dk-terms"), "They are his, and free for personal hobby use only: Tropo shows them on the tablet's own screen, and nowhere else.");
+      if (away) txt($("dk-terms"), "They are free for personal hobby use only, so Tropo shows them on the tablet's own screen and nowhere else.");
       if (!on) return;
       const mark = list.map(m => m.id).join() + J.made; if (mark !== was) { was = mark; at = -1; }
       if (at < 0 || at >= n) at = Math.min(n - 1, (J.past || []).length);              // the first of the forecast
-      const b = J.busy, say = b ? b[1] ? "Fetching the maps: " + b[0] + " of " + b[1] : "Asking his page…" : J.error ? J.error + ". What is here stays; it asks again." : n ? "" : online ? "Fetching them…" : offline("The maps come once it is.");
+      const b = J.busy, say = b ? b[1] ? "Loading " + b[0] + " of " + b[1] + " maps…" : "Checking for new maps…" : J.error ? J.error + ". Trying again later." : n ? "" : online ? "Loading…" : offline("The maps need the internet.");
       txt($("dk-say"), say); hid($("dk-say"), !say); cls($("dk-say"), "note" + (J.error && !b ? " warn" : ""));
       hid($("dk-im"), !n); $("dk-slide").max = Math.max(0, n - 1); $("dk-slide").value = Math.max(0, at);
       const there = z => Date.parse(new Date().toLocaleString("en-US", { timeZone: z })); txt($("dk-utc"), Math.round((there(NZ) - there("UTC")) / 36e5));
-      txt($("dk-when"), (J.looked ? "His page was asked " + ago(now() - J.looked) + ". " : "") + (J.next ? "The next time is after " + said(J.next) + "." : ""));
+      txt($("dk-when"), (J.looked ? "Checked " + ago(now() - J.looked) + ". " : "") + (J.next ? "Next check after " + said(J.next) + "." : ""));
       const past = $("dk-past"), pk = (J.past || []).map(p => p.id + p.t).join(); if (past.dataset.k !== pk) { past.dataset.k = pk;
         past.replaceChildren(...(J.past || []).map((p, i) => { const e = make("<button></button>"); e.textContent = p.day.slice(0, 3); e.onclick = () => { at = i; draw(); }; return e; }),
           ...((J.maps || []).length ? [(() => { const e = make("<button>Forecast</button>"); e.onclick = () => { at = J.past.length; draw(); }; return e; })()] : [])); }
@@ -506,7 +514,7 @@
     for (const b of box.querySelectorAll(".dk-site")) b.onclick = () => window.open(SITE, "_blank", "noreferrer");
     const set = async on => { try { J = await api("/api/tab/weather/ducting", { body: { on } }); was = ""; draw(); look(); } catch (e) { toast(e.message); } };
     $("dk-on").onclick = () => set(true);
-    $("dk-stop").onclick = async () => await ask("Switch the ducting maps off? The ones that are here go.", "Switch them off") && set(false);
+    $("dk-stop").onclick = async () => await ask("Turn the ducting maps off? The saved maps are deleted.", "Turn off") && set(false);
     async function look() {
       clearTimeout(t); if (live !== "duct") return;
       try { J = await api("/api/tab/weather/ducting"); draw(); } catch (e) { /* the status line says so */ }
@@ -526,28 +534,26 @@
     const box = $("wx-sun");
     box.append(make(`<div class="card"><h2>Solar storms</h2><div class="big" id="sn-big" style="font-size:26px">–</div><p id="sn-now" style="margin:4px 0 0"></p>
         <div id="sn-days"></div></div>`),
-      make(`<div class="card" id="sn-kpc" hidden><h2>The next three days, three hours at a time</h2><div id="sn-kp"></div></div>`),
-      make(`<div class="card"><h2>What a storm does</h2><p style="margin:0">Storms are graded 1 to 5. From 3 up they can trouble GPS on every receiver at once: this tablet's radio, a phone, a chartplotter.
-          HF radio suffers too. VHF and UHF between two of you carry on.</p>
-        <p class="note">Look here before a trip, while there is internet: away from it, no new warning can reach the tablet. A strong flare's radio blackout can't be warned of at all, as it arrives together with the flare's
-          light. And carry a paper map and a compass.</p></div>`),
+      make(`<div class="card" id="sn-kpc" hidden><h2>Next three days</h2><div id="sn-kp"></div><p class="note">Kp, the size of the storm. Each bar is three hours.</p></div>`),
+      make(`<div class="card"><h2>What a storm does</h2><p style="margin:0">Storms are graded 1 to 5. From 3 up they can upset every GPS at once, and HF radio too. VHF and UHF carry on as normal.</p>
+        <p class="note">Check before a trip: warnings only reach the tablet while it is online. A strong flare can black out HF with no warning. Carry a paper map and a compass.</p></div>`),
       make(`<p class="note" id="sn-src"></p>`));
     let J = null, t = null;
     function draw() {
       const s = J && J.sun, w = J && J.warning;
-      if (!s) { txt($("sn-big"), J && J.error ? "Not known" : online ? "Asking…" : "Not known yet"); txt($("sn-now"), J && J.error ? J.error + "." : online ? "" : offline("The forecast comes once it is.")); return; }
+      if (!s) { txt($("sn-big"), J && J.error ? "No forecast" : online ? "Loading…" : "No forecast yet"); txt($("sn-now"), J && J.error ? J.error + "." : online ? "" : offline("The forecast needs the internet.")); return; }
       const n = now(), old = n - s.at, rows = s.kp, ahead = rows.filter(r => r[0] + 10800 > n), top = Math.max(0, ...ahead.map(r => r[2])), gone = !ahead.length, G = old < 3 * 3600 ? s.now.g || 0 : 0;
-      txt($("sn-big"), gone ? "The forecast has run out" : w ? w.now ? "A storm now" : "A storm is coming" : top || G ? "A small storm" : "Quiet"); cls($("sn-big"), "big" + (w ? " warn" : ""));
-      txt($("sn-now"), gone ? "It was made " + ago(old) + ". " + (online ? "Asking for a new one." : offline("A new one comes once it is.")) : w ? stormy(w) + " " + FOR_HF[w.level] :
-        top || G ? "Nothing strong enough to trouble GPS is forecast." : "Nothing is forecast that would trouble GPS.");
+      txt($("sn-big"), gone ? "The forecast is out of date" : w ? w.now ? "Storm now" : "Storm coming" : top || G ? "Small storm" : "Quiet"); cls($("sn-big"), "big" + (w ? " warn" : ""));
+      txt($("sn-now"), gone ? "It was made " + ago(old) + ". " + (online ? "Getting a new one…" : offline("A new one needs the internet.")) : w ? stormy(w) + " " + FOR_HF[w.level] :
+        top || G ? "Too small to affect GPS." : "No storm is forecast. GPS should be fine.");
       const d0 = keyOf(n), line = k => { const its = ahead.filter(r => keyOf(r[0]) === k), g = Math.max(0, ...its.map(r => r[2])); return its.length ? [k, g] : null; };
       $("sn-days").replaceChildren(...[0, 1, 2, 3].map(i => line(keyPlus(d0, i))).filter(Boolean).map(([k, g]) => { const r = make(`<div class="sn-day"><i class="${toneOf(g)}"></i><b></b><span></span></div>`);
         r.children[1].textContent = dayText(k); r.children[2].textContent = (g ? STORM[g][0].toUpperCase() + STORM[g].slice(1) + " storm, " + g + " of 5. " : "Quiet. ") + FOR_GPS[g]; return r; }));
-      const flare = (s.ahead[0] || {}).blackout3; if (flare !== null && flare !== undefined && old < 86400) { const r = make("<p class='note'></p>"); r.textContent = "Chance of a strong flare in the next day, which would take HF radio out for about an hour in daylight: " + flare + " %."; $("sn-days").append(r); }
+      const flare = (s.ahead[0] || {}).blackout3; if (flare !== null && flare !== undefined && old < 86400) { const r = make("<p class='note'></p>"); r.textContent = "Chance of a strong flare in the next day: " + flare + " %. It would black out HF for about an hour in daylight."; $("sn-days").append(r); }
       hid($("sn-kpc"), gone); if (!gone) bars(rows.filter(r => r[0] + 10800 > n - 9 * 3600), n);
-      $("sn-src").replaceChildren("Forecast by ", link("NOAA's Space Weather Prediction Center", "https://www.swpc.noaa.gov/"), ", fetched " + ago(old) + ". " + (J.error ? J.error + "." : "The tablet asks again every three hours while it is on the internet, and every ten minutes while this is open."));
+      $("sn-src").replaceChildren("Forecast: ", link("NOAA Space Weather Prediction Center", "https://www.swpc.noaa.gov/"), ", updated " + ago(old) + ". " + (J.error ? J.error + "." : ""));
     }
-    // Kp, 0 to 9: how much the Earth's field is shaken. The dashed line is where GPS begins to feel it
+    // Kp, 0 to 9: how much the Earth's field is shaken. The dashed line is where GPS begins to feel it. Each bar is three hours
     function bars(rows, n) {
       const W = Math.max(280, $("sn-kp").clientWidth || 560), H = 190, L = 26, T = 18, B = 24, step = Math.min(26, (W - L - 6) / rows.length), w = Math.min(20, step - 3), Y = k => T + (9 - k) / 9 * (H - T - B), base = Y(0);
       let s = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="The Kp index, three hours at a time">`;
@@ -555,13 +561,13 @@
       rows.forEach(([t, k, g, o], i) => {
         const x = L + 4 + i * step, y = Math.min(base - 2, Y(k)), r = Math.min(4, (base - y) / 2);
         if (i && keyOf(t) !== keyOf(rows[i - 1][0])) s += `<line class="g" x1="${x - 1.5}" x2="${x - 1.5}" y1="${T - 6}" y2="${H - B + 6}"/>`;
-        if (!i || keyOf(t) !== keyOf(rows[i - 1][0])) if (rows.filter(q => keyOf(q[0]) === keyOf(t)).length > 2) s += `<text class="x" x="${x}" y="${H - 6}">${dayText(keyOf(t))}</text>`;
+        if (!i || keyOf(t) !== keyOf(rows[i - 1][0])) if (rows.filter(q => keyOf(q[0]) === keyOf(t)).length > 2) s += x + 62 > W ? `<text class="x" x="${W - 2}" y="${H - 6}" text-anchor="end">${dayText(keyOf(t))}</text>` : `<text class="x" x="${x}" y="${H - 6}">${dayText(keyOf(t))}</text>`;
         s += `<path class="${toneOf(g)}${o === "o" ? " was" : ""}" d="M${x} ${base}V${y + r}a${r} ${r} 0 0 1 ${r} ${-r}h${w - 2 * r}a${r} ${r} 0 0 1 ${r} ${r}V${base}Z"><title>${said(t)}: Kp ${k.toFixed(1)}${g ? ", grade " + g : ""}</title></path>`;
         if (g >= 3 && (!i || rows[i - 1][2] !== g)) s += `<text class="h" x="${x + w / 2}" y="${y - 5}" text-anchor="middle">${g}</text>`;
         if (t <= n && t + 10800 > n) s += `<text class="h" x="${x + w / 2}" y="${Math.min(...rows.slice(Math.max(0, i - 2), i + 3).map(q => Y(q[1]) - (q[2] >= 3 ? 19 : 6)))}" text-anchor="middle">now</text>`;
       });
-      const free = side => { const k = Math.ceil(165 / step); return !(side === "end" ? rows.slice(-k) : rows.slice(0, k)).some(r => r[1] > 6); }, side = free("end") ? "end" : free("start") ? "start" : null;
-      s += `<line class="r" x1="${L}" x2="${W - 6}" y1="${Y(6.67)}" y2="${Y(6.67)}"/>` + (side ? `<text class="x" x="${side === "end" ? W - 6 : L + 4}" y="${Y(6.67) - 5}" text-anchor="${side}">GPS may feel it from here</text>` : "") + "</svg>";
+      const free = side => { const k = Math.ceil(205 / step); return !(side === "end" ? rows.slice(-k) : rows.slice(0, k)).some(r => r[1] > 6); }, side = free("end") ? "end" : free("start") ? "start" : null;
+      s += `<line class="r" x1="${L}" x2="${W - 6}" y1="${Y(6.67)}" y2="${Y(6.67)}"/>` + (side ? `<text class="x" x="${side === "end" ? W - 6 : L + 4}" y="${Y(6.67) - 5}" text-anchor="${side}">GPS can be affected above this</text>` : "") + "</svg>";
       $("sn-kp").innerHTML = s;
     }
     async function look() {

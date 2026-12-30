@@ -78,9 +78,9 @@ public final class Ble {
         if (Build.VERSION.SDK_INT >= 31 && (!may(c, "android.permission.BLUETOOTH_SCAN") || !may(c, "android.permission.BLUETOOTH_CONNECT")))
             return "Tropo Tab isn't allowed to use Bluetooth";
         if (!may(c, Manifest.permission.ACCESS_FINE_LOCATION))
-            return "Tropo Tab isn't allowed to look for Bluetooth devices (Android calls that Location)";
-        if (!a.isEnabled()) return "Bluetooth is off on the tablet";
-        return locates(c) ? null : "Location is off on the tablet: Android finds no Bluetooth devices without it";
+            return "Tropo Tab needs the Location permission to find Bluetooth devices";
+        if (!a.isEnabled()) return "Bluetooth is off";
+        return locates(c) ? null : "Location is off, so Bluetooth can't find anything";
     }
 
     /** Android's Location is on */
@@ -101,7 +101,7 @@ public final class Ble {
      *  place where Tropo has the tablet to itself. IOException says why it didn't come to that within so many ms */
     public static void pair(Context c, String address, String code, int ms) throws IOException {
         BluetoothAdapter a = adapter(c);
-        if (a == null || !a.isEnabled()) throw new IOException("Bluetooth is off on the tablet");
+        if (a == null || !a.isEnabled()) throw new IOException("Bluetooth is off");
         BluetoothDevice heard = HEARD.get(address), d = heard == null ? a.getRemoteDevice(address) : heard;
         long end = SystemClock.elapsedRealtime() + ms;
         // (from an earlier time: it may not know the tablet any more, and now it has a new code for it)
@@ -133,17 +133,17 @@ public final class Ble {
         if (Build.VERSION.SDK_INT >= 33) c.registerReceiver(r, f, null, new Handler(t.getLooper()), Context.RECEIVER_EXPORTED);
         else c.registerReceiver(r, f, null, new Handler(t.getLooper()));
         try {
-            if (!d.createBond()) throw new IOException("Android didn't begin to pair");
+            if (!d.createBond()) throw new IOException("Pairing didn't start");
             boolean began = false;
             synchronized (lock) {
                 while (true) {
                     int s = d.getBondState();
                     if (s == BluetoothDevice.BOND_BONDED) return;
                     if (s == BluetoothDevice.BOND_BONDING) began = true;
-                    else if (began) throw new IOException(asked[0] ? "The T-Beam didn't take that code. It shows another one now" :
-                            "The T-Beam didn't pair: its Bluetooth page has to be open");
+                    else if (began) throw new IOException(asked[0] ? "Wrong code. The T-Beam shows a new one now" :
+                            "The T-Beam didn't pair. Open its Bluetooth page and try again");
                     long left = end - SystemClock.elapsedRealtime();
-                    if (left <= 0) throw new IOException("The T-Beam didn't answer: is it on, and near?");
+                    if (left <= 0) throw new IOException("The T-Beam didn't answer. Check that it is on and near");
                     try {
                         lock.wait(Math.min(left, 300));
                     } catch (InterruptedException e) {
@@ -192,7 +192,7 @@ public final class Ble {
         public Scan(Context c, String service, boolean closely) throws IOException {
             BluetoothAdapter a = adapter(c);
             scanner = a == null ? null : a.getBluetoothLeScanner();
-            if (scanner == null) throw new IOException("Bluetooth is off on the tablet");
+            if (scanner == null) throw new IOException("Bluetooth is off");
             PowerManager p = (PowerManager) c.getSystemService(Context.POWER_SERVICE);
             List<ScanFilter> filters = null;
             if (p != null && !p.isInteractive()) {
@@ -287,7 +287,7 @@ public final class Ble {
         /** Connected, its services known: IOException when that takes longer than so many ms, or fails */
         public Link(Context c, String address, int ms) throws IOException {
             BluetoothAdapter a = adapter(c);
-            if (a == null || !a.isEnabled()) throw new IOException("Bluetooth is off on the tablet");
+            if (a == null || !a.isEnabled()) throw new IOException("Bluetooth is off");
             BluetoothDevice d = HEARD.get(address.toUpperCase(java.util.Locale.ROOT));
             if (d == null) d = a.getRemoteDevice(address.toUpperCase(java.util.Locale.ROOT));
             try {

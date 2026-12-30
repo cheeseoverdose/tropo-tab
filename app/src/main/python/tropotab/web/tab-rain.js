@@ -65,10 +65,12 @@
   key.children[1].append(...STEPS.slice(1, 10).map(x => { const b = document.createElement("b"); b.style.background = "#" + x.c; return b; }));
   const how = note(""), latest = make("<div class='btns' style='margin-bottom:12px'><button>Open MetService's site</button></div>");
   latest.firstChild.onclick = () => window.open("https://www.metservice.com/", "_blank", "noreferrer");
-  const card = make(`<div class="card" id="rn-key"><h2>A longer prediction</h2><p id="rn-say" style="margin:0"></p><p class="note" id="rn-note"></p>
+  const card = make(`<div class="card" id="rn-key"><h2>Four-hour prediction</h2><p id="rn-say" style="margin:0"></p><p class="note" id="rn-note"></p>
       <form id="rn-form"><input type="text" id="rn-in" placeholder="Paste your key here" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Rainbow Weather key"><button class="primary">Save</button></form>
-      <div class="btns"><button id="rn-get">Get a free key</button><button id="rn-out">Take the key out</button></div></div>`);
-  C.box.append(how, note("New Zealand's radars look every 7½ minutes, but MetService lets others have a free picture only about once an hour. For the very latest, open its own site and choose its rain radar."), latest, card, T.RADAR_BY());
+      <div class="btns"><button id="rn-get">Get a free key</button><button id="rn-out">Remove the key</button></div></div>`);
+  const fold = T.about("About the radar", ""), gaps = fold.querySelector("p");
+  fold.firstChild.append(note("The darker area is out of the radars' reach."), note("New Zealand's radars look every 7½ minutes, but MetService shares a free picture only about once an hour. For the very latest, open its site and choose the rain radar."));
+  C.box.append(how, latest, card, fold, T.RADAR_BY());
 
   let sets = {}, at = null, playing = !matchMedia("(prefers-reduced-motion: reduce)").matches, G = null, worker = null, asks = 0, job = null, t2 = null, tFree = null, raf = 0, was = 0, rest = 0, held = false, J = null, plain = false;
   const EMPTY = () => ({ list: [], pics: new Map(), moves: new Map(), listed: 0, done: false, fault: "", every: 0, asOf: 0, ground: null, most: new Float64Array(64), levels: null });
@@ -117,12 +119,12 @@
     C.playing(playing); C.slide.disabled = C.play.disabled = !S || S.b <= S.a;
     if (S) {
       if (C.slide.min !== String(S.a)) C.slide.min = S.a; if (C.slide.max !== String(S.b)) C.slide.max = S.b; if (document.activeElement !== C.slide || !held) C.slide.value = Math.round(t);
-      const real = s.list.find(p => p.real && Math.abs(p.t - t) < 100), later = t > now() + 90, m = marks(s, S), is = !some ? "" : real || t > z.t && t <= S.upTo ? "real picture" : later ? "prediction" : "worked out";
+      const real = s.list.find(p => p.real && Math.abs(p.t - t) < 100), later = t > now() + 90, m = marks(s, S), is = !some ? "" : real || t > z.t && t <= S.upTo ? "radar picture" : later ? "prediction" : "filled in";
       if (m !== line.dataset.m) { line.dataset.m = m; lay(s, S); }
       txt(C.label, !some ? "–" : Math.abs(t - now()) < 90 && !real ? "Now" : clockAt(real ? real.t : Math.round(t / 300) * 300)); txt(kind, is); cls(kind, later ? "later" : ""); if (C.slide.getAttribute("aria-valuetext") !== C.label.textContent + ", " + is) C.slide.setAttribute("aria-valuetext", C.label.textContent + ", " + is); hid(tag, !(some && later));
     } else { txt(C.label, "–"); txt(kind, ""); hid(tag, true); }
-    const text = !T.online() && !some ? T.offline("The radar needs it.") : s.fault && !some ? s.fault + ". Trying again in a minute." : !some ? "Loading…" :
-      !T.online() ? "Not on the internet: the newest is from " + ago(now() - S.upTo) : now() - S.upTo > 5400 && s.done ? "No newer picture has come since " + said(S.upTo) : n && !s.done ? "Loading " + n + " more…" : s.fault ? s.fault : S.dry ? "No rain on the radar at " + clockAt(S.upTo) : "";
+    const text = !T.online() && !some ? T.offline("The radar needs the internet.") : s.fault && !some ? s.fault + ". Trying again in a minute." : !some ? "Loading…" :
+      !T.online() ? "You are offline. The newest is from " + ago(now() - S.upTo) + "." : now() - S.upTo > 5400 && s.done ? "No newer picture since " + said(S.upTo) : n && !s.done ? "Loading " + n + " more…" : s.fault ? s.fault : S.dry ? "No rain on the radar at " + clockAt(S.upTo) : "";
     txt(C.say, text); hid(C.say, !text);
   }
   const marks = (s, S) => [S.a, S.b, Math.floor(now() / 60), ...s.list.map(p => p.k + (s.pics.has(p.k) ? "+" : ""))].join();
@@ -133,9 +135,9 @@
     if (S.b > n + 300) { const b = document.createElement("b"); b.textContent = "now"; b.style.left = left(n); to.push(b); }
     line.lastChild.replaceChildren(...to); line.style.setProperty("--now", left(n));
     const e = Math.round(s.every / 60), own = !s.list.some(p => !p.real), some = goesOn(s);
-    txt(how, "The dots are the real pictures" + (e >= 10 && reals(s).length > 1 ? ", about " + (e >= 55 && e <= 65 ? "an hour" : e + " minutes") + " apart here" : "") + ". Between them Tropo works out how the rain moved. " +
-      (!own ? "From now on it is Rainbow Weather's prediction, four hours of it." : some ? "After the last one it carries the rain on the way it was going, up to an hour from now. That is a guess: good for a front, but it can't know about showers that form or die away." : "") +
-      " Darker sea is where no radar reaches. Tap the map to stop or play it.");
+    txt(how, "The dots are real radar pictures" + (e >= 10 && reals(s).length > 1 ? ", about " + (e >= 55 && e <= 65 ? "an hour" : e + " minutes") + " apart here" : "") + ". Tap the map to stop or play it.");
+    txt(gaps, "Between the pictures Tropo works out how the rain moved. " + (!own ? "Everything after now is Rainbow Weather's prediction, up to four hours of it." :
+      some ? "After the last picture it moves the rain on for up to an hour. That is a guess: it is good for a front, but showers can form or fade." : ""));
   }
 
   function beat(ts) {
@@ -209,9 +211,9 @@
   function keyCard() {
     const r = J && J.rainbow; if (!r) return;
     hid(card, !r.can && !r.on); hid($("rn-form"), r.on || !r.can); hid($("rn-get"), r.on || !r.can); hid($("rn-out"), !r.on || !r.can);
-    txt($("rn-say"), r.on ? r.say ? r.say + "." : "Rainbow Weather's prediction is on: up to four hours ahead, from radar and satellite together." : "Rainbow Weather predicts rain up to four hours ahead, from radar and satellite together. With a free key from them, the map shows that instead of Tropo's own guess.");
-    txt($("rn-note"), r.on ? "This tablet has used " + r.used.toLocaleString("en-NZ") + " of the " + r.most.toLocaleString("en-NZ") + " free calls of this month. Weather by Rainbow.ai." :
-      "A free account gives 10,000 calls a month, which is opening this page four times a day or so. The key stays on this tablet. We'll only know how good it is for New Zealand by trying it.");
+    txt($("rn-say"), r.on ? r.say ? r.say + "." : "On. The map shows Rainbow Weather's prediction, up to four hours ahead." : "See rain up to four hours ahead, from Rainbow Weather, in place of Tropo's own guess. It needs a free key.");
+    txt($("rn-note"), r.on ? "Used " + r.used.toLocaleString("en-NZ") + " of " + r.most.toLocaleString("en-NZ") + " free calls this month. Weather by Rainbow.ai." :
+      "A free account is enough for about four looks a day. The key stays on this tablet.");
     cls($("rn-say"), r.on && r.say ? "warn" : "");
   }
   const save = async k => { try { J.rainbow = (await api(KEY, { body: { key: k } })).rainbow; $("rn-in").value = ""; keyCard(); setOf().listed = 0; look(); } catch (e) { txt($("rn-say"), e.message); cls($("rn-say"), "warn"); } };

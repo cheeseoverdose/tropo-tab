@@ -7,15 +7,15 @@
   const make = html => { const t = document.createElement("template"); t.innerHTML = html.trim(); return t.content.firstChild; };
   // lily: one of LilyGO's, that runs the link by itself (its band is the link's name). soon: its firmware doesn't answer
   // on USB yet, so its pages are here and it isn't. how: what is said of it while it isn't on the cable
-  const soon = n => "The " + n + "'s firmware doesn't answer over USB yet: until it does, its settings are changed on the radio itself.";
+  const soon = n => "The " + n + " can't be controlled from the tablet yet. Change its settings on the radio itself.";
   const UNITS = [
     { id: "auto", name: "Auto" },
     { id: "dm32", name: "DM-32UV", radio: "2 m + 70 cm, FM and DMR", lily: false },
     { id: "tbeam", name: "T-Beam Supreme", radio: "SX1262, 865 MHz", lily: true, board: "T-BEAM-SUPREME", link: "865 MHz link" },
     { id: "tdeck", name: "T-Deck", radio: "SX1262, 865 MHz", lily: true, board: "T-DECK", link: "865 MHz link", soon: soon("T-Deck") },
     { id: "p4", name: "T-Display P4", radio: "SX1262, 433 MHz", lily: true, board: "T-DISPLAY-P4", link: "70 cm link",
-      how: " Its cable goes into the USB-C socket farther from its headphone socket." },
-    { id: "all", name: "All", radio: "every page and setting" },
+      how: " Use the USB-C socket farther from its headphone socket." },
+    { id: "all", name: "All", radio: "show everything" },
   ];
   const of = id => UNITS.find(u => u.id === id);
   // Whose each page is: d a DM-32UV's, l a LilyGO radio's, t it is of use with no radio at all
@@ -32,9 +32,8 @@
   try { unit = of(localStorage.getItem("tab.unit")) ? localStorage.getItem("tab.unit") : "auto"; } catch (e) { /* no storage */ }
 
   // Pictures, with a radio that sends them only as files: how they go, in place of SSTV's list
-  $("s-pics").append(make(`<div class="card" id="tab-bylink"><h2>By radio</h2><p class="note" style="margin-top:0">Photos go as files over the
-    <span data-name="link">link</span>, and the ones that come are in its messages. Take one with the camera, or send one that is on the tablet.</p>
-    <div class="btns"><button id="tab-bylink-b">Open the <span data-name="link">link</span></button></div></div>`));
+  $("s-pics").append(make(`<div class="card" id="tab-bylink"><h2>By radio</h2><p class="note" style="margin-top:0">This radio sends photos as files. The ones you get are with its messages.</p>
+    <div class="btns"><button id="tab-bylink-b">Open messages</button></div></div>`));
   $("tab-bylink-b").onclick = () => go("s-tlk");
 
   const card = make(`<div class="card" id="tab-unit"><h2>Radio</h2><div class="tab-units" role="radiogroup" aria-label="Which radio the pages are for"></div>
@@ -74,12 +73,12 @@
       const id = b.dataset.u, there = !!on && on.id === id;
       b.classList.toggle("on", id === unit); b.setAttribute("aria-checked", id === unit); b.classList.toggle("there", there);
     }
-    txt(box.firstChild.lastChild, on ? on.name + " now" : "by what is plugged in");
-    const air = /^ble:/.test(j.bridge.cable || ""), where = air ? "connected by Bluetooth" : "on the cable";          // (a T-Beam without its cable: tab-air.js)
-    const other = on && u && on.id !== u.id ? " The " + on.name + " is the one " + (air ? "that is " + where : where) + ", and what you send goes through it." : "";
-    txt($("tab-unit-note"), unit === "auto" ? on ? "The " + on.name + " is " + where + ": these are its pages." : "Nothing is on the cable" + (paired ? ", and the T-Beam isn't connected by Bluetooth" : "") + ": only what works without a radio, or with any of them." :
-      unit === "all" ? "Everything, whichever radio it is for." : u.soon ? u.soon + other : other ? "Showing the " + u.name + "'s pages." + other :
-      on ? where[0].toUpperCase() + where.slice(1) + "." : "Not on the cable" + (paired && u.id === "tbeam" ? ", and not connected by Bluetooth" : "") + ". What needs it waits, or is grey." + (u.how || ""));
+    txt(box.firstChild.lastChild, on ? on.name : "whichever is connected");
+    const air = /^ble:/.test(j.bridge.cable || ""), how = air ? " is connected by Bluetooth." : " is connected.";          // (a T-Beam without its cable: tab-air.js)
+    const other = on && u && on.id !== u.id ? " The " + on.name + how + " What you send goes through it." : "";
+    txt($("tab-unit-note"), unit === "auto" ? on ? "The " + on.name + how : "No radio is connected." :
+      unit === "all" ? "Every page and setting is shown." : u.soon ? u.soon + other : other ? "Showing the " + u.name + "'s pages." + other :
+      on ? "Connected" + (air ? " by Bluetooth." : ".") : "Not connected." + (u.how || ""));
   };
 
   const pageOf = e => PAGES[e.dataset.go || e.dataset.s];

@@ -357,7 +357,7 @@ class Fields:
             out = {"at": int(time.time()), "from": t, "lat": lat, "lon": lon}
             out.update({k: [r[0] for r in v] for k, v in rows.items() if any(r[0] is not None for r in v)})
             if "press" not in out and "swell" not in out and "current" not in out:
-                raise WeatherError("There is no forecast of the %s there" % ("sea" if kind == "sea" else "weather"))
+                raise WeatherError("There is no %s forecast for that place" % ("sea" if kind == "sea" else "weather"))
         except (WeatherError, KeyError, TypeError, ValueError, AttributeError, IndexError) as e:
             self._wrong(key, e)
             return

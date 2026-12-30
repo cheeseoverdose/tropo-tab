@@ -29,12 +29,25 @@ const SunMoon = (() => {
     return [turn(L + l * 1e-6 - 0.00478 * sin(125.04 - 1934.136 * T)), b * 1e-6, 385000.56 + r * 1e-3];
   }
 
+  // Where it is as seen from there: how far it is north of the equator, how far it has turned past due north or south (its hour angle), how far away
+  function seen(what, t, lon) {
+    const [l, b, far] = what(t), T = century(t), e = 23.439291 - 0.0130042 * T, d = Math.asin(sin(b) * cos(e) + cos(b) * sin(e) * sin(l)) / R, a = Math.atan2(sin(l) * cos(e) - Math.tan(b * R) * sin(e), cos(l)) / R;
+    return [d, 280.46061837 + 360.98564736629 * (t / DAY + 2440587.5 - 2451545) + lon - a, far];
+  }
   // How high it stands there, in degrees, less the height at which it is called risen: the sun's upper edge (or how far under the horizon its
   // middle is to be); the moon's upper edge, which is seen lower than from the Earth's middle
   function above(what, t, lat, lon, low) {
-    const [l, b, far] = what(t), T = century(t), e = 23.439291 - 0.0130042 * T, d = Math.asin(sin(b) * cos(e) + cos(b) * sin(e) * sin(l)) / R, a = Math.atan2(sin(l) * cos(e) - Math.tan(b * R) * sin(e), cos(l)) / R;
-    const h = 280.46061837 + 360.98564736629 * (t / DAY + 2440587.5 - 2451545) + lon - a, high = Math.asin(sin(lat) * sin(d) + cos(lat) * cos(d) * cos(h)) / R;
+    const [d, h, far] = seen(what, t, lon), high = Math.asin(sin(lat) * sin(d) + cos(lat) * cos(d) * cos(h)) / R;
     return high - (low !== undefined ? low : 0.7275 * Math.asin(6378.14 / far) / R - 0.5667);
+  }
+  // When the moon stands highest there, and when it is right under one's feet, between two times: [{ t, up }]. It goes round in 24 h 50 min
+  function over(lon, from, to) {
+    const out = [], at = t => turn(seen(moon, t, lon)[1]), RATE = 360 / 89428;
+    for (let t = from + turn(-at(from)) % 180 / RATE; t < to + 3600; t += 180 / RATE) {
+      const up = Math.round(at(t) / 180) % 2 === 0; let x = t; for (let i = 0; i < 4; i++) x -= (((at(x) - (up ? 0 : 180)) + 540) % 360 - 180) / RATE;
+      if (x >= from && x < to) out.push({ t: Math.round(x), up }); t = x;
+    }
+    return out;
   }
   // When it comes up and goes down between two times: [{ t, up }]
   function turns(what, lat, lon, from, to, low) {
@@ -50,7 +63,7 @@ const SunMoon = (() => {
   return {
     gone,
     lit: t => (1 - cos(gone(t))) / 2,
-    sun: (lat, lon, from, to) => turns(sun, lat, lon, from, to, -0.833), dusk: (lat, lon, from, to) => turns(sun, lat, lon, from, to, -6), moon: (lat, lon, from, to) => turns(moon, lat, lon, from, to),
+    sun: (lat, lon, from, to) => turns(sun, lat, lon, from, to, -0.833), dusk: (lat, lon, from, to) => turns(sun, lat, lon, from, to, -6), moon: (lat, lon, from, to) => turns(moon, lat, lon, from, to), over,
     // New (0), half and growing (1), full (2), half and going (3), between two times: [{ t, k }]
     phases(from, to) {
       const out = [];

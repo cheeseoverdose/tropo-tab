@@ -81,7 +81,7 @@ public final class Controls {
     /** One of them set, by its name in state() ("now" is the clock, in ms) */
     public static void set(Context c, String what, String v) {
         DevicePolicyManager d = Owner.policy(c);
-        if (!Owner.has(c) || Build.VERSION.SDK_INT < 28) throw new IllegalStateException("Android keeps this to itself here");
+        if (!Owner.has(c) || Build.VERSION.SDK_INT < 28) throw new IllegalStateException("Android doesn't allow that here");
         switch (what) {
             case "bright":
                 double p = Math.pow(number(v, 0, 100) / 100.0, CURVE);
@@ -107,12 +107,12 @@ public final class Controls {
                 auto(c, d, v.equals("true"));
                 break;
             case "now":
-                if (!clock(c, Long.parseLong(v))) throw new IllegalStateException("Android didn't take the time");
+                if (!clock(c, Long.parseLong(v))) throw new IllegalStateException("Android didn't accept the time");
                 break;
             case "zone":
                 if (!TimeZone.getTimeZone(v).getID().equals(v)) throw new IllegalArgumentException("No such time zone");
                 d.setGlobalSetting(Owner.me(c), Settings.Global.AUTO_TIME_ZONE, "0");
-                if (!d.setTimeZone(Owner.me(c), v)) throw new IllegalStateException("Android didn't take the time zone");
+                if (!d.setTimeZone(Owner.me(c), v)) throw new IllegalStateException("Android didn't accept the time zone");
                 TimeZone.setDefault(TimeZone.getTimeZone(v));
                 break;
             case "bluetooth":

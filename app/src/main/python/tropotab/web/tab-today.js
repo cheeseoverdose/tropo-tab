@@ -9,11 +9,13 @@
   const PARTS = ["today", "next"], ours = () => PARTS.includes(T.live());
   let day = null, at = null, D = {}, J = {}, G = null, t = null, asking = false, id = "";              // day: 0, today; 1, tomorrow
 
-  const top = make(`<div class="card ty-top"><div class="hd"><b id="ty-name">–</b><button id="ty-other">Another place</button><button id="ty-pick" aria-expanded="false">Pick on the map</button></div><p class="note" id="ty-where"></p>
-    <div class="ty-map" hidden><div id="ty-mapbox"></div><div class="btns"><button id="ty-here">Where you are</button><button id="ty-shut">Close the map</button></div></div><div class="ty-tiles"></div></div>`), tiles = top.lastChild, chart = top.querySelector(".ty-map");
+  const top = make(`<div class="card ty-top"><div class="hd"><b id="ty-name">–</b><button id="ty-other">Change place</button><button id="ty-pick" aria-expanded="false">Choose on the map</button></div><p class="note" id="ty-where"></p><p class="note warn" id="ty-bad" hidden></p>
+    <div class="ty-map" hidden><div id="ty-mapbox"></div><div class="btns"><button id="ty-here">Use my location</button><button id="ty-shut">Close the map</button></div></div><div class="ty-tiles"></div></div>`), tiles = top.lastChild, chart = top.querySelector(".ty-map"), bad = top.querySelector("#ty-bad");
   const days = make(`<div class="card ty-days"><h2>The week ahead</h2><div class="ty-week"><div class="ty-names"></div><div class="ty-roll"><div class="ty-rows"></div></div></div></div>`), names = days.querySelector(".ty-names"), roll = days.querySelector(".ty-roll"), rows = days.querySelector(".ty-rows");
   const press = make(`<div class="card" id="ty-press"><h2>Air pressure</h2><p id="ty-trend"></p><div class="ty-curve"></div><p class="note"></p></div>`), curve = press.querySelector(".ty-curve"), by = note("");
-  const places = Place.picker(top.querySelector("#ty-other"), () => map(false)); chart.before(places); $("wx-today").append(top, days, press, by);
+  const more = T.about("About this forecast", "The wind, the rain and the pressure come from the European weather centre's model, and the sea from Météo-France's and others. They are forecasts, not measurements.",
+    "How clear the water is comes from the algae that satellites see in open water. Close in it is often murkier.", "The tides, the sun and the moon are worked out on the tablet, and work offline.");
+  const places = Place.picker(top.querySelector("#ty-other"), () => map(false)); chart.before(places); $("wx-today").append(top, days, press, more, by);
 
   // --- What a forecast says at a time: how much, between two hours; which way, of the nearer one -------------------------------------------------
   const x_ = (d, t) => (t - d.from) / H, val = (d, k, t) => { if (!d || !d[k]) return null; const x = x_(d, t), i = Math.floor(x), a = d[k][i], b = d[k][i + 1]; return a === undefined || a === null ? null : b === undefined || b === null ? a : a + (b - a) * (x - i); };
@@ -26,7 +28,8 @@
 
   // --- At a glance -----------------------------------------------------------------------------------------------------------------------
   const arrow = to => { const s = make("<svg class='ty-way' viewBox='-12 -12 24 24' aria-hidden='true'><path d='M-1.700 9V0H-6L0-10 6 0H1.700V9z'/></svg>"); s.firstChild.setAttribute("transform", "rotate(" + Math.round(to) + ")"); return s; };
-  const no = k => D[k] ? "The forecast here ends before that" : J[k] && J[k].error ? J[k].error : !T.online() ? "Not on the internet" : "Fetching it…";
+  // (why there is none stands once, under the place's name)
+  const no = k => D[k] ? "No forecast that far ahead" : J[k] && J[k].error || !T.online() ? "" : "Loading…";
   function tile(k, name, big, lines, to, does, pic, under) {
     let e = tiles.querySelector(`[data-t=${k}]`); if (!e) { e = make("<button class='ty'><small></small><b></b><span></span></button>"); e.dataset.t = k; tiles.append(e); }
     const key = [big, to === null ? "" : Math.round(to / 5), ...lines, pic ? pic.outerHTML : "", under ? under.outerHTML : ""].join("|"); e.onclick = does; if (e.dataset.k === key) return; e.dataset.k = key;
@@ -47,14 +50,14 @@
     const h = val(s, "swell", n), hw = near(s, "swell_way", n), e = val(s, "every", n), c = val(s, "chop", n);
     tile("swell", "Swell", h === null ? "–" : say.metres(h), h === null ? [no("sea")] : [(e === null ? "" : "every " + say.seconds(e) + ", ") + (hw === null ? "" : "from the " + point(hw)), c === null ? "" : "chop " + say.metres(c)], h === null || h < 0.1 || hw === null ? null : hw + 180, sea("swell"));
     const v = val(s, "current", n), vw = near(s, "current_way", n);
-    tile("current", "Current", v === null ? "–" : v < 0.1 ? "None" : knots(v), v === null ? [no("sea")] : [v < 0.1 || vw === null ? "" : "to the " + point(vw), "tide included"], v === null || v < 0.1 ? null : vw, sea("current"));
+    tile("current", "Current", v === null ? "–" : v < 0.1 ? "None" : knots(v), v === null ? [no("sea")] : [v < 0.1 || vw === null ? "" : "to the " + point(vw), "including the tide"], v === null || v < 0.1 ? null : vw, sea("current"));
     const l = Tides.turns(at.i, n - 14 * H, n + 26 * H), k = l.findIndex(x => x.t > n), next = l.slice(k, k + 2), kind = T.kindText(T.tideKind(n));
     tile("tide", "Tide", next[0].high ? "Rising" : "Falling", [...next.map(x => (x.high ? "High " : "Low ") + clockAt(x.t) + ", " + x.m.toFixed(1) + "\u00a0m"), kind.split(",")[0]], next[0].high ? 0 : 180, () => T.pick("tide"));
     const c_ = val(s, "warm", n), gr = greenAt(at.sea), stir = most(s, "swell", n - 72 * H, n), wet = sum(a, "rain", n - 72 * H, n);
     const mud = murk(stir, wet);
     tile("water", "Water", c_ === null ? "–" : c_.toFixed(1) + "\u00a0°C", [c_ === null ? no("sea") : "", gr === null ? "" : cap(say.clearness(gr)), gr === null ? "" : "algae: " + say.algae(gr).split(",")[0], mud], null, sea(gr === null ? "warm" : "algae"));
     const r = sum(a, "rain", n, n + H), cl = val(a, "cloud", n), wetAt = a && a.rain ? a.rain.findIndex((v, i) => v >= 0.2 && a.from + i * H > n + H) : -1, dryAt = a && a.rain && r >= 0.1 ? a.rain.findIndex((v, i) => v !== null && v < 0.1 && a.from + i * H > n + H) : -1;
-    tile("rain", "Rain and cloud", r === null ? "–" : r < 0.1 ? "Dry" : r.toFixed(1) + "\u00a0mm/h", r === null ? [no("air")] : ["cloud " + Math.round(cl) + "\u00a0%", r >= 0.1 ? dryAt < 0 ? "" : "until about " + hour(a.from + dryAt * H) : wetAt < 0 ? "no rain in sight" : "rain from " + hour(a.from + (wetAt - 1) * H)], null, () => T.pick("rain"));
+    tile("rain", "Rain and cloud", r === null ? "–" : r < 0.1 ? "Dry" : r.toFixed(1) + "\u00a0mm/h", r === null ? [no("air")] : ["cloud " + Math.round(cl) + "\u00a0%", r >= 0.1 ? dryAt < 0 ? "" : "until about " + hour(a.from + dryAt * H) : wetAt < 0 ? "no rain forecast" : "rain from " + hour(a.from + (wetAt - 1) * H)], null, () => T.pick("rain"));
     const p = val(a, "press", n), tr = trend(n);
     tile("press", "Air pressure", p === null ? "–" : Math.round(p) + "\u00a0hPa", p === null ? [no("air")] : tr ? [tr.words.toLowerCase(), (tr.d < 0 ? "−" : "+") + Math.abs(tr.d).toFixed(1) + " in 3 h"] : [], null, () => scrollToEl(press), null, trace(n));
     ring(n); moon(n, keyOf(n), () => T.pick("tide"));
@@ -108,7 +111,7 @@
       const hw = course(w, "swell_way", "swell", hs), go = mean(h.slice(-4).map(q => q[1])) - mean(h.slice(0, 4).map(q => q[1])), much = top_(h)[1];
       Q.swell = { big: range(h, x => x.toFixed(1), "m", true), to: hw === null || much < 0.1 ? null : hw + 180, lines: [(every.length ? "every " + say.seconds(mean(every.map(q => q[1]))) + ", " : "") + (hw === null ? "" : "from the " + point(hw)), k.length ? "chop to " + say.metres(top_(k)[1]) : "", go >= 0.3 ? "building through the day" : go <= -0.3 ? "easing through the day" : ""] };
     }
-    if (enough(c)) { const [t, v_] = top_(c), way = near(w, "current_way", t); Q.current = { big: v_ < 0.1 ? "None" : "Up to " + knots(v_), lines: [v_ < 0.1 || way === null ? "" : "strongest " + about(t) + ", to the " + point(way), "tide included"] }; }
+    if (enough(c)) { const [t, v_] = top_(c), way = near(w, "current_way", t); Q.current = { big: v_ < 0.1 ? "None" : "Up to " + knots(v_), lines: [v_ < 0.1 || way === null ? "" : "strongest " + about(t) + ", to the " + point(way), "including the tide"] }; }
     if (enough(air) && a.rain) {
       // The hours that are wet, and whether they are together
       const wet = []; for (let i = 1; i < hs.length; i++) { const r = sum(a, "rain", hs[i - 1], hs[i]); if (r !== null && r >= 0.1) wet.push(i); }
@@ -159,12 +162,12 @@
     if (far || !M.restored) { M.center(...pinAt, M.restored ? v.r : 190); M.restored = true; } M.kick();
   }
   // (two taps are a step closer in, and no place; a finger that is held is one at once)
-  function tapped(p, name, still) { const r = M.view.r; pinAt = grid(p.lat, p.lon); label("Fetching it…", ""); M.kick(); clearTimeout(tapT); tapT = setTimeout(() => { tapT = null; if (M.view.r === r) Place.put(p, name); else pinned(); }, name || still ? 0 : 340); }
+  function tapped(p, name, still) { const r = M.view.r; pinAt = grid(p.lat, p.lon); label("Loading…", ""); M.kick(); clearTimeout(tapT); tapT = setTimeout(() => { tapT = null; if (M.view.r === r) Place.put(p, name); else pinned(); }, name || still ? 0 : 340); }
   function label(big, small, to, why) { const [b, s] = pin.lastChild.children; b.replaceChildren(...(to === undefined || to === null ? [] : [arrow(to)]), big); txt(s, small); hid(s, !small); pin.classList.toggle("why", !!why); }
   function pinned() {
     if (!M || !opened || tapT) return;
     pinAt = grid(at.at.lat, at.at.lon); const n = now(), a = D.air, w = val(a, "speed", n), way = near(a, "way", n), h = at.wet ? val(D.sea, "swell", n) : null, c = val(a, "temp", n), r = sum(a, "rain", n, n + H);
-    if (day ? !Q.wind : w === null) { const why = a ? no("air") : J.air && !J.air.busy && J.air.error; label(why ? "No forecast" : T.online() ? "Fetching it…" : "Not on the internet", why || "", null, true); }
+    if (day ? !Q.wind : w === null) { const why = a ? no("air") : J.air && !J.air.busy && J.air.error; label(why ? "No forecast" : T.online() ? "Loading…" : "You are offline", why || "", null, true); }
     else if (day) label(Q.wind.big, [at.wet && Q.swell ? "swell " + Q.swell.big : "", Q.rain ? Q.rain.warm + "\u00a0°C" : "", Q.rain && Q.rain.wet ? "rain" : ""].filter(Boolean).join(", "), Q.wind.to);
     else label(w < 2 ? "Calm" : knots(w), [h === null ? "" : "swell " + say.metres(h), c === null ? "" : Math.round(c) + "\u00a0°C", r >= 0.1 ? "rain" : ""].filter(Boolean).join(", "), w < 2 ? null : way + 180);
     const k = [PL.v, gfix && gfix.lat, gfix && gfix.lon].join(); if (mapKey !== k) { mapKey = k; M.setPlaces(PL.list); M.setOverlay({ fix: gfix || null }); } M.kick();
@@ -232,7 +235,7 @@
     curve.innerHTML = s;
     curve.onpointerdown = curve.onpointermove = e => { if (e.type === "pointermove" && !e.buttons && e.pointerType !== "mouse") return; const r = curve.getBoundingClientRect(), q = from + ((e.clientX - r.left) / r.width * wide - L) / (wide - L - 8) * (to - from); if (q > from && q < to) { spot = q; pressure(); } };
     curve.onpointerup = curve.onpointerleave = curve.onpointercancel = () => { if (spot !== null) { spot = null; pressure(); } };
-    txt(press.querySelector(".note"), "At sea level, by the forecast. " + (k && k.press_hpa ? "The Kestrel measures " + Math.round(k.press_hpa) + " hPa, at its own height. " : "") + "Many anglers find that fish feed while it falls ahead of a front, and go quiet once it has passed and it climbs. Whether they feel it in the swim bladder is argued about: 10 hPa is no more than 10 cm of water.");
+    txt(press.querySelector(".note"), "Forecast, at sea level. " + (k && k.press_hpa ? "The Kestrel reads " + Math.round(k.press_hpa) + " hPa at its own height. " : "") + "Many anglers find that fish feed while the pressure falls before a front, and go quiet once it rises again.");
   }
 
   function paint() {
@@ -242,12 +245,13 @@
     txt($("ty-name"), at.title); hid($("ty-here"), !at.mine);
     const old = D.air ? now() - D.air.at : 0;
     if (day) Q = outlook(now());
-    txt($("ty-where"), (day ? new Date(Q.key + "T12:00:00Z").toLocaleDateString("en-NZ", { timeZone: "UTC", weekday: "long", day: "numeric", month: "long" }).replace(",", "") + ", from dawn to dusk. " : "") + (opened && !at.tap ? "Tap anywhere on the map for its weather. " : "") +
-      (at.you || at.tap ? (at.tap && !at.tap.name ? "The spot you picked on the map. " : "") + (at.wet ? "The tides are for " : "The tides and the sea are for ") + at.name + ", " + Math.max(1, Math.round(at.km)) + " km away." : at.mine ? "The place you picked, for the whole tab." : "No GPS position yet, so this is for Whitianga.") +
-      (!T.online() && !D.air ? " " + T.offline("The forecast comes once it is.") : !T.online() && old > 5400 ? " Not on the internet: the forecast is from " + ago(old) + "." : J.air && J.air.error && !D.air ? " " + J.air.error + ". Trying again in a while." : ""));
+    txt($("ty-where"), (day ? new Date(Q.key + "T12:00:00Z").toLocaleDateString("en-NZ", { timeZone: "UTC", weekday: "long", day: "numeric", month: "long" }).replace(",", "") + ", dawn to dusk. " : "") + (opened && !at.tap ? "Tap anywhere on the map for its weather. " : "") +
+      (at.you || at.tap ? (at.tap && !at.tap.name ? "The spot you chose on the map. " : "") + (at.wet ? "Tides from " : "Tides and sea from ") + at.name + ", " + Math.max(1, Math.round(at.km)) + " km away." : at.mine ? "" : "No GPS position yet, so this is for Whitianga."));
+    hid($("ty-where"), !$("ty-where").textContent.trim());
+    txt(bad, !T.online() && !D.air ? T.offline("The forecast needs the internet.") : !T.online() && old > 5400 ? "You are offline. The forecast is from " + ago(old) + "." : J.air && J.air.error && !D.air ? J.air.error + ". Trying again soon." : ""); hid(bad, !bad.textContent);
     if (day) ahead(Q); else glance(); table(); pressure(); pinned();
-    const when = G && dayText(keyOf(G.day)), seen = greenAt(at.sea) === null ? "" : /^\w+$/.test(when) ? " " + when.toLowerCase() : " on " + when; if (by.dataset.k !== seen) { by.dataset.k = seen; by.replaceChildren("Forecasts, not measurements. ", T.link("Weather data by Open-Meteo.com", "https://open-meteo.com/"), " (", T.link("CC BY 4.0", "https://creativecommons.org/licenses/by/4.0/"), "): the air by the European weather centre's model, the sea by Météo-France's and others. How clear the water is follows from the algae that ",
-      T.link("NOAA CoastWatch", "https://coastwatch.noaa.gov/"), "'s satellites saw" + seen + ", in open water. The tides, the sun and the moon are worked out on the tablet. Not for navigation."); }
+    const when = G && dayText(keyOf(G.day)), seen = greenAt(at.sea) === null ? "" : /^\w+$/.test(when) ? " " + when.toLowerCase() : " on " + when; if (by.dataset.k !== seen) { by.dataset.k = seen; by.replaceChildren(T.link("Weather data by Open-Meteo.com", "https://open-meteo.com/"), " (", T.link("CC BY 4.0", "https://creativecommons.org/licenses/by/4.0/"), "). ",
+      ...(seen ? ["Water clarity from ", T.link("NOAA CoastWatch", "https://coastwatch.noaa.gov/"), seen + ". "] : []), "Tides from LINZ (CC BY 4.0). Not for navigation."); }
   }
   async function look() {
     clearTimeout(t); if (!ours()) return;
@@ -268,7 +272,7 @@
   }
   // One of the two is opened: the page goes there
   function begin(d) {
-    if (d !== day) { day = d; $("wx-" + PARTS[d]).append(top, days, press, by); tiles.replaceChildren(); days.dataset.k = by.dataset.k = ""; }
+    if (d !== day) { day = d; $("wx-" + PARTS[d]).append(top, days, press, more, by); tiles.replaceChildren(); days.dataset.k = by.dataset.k = ""; }
     paint(); look();
   }
   Place.heard(() => { if (ours()) { paint(); look(); } });

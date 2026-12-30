@@ -7,6 +7,8 @@ import hashlib
 import json
 import os
 import re
+import socket
+import ssl
 import threading
 import time
 import urllib.error
@@ -25,16 +27,28 @@ class UpdateError(Exception):
     pass
 
 
+def why(e):
+    """What kept something from the internet from coming, in a few words"""
+    r = getattr(e, "reason", None) or e
+    if isinstance(r, socket.gaierror):
+        return "no internet"
+    if isinstance(r, socket.timeout) or "timed out" in str(r):
+        return "it took too long"
+    if isinstance(r, ssl.SSLError):
+        return "its certificate isn't right"
+    return str(getattr(r, "strerror", None) or r).lower()
+
+
 def _open(url, accept, what="Tropo Tab"):
     q = urllib.request.Request(url, headers={"Accept": accept, "User-Agent": "tropo-tab"})
     try:
         return urllib.request.urlopen(q, timeout=60)
     except urllib.error.HTTPError as e:
         raise UpdateError("There's no release of %s to be seen on GitHub (while its repository is private, only you "
-                          "can see one)" % what if e.code == 404 else "GitHub says to try later" if e.code in (403, 429) else
+                          "can see one)" % what if e.code == 404 else "GitHub is busy. Try again later" if e.code in (403, 429) else
                           "GitHub answered HTTP %d" % e.code)
     except (urllib.error.URLError, OSError) as e:
-        raise UpdateError("Can't reach GitHub: is the tablet on the internet? (%s)" % (getattr(e, "reason", None) or e))
+        raise UpdateError("Can't reach GitHub (%s)" % why(e))
 
 
 def newest():
@@ -51,7 +65,7 @@ def newest():
                    "subject": str(j.get("body") or "").strip().split("\n", 1)[0][:200], "url": a["browser_download_url"],
                    "bytes": int(a["size"]), "sha256": digest[7:] if digest.startswith("sha256:") else None}
         except (ValueError, KeyError, TypeError, AttributeError):
-            raise UpdateError("GitHub's answer wasn't a release of Tropo Tab")
+            raise UpdateError("GitHub's answer made no sense")
     if got["sha256"] is None and sums:
         with _open(sums["browser_download_url"], "application/octet-stream") as r:
             m = re.search(r"^([0-9a-f]{64}) [ *]%s$" % re.escape(FILE), r.read(1 << 16).decode("utf-8", "replace"), re.M)
@@ -92,7 +106,7 @@ class Updates:
             if self.get["running"]:
                 return
             if not self.new or self.new["code"] <= self.about.get("code", 0):
-                raise ValueError("There's nothing newer")
+                raise ValueError("There is no update")
             self.get = {"running": True, "done": 0, "total": self.new["bytes"], "error": None, "file": None}
         threading.Thread(target=self._go, args=(self.new,), daemon=True, name="update").start()
 
@@ -126,7 +140,7 @@ class Updates:
                     f.write(b)
                     self.get["done"] = done
             if h.hexdigest() != n["sha256"]:
-                raise UpdateError("The download came damaged: try again")
+                raise UpdateError("The download was damaged. Try again")
             os.replace(path + ".part", path)
             self.get = dict(self.get, running=False, file=name)         # the page hands it to Android's installer...
             if droid.owner():                                           # ... but where Tropo has the tablet nobody asks

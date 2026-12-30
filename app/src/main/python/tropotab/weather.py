@@ -27,7 +27,7 @@ import urllib.error
 import urllib.request
 import zlib
 
-from . import droid, paths, settings
+from . import droid, paths, settings, update
 
 SWPC = os.environ.get("TROPOTAB_SWPC", "https://services.swpc.noaa.gov/products")
 RADAR = os.environ.get("TROPOTAB_RADAR", "https://api.rainviewer.com/public/weather-maps.json")
@@ -83,11 +83,11 @@ def fetch(url, who, most, marks=None, timeout=25, headers=None):
             said = e.read(300).decode("utf-8", "replace")
         except OSError:
             said = ""
-        raise WeatherError("%s doesn't give it now (HTTP %d)" % (who, e.code), e.code, said)
+        raise WeatherError("%s isn't working right now (HTTP %d)" % (who[:1].upper() + who[1:], e.code), e.code, said)
     except zlib.error:
-        raise WeatherError("What %s sent came broken" % who)
+        raise WeatherError("What %s sent was damaged" % who)
     except (urllib.error.URLError, OSError) as e:
-        raise WeatherError("Can't reach %s: is the tablet on the internet? (%s)" % (who, getattr(e, "reason", None) or e))
+        raise WeatherError("Can't reach %s (%s)" % (who, update.why(e)))
 
 
 PNG = b"\x89PNG\r\n\x1a\n"
@@ -284,11 +284,11 @@ class Weather:
                 j = json.loads(data)
                 host, frames = str(j["host"]), sorted([int(f["time"]), str(f["path"])] for f in j["radar"]["past"])
             except (KeyError, TypeError, ValueError):
-                raise WeatherError("RainViewer's answer has changed: Tropo has to learn to read it again")
+                raise WeatherError("RainViewer has changed how it works, so Tropo needs an update")
             # (the page loads pictures from there: only from RainViewer's own, and only by a plain path)
             if not re.fullmatch(r"https://([\w-]+\.)*rainviewer\.com", host) and "TROPOTAB_RADAR" not in os.environ or \
                     any(not re.fullmatch(r"(/[\w.-]+)+", p) for _, p in frames):
-                raise WeatherError("RainViewer's answer isn't one of its own")
+                raise WeatherError("RainViewer sent something unexpected")
             return {"host": host, "frames": frames[-13:]}
         return self._for("radar", RADAR_S, get)
 
@@ -313,12 +313,12 @@ class Weather:
         key = "".join(str(key).split())
         if key:
             if not re.fullmatch(r"[\w.+/=-]{8,200}", key):
-                raise WeatherError("That doesn't look like a key: it is one long word of letters and figures")
+                raise WeatherError("That isn't a key. A key is one long word of letters and numbers")
             try:
                 self._bow("/snapshot?layer=precip-global", 1 << 16, key)
             except WeatherError as e:
                 if e.code in (401, 403):
-                    raise WeatherError("Rainbow Weather doesn't take that key. Is all of it there?")
+                    raise WeatherError("Rainbow Weather didn't accept that key. Check that all of it is there")
                 raise
         with self.bow_lock:
             self.bow = {"key": key, "used": self.bow.get("used", {})}
@@ -333,9 +333,9 @@ class Weather:
         """What it means that Rainbow Weather said no; and it isn't asked again for a while"""
         say, rest = str(e), 60
         if e.code in (401, 403):
-            say, rest = "Rainbow Weather doesn't take the key any more", 6 * 3600
+            say, rest = "Rainbow Weather doesn't accept the key any more", 6 * 3600
         elif e.code == 429:
-            say, rest = "This month's free calls of Rainbow Weather are used up, or it has had enough for now", 3600
+            say, rest = "This month's free calls are used up, or Rainbow Weather is busy. The map shows Tropo's own guess", 3600
         self.bow.update(say=say, rest=time.time() + rest)
         self._bow_keep()
 
@@ -381,7 +381,7 @@ class Weather:
                 self._bow_fault(e)
             raise WeatherError(self.bow["say"], e.code)
         if data[:8] != PNG:
-            raise WeatherError("What Rainbow Weather sent isn't a picture")
+            raise WeatherError("Rainbow Weather sent something that isn't a picture")
         with self.bow_lock:
             b["used"] = dict(b.get("used", {}), **{_month(): b.get("used", {}).get(_month(), 0) + TILE_CALLS})
             self._bow_keep()
@@ -453,13 +453,13 @@ class Weather:
                     return
                 if data is not None:
                     if data[:8] != PNG:
-                        raise WeatherError("What the DX Info Centre sent isn't a map")
+                        raise WeatherError("The DX Info Centre sent something that isn't a map")
                     _keep(self.duct_file(name), data)
                 self.maps[name] = dict(marks or {}, made=made, got=int(time.time()))
                 self.duct_busy[0] = k + 1
                 time.sleep(0.15)
             if missing > len(want) // 2:
-                raise WeatherError("The DX Info Centre has its maps somewhere else now: Tropo has to learn where")
+                raise WeatherError("The DX Info Centre has moved its maps, so Tropo needs an update")
             for name in set(self.maps) - {w[0] for w in want}:
                 del self.maps[name]
             self.duct.update(looked=int(time.time()), made=made, error=None)

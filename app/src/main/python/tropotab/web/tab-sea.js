@@ -25,12 +25,14 @@
   ];
   const more = T.make("<div class='btns' style='margin-bottom:12px'><button>MPI's shellfish warnings</button></div>");
   more.firstChild.onclick = () => window.open("https://www.mpi.govt.nz/fishing-aquaculture/recreational-fishing/where-unsafe-to-collect-shellfish/shellfish-biotoxin-alerts", "_blank", "noreferrer");
+  // [the line under the map, what stands in the fold]
   const HOW = {
-    swell: "Swell is the waves that come from far off; the arrows point the way they roll. The time from one to the next is the interval: the longer it is, the more push they have.",
-    chop: "Chop is what the wind here raises on top of the swell: short and steep. The arrows point the way it goes.",
-    current: "Which way the water moves and how fast, the tide's part in it too. The model knows the sea in squares of 8 km: in harbours, channels and round headlands the real current can be stronger, and go another way.",
-    warm: "How warm the water is at its top.",
-    algae: "How much algae is in the water, as satellites see its green; where there was cloud, filled in from the days about it. They can't tell a toxic one from a harmless one: see MPI's warnings before you take shellfish. How clear the water is follows from it out in the open. Close in, surf and mud from the rivers make it worse than that.",
+    swell: ["Waves that come from far away. The arrows point the way they roll.", "The interval is the time from one wave to the next. The longer it is, the more power they have."],
+    chop: ["Short, steep waves that the wind makes here. The arrows point the way they go.", "Chop comes on top of the swell."],
+    current: ["Which way the water moves and how fast, including the tide.", "The model works in squares of 8 km. In harbours, channels and around headlands the real current can be stronger, and go another way."],
+    warm: ["The temperature of the water at the surface."],
+    algae: ["How much algae the satellites see. They can't tell toxic from harmless, so check MPI's warnings before you collect shellfish.", "Gaps from cloud are filled in from the days around it.",
+      "How clear the water is comes from the algae in it, out in the open. Close in, surf and river mud make it murkier."],
   };
   window.tropoSea = X.page({
     kind: "sea", base: { sea: "#1a2834", land: "#2b343c", lake: "#222a31", line: "#dfe7eb", halo: "#0a1014a0", cut: true, tall: { n: 0.44 } }, layers, more, moreFor: "algae", ready: () => T.Place.load(),
@@ -48,10 +50,10 @@
       if (l.id === "algae" && a) return { what: say.green(green), small: both(say.clearness(green), warm), v: green };
       return null;
     },
-    how: l => HOW[l.id] + (l.still ? "" : " A forecast, not a measurement, and not for navigation."),
-    by: (l, j, km) => l.of === "algae" ? ["Algae: chlorophyll by the VIIRS satellites, a day's worth in squares of 9 km, from ", T.link("NOAA CoastWatch", "https://coastwatch.noaa.gov/"), ". Coast: LINZ (CC BY 4.0) and Natural Earth."] :
-      [T.link("Weather data by Open-Meteo.com", "https://open-meteo.com/"), " (", T.link("CC BY 4.0", "https://creativecommons.org/licenses/by/4.0/"), "), from the weather services' worldwide models; the current and the temperature are Météo-France's.",
-        ` On this map it is taken every ${km} km or so, and worked out in between. Coast: LINZ (CC BY 4.0) and Natural Earth.`],
+    how: l => HOW[l.id][0],
+    about: (l, j, km) => [...HOW[l.id].slice(1), ...(l.still ? [] : ["This is a forecast, not a measurement. It is from the weather services' worldwide models; the current and the temperature are Météo-France's.", `On this map it has a point every ${km} km or so, and is filled in between. It is saved for when you are offline.`])],
+    by: l => [...(l.of === "algae" ? ["Algae: chlorophyll from the VIIRS satellites, by ", T.link("NOAA CoastWatch", "https://coastwatch.noaa.gov/"), ". "] : [T.link("Weather data by Open-Meteo.com", "https://open-meteo.com/"), " (", T.link("CC BY 4.0", "https://creativecommons.org/licenses/by/4.0/"), "). "]),
+      "Coast: LINZ (CC BY 4.0) and Natural Earth. Not for navigation."],
   });
   Object.assign(window.tropoSea, { say });
 })();

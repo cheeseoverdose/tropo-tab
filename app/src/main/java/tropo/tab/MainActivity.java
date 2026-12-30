@@ -207,7 +207,7 @@ public final class MainActivity extends Activity {
         try {
             startActivity(new Intent(android.provider.Settings.ACTION_SETTINGS));
         } catch (ActivityNotFoundException e) {
-            Toast.makeText(this, "This tablet has none", Toast.LENGTH_LONG).show();
+            Toast.makeText(this, "This tablet doesn't have that page", Toast.LENGTH_LONG).show();
         }
     }
 
@@ -226,7 +226,7 @@ public final class MainActivity extends Activity {
             if (isFinishing() || isDestroyed()) return;
             String failed = PanelService.failed;
             if (failed != null) {
-                stuck("Tropo Tab didn't start", failed, "Copy this", () -> {
+                stuck("Tropo Tab didn't start", failed, "Copy the error", () -> {
                     ClipboardManager c = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
                     c.setPrimaryClip(ClipData.newPlainText("Tropo Tab", failed));
                     Toast.makeText(MainActivity.this, "Copied", Toast.LENGTH_SHORT).show();
@@ -240,7 +240,7 @@ public final class MainActivity extends Activity {
             }
             int b = browser();
             if (b > 0 && b < NEEDS && !anyway) {
-                stuck("The part of Android that shows this page is too old: version " + b + ", and it needs " + NEEDS + " or newer.\n"
+                stuck("Android System WebView is too old: version " + b + ". Tropo Tab needs " + NEEDS + " or newer.\n"
                         + "Update Chrome and Android System WebView in the Play Store, then open Tropo Tab again.", null,
                         "Play Store", MainActivity.this::store, "Try anyway", () -> {
                             anyway = true;

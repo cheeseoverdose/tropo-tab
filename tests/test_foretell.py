@@ -81,15 +81,15 @@ class TestJudge(unittest.TestCase):
         up = [(t, p - (6 if NOW - 4 * 3600 < t < NOW - 3600 else 0), *more) for t, p, *more in r]
         j = foretell.judge(up, NOW)
         self.assertEqual((j["way"], j["jumps"]), ("same", 2), j)
-        self.assertIn("The DROP was carried up and down again, which is left out", j["why"])
+        self.assertIn("The Kestrel was carried up and down again, which is allowed for", j["why"])
         j = foretell.judge([(t, p - (6 if t > NOW - 3600 else 0), *more) for t, p, *more in r], NOW)
         self.assertEqual((j["way"], j["jumps"]), ("same", 1))
-        self.assertIn("The DROP was carried some 50 m up, which is left out", j["why"])
+        self.assertIn("The Kestrel was carried about 50 m up, which is allowed for", j["why"])
         # On foot, over an hour: no weather is as fast as that either. And after an hour that there are no readings of
         j = foretell.judge([(t, p - 20 * min(1, max(0, (t - NOW + 7200) / 3600)), *more) for t, p, *more in r], NOW)
-        self.assertEqual((j["way"], j["why"][-1]), ("same", "The DROP was carried some 170 m up, which is left out"), j)
+        self.assertEqual((j["way"], j["why"][-1]), ("same", "The Kestrel was carried about 170 m up, which is allowed for"), j)
         j = foretell.judge([(t, p + (9 if t > NOW - 3600 else 0), *more) for t, p, *more in r if not NOW - 7000 < t < NOW - 3600], NOW)
-        self.assertEqual((j["way"], j["why"][-1]), ("same", "The DROP was carried some 70 m down, which is left out"), j)
+        self.assertEqual((j["way"], j["why"][-1]), ("same", "The Kestrel was carried about 70 m down, which is allowed for"), j)
         # A real fall goes on through it
         j = foretell.judge([(t, p - (6 if t > NOW - 3600 else 0), *more) for t, p, *more in rows([(30, 1012), (3, 1012), (0, 1007.5)])], NOW)
         self.assertEqual(j["way"], "wind")
@@ -114,7 +114,7 @@ class TestJudge(unittest.TestCase):
 
     def test_the_night(self):
         still, evening = [(30, 1022), (0, 1022)], NOW + 8 * 3600
-        self.assertEqual(self.way(still, temp=6.0, dew=0.0, now=evening)["also"], ["Frost is likely by morning: the air can cool to 0 °C before anything holds it"])
+        self.assertEqual(self.way(still, temp=6.0, dew=0.0, now=evening)["also"], ["Frost is likely by morning, with a dew point of 0 °C"])
         self.assertEqual(self.way(still, temp=14.0, dew=11.5, now=evening)["also"], ["Fog or a heavy dew is likely by morning"])
         self.assertEqual(self.way(still, temp=20.0, dew=11.5, now=evening)["also"], [])
         self.assertIn("thunderstorm", self.way([(30, 1012), (12, 1012), (0, 1008.4)], temp=28.0, dew=19.0)["also"][0])

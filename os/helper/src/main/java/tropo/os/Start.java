@@ -58,9 +58,9 @@ public final class Start extends Activity {
         all.setGravity(Gravity.CENTER);
         round = new ProgressBar(this);
         round.setPadding(0, dp(18), 0, dp(12));
-        says = text(17, Color.rgb(154, 165, 160), "Getting the tablet ready, this once");
+        says = text(17, Color.rgb(154, 165, 160), "Getting the tablet ready. This happens once");
         on = new Button(this);
-        on.setText("Go on");
+        on.setText("Continue");
         on.setVisibility(View.GONE);
         on.setOnClickListener(v -> over(false));
         all.addView(text(30, Color.rgb(230, 238, 233), "Tropo OS"));
@@ -90,7 +90,7 @@ public final class Start extends Activity {
                 }
             } else if (SystemClock.elapsedRealtime() - from > LONG_MS) {
                 round.setVisibility(View.GONE);
-                says.setText("Android didn't give Tropo the tablet. It works all the same, as an app among Android's own.");
+                says.setText("Tropo couldn't take over the tablet. It still works, as an app among Android's own.");
                 on.setVisibility(View.VISIBLE);
             }
             main.postDelayed(this, 700);

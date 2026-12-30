@@ -56,18 +56,18 @@
   // --- The page of one ------------------------------------------------------------------------------------------------------------------
   // o: { kind: its part of the tab; base: chart()'s colours, cut: the land lies over the colours; layers: [{ id, name, of: which of fields.py's kinds, what, log, way, much, to, min, top,
   // steps: its colours by how far between those, legend: [[unit, [[how much, what is written there], ...]], ...] (one above the bar, one under it), most: how much has the longest arrow, calm: how little has none, still: it is one picture, of a day }],
-  // ready(): a promise, of what home() needs; home(): the place that is read off when none was tapped, { lat, lon, name }, or null; read(get, layer, p, t): { what, small, v: for the mark on the legend, to: degrees or null }; how(layer), by(layer, J): the words under it; more: what stands under those with the layer moreFor }
+  // ready(): a promise, of what home() needs; home(): the place that is read off when none was tapped, { lat, lon, name }, or null; read(get, layer, p, t): { what, small, v: for the mark on the legend, to: degrees or null }; how(layer): the line under it, about(layer, J, km): [what stands in the fold], by(layer): who it is from; more: what stands under the line with the layer moreFor }
   function page(o) {
-    const C = T.chart(o.kind, Object.assign({ merc: true, slide: "What time" }, o.base, { tall: Object.assign({ n: 0.55, i: 0.55, z: 0.55 }, o.base.tall) }), () => show(true)), map = C.map, many = o.layers.length > 2;
+    const C = T.chart(o.kind, Object.assign({ merc: true, slide: "Time" }, o.base, { tall: Object.assign({ n: 0.55, i: 0.55, z: 0.55 }, o.base.tall) }), () => show(true)), map = C.map, many = o.layers.length > 2;
     const seg = make("<div class='seg3'></div>"), line = make("<div class='rn-line wn-line'><div class='rn-marks' aria-hidden='true'></div></div>"), when = make("<div class='rn-when'><small></small></div>"), pin = make("<div class='wn-pin' hidden></div>"),
       key = make("<div class='wn-key'><span></span><div></div><span></span><i><u hidden></u></i><span></span><div></div></div>"),
-      read = make("<div class='wn-at'><svg viewBox='-16 -16 32 32' aria-hidden='true'><circle r='15.5'/><path d='M-1.700 10V0H-6L0-10.500 6 0H1.700V10z'/></svg><p><small></small><b></b><small></small></p><button hidden aria-label='Take the mark off the map'>✕</button></div>");
+      read = make("<div class='wn-at'><svg viewBox='-16 -16 32 32' aria-hidden='true'><circle r='15.5'/><path d='M-1.700 10V0H-6L0-10.500 6 0H1.700V10z'/></svg><p><small></small><b></b><small></small></p><button hidden aria-label='Remove the pin'>✕</button></div>");
     const saved = "wx." + o.kind + ".way", luts = new Map(o.layers.map(l => [l, table(l.steps)]));
     let Y = o.layers.find(l => l.id === T.kept(saved)) || o.layers[0], at = null, playing = false, held = false, was = 0, rest = 0, raf = 0, t2 = null, tFree = null, J = {}, fault = {}, asking = false, F = {}, L = null, picked = null;
     for (const l of o.layers) { const b = make("<button></button>"); b.dataset.w = l.id; b.textContent = l.name; b.onclick = () => { Y = l; T.keep(saved, l.id); playing = false; marks(); words(); paint(); look(); }; seg.append(b); }
     if (many) { seg.classList.add("sky-w", "many"); map.after(seg); } else read.append(seg);
     C.slide.replaceWith(line); line.prepend(C.slide); C.label.replaceWith(when); when.prepend(C.label); C.bar.after(key, read); C.me.before(pin);
-    const how = note(""), by = note(""); C.box.append(how, by); if (o.more) C.box.append(o.more);
+    const how = note(""), by = note(""), fold = T.about("About this map"); C.box.append(how); if (o.more) C.box.append(o.more); C.box.append(fold, by);
     // The colours have a canvas of their own, of a dot for every four of the screen's each way: the browser makes it as large as the map, and smooth
     const field = document.createElement("canvas"), dots_ = field.getContext("2d"); C.under.after(field);
     for (const c of [field, C.mid]) c.addEventListener("contextrestored", () => { L = null; if (T.live() === o.kind) paint(); });       // (the chip's memory was lost)
@@ -115,6 +115,7 @@
     function draw(f, t) {
       const m = C.mid.getContext("2d");
       if (!f || !f.has(Y.what)) { if (L) { L = null; field.width = field.width; m.clearRect(0, 0, C.W, C.H); } return; }
+      if (!(C.W > 3 && C.H > 3)) return;                                              // (the map has no size yet: it is drawn once it has)
       const me = C.mine && !C.me.hidden ? C.mine : null, l_ = lay(f), is = [t, Y.id, me].join();
       if (l_.is === is) return;
       l_.is = is;
@@ -141,7 +142,7 @@
       const p = picked && picked.you ? Object.assign({ name: "Where you are" }, T.spot() || o.home()) : picked || o.home(), [svg, text, off] = read.children, [name, what, small] = text.children, mark = key.querySelector("u"), xy = picked && !picked.you && C.on(picked), get = of => p && finest(of, p);
       hid(pin, !xy); if (xy) { pin.style.left = 100 * xy[0] + "%"; pin.style.top = 100 * xy[1] + "%"; }
       hid(off, !picked); const r = p && o.read(get, Y, p, t) || null;
-      txt(name, r ? picked && !picked.you ? called(picked) : p.name : ""); txt(what, r ? r.what : span(file(C.view)) ? "Tap the map to read it off there" : ""); txt(small, r ? r.small || "" : "");
+      txt(name, r ? picked && !picked.you ? called(picked) : p.name : ""); txt(what, r ? r.what : span(file(C.view)) ? "Tap the map to see it there" : ""); txt(small, r ? r.small || "" : "");
       const some = !!r && r.v !== undefined && r.v !== null; svg.style.display = some && r.to !== null && r.to !== undefined ? "" : "none"; hid(mark, !some); if (!some) return;
       svg.firstChild.style.fill = colour(r.v); if (r.to !== null && r.to !== undefined) svg.lastChild.setAttribute("transform", "rotate(" + Math.round(r.to) + ")"); mark.style.left = 100 * part(r.v) + "%";
     }
@@ -161,10 +162,10 @@
     // What there is to say over the map, when all isn't as it should be
     function says(f, S) {
       const j = J[Y.of], why = j && j.error || fault[Y.of], busy = j && j.busy;
-      if (S && !f.has(Y.what)) return "There is none of this in the forecast just now";
-      if (!S) return !T.online() ? T.offline(f ? "The forecast that was here has run out." : "This needs it once: then it stays here.") : why && !busy ? why + ". Trying again in a while." : "Fetching it…";
+      if (S && !f.has(Y.what)) return "There is no forecast for this right now";
+      if (!S) return !T.online() ? T.offline(f ? "The saved forecast is out of date." : "The forecast needs the internet.") : why && !busy ? why + ". Trying again soon." : "Loading…";
       const old = now() - f.at;
-      return !T.online() && old > 5400 && !Y.still ? "Not on the internet: this forecast is from " + ago(old) : why && old > 8 * 3600 ? why + ". This is from " + ago(old) + "." : "";
+      return !T.online() && old > 5400 && !Y.still ? "You are offline. This forecast is from " + ago(old) + "." : why && old > 8 * 3600 ? why + ". This is from " + ago(old) + "." : "";
     }
     // Under the slider: where one day ends and the next begins, and which they are
     function days(S) {
@@ -178,8 +179,9 @@
     }
     function words() {
       if (o.more) hid(o.more, o.moreFor !== Y.id);
-      const f = file(C.view); txt(how, o.how(Y, f) + (f ? " Fetched " + ago(now() - f.at) + ", and kept for when there is no internet." : ""));
-      const k = [J[Y.of] && J[Y.of].best, C.view, Y.id].join(); if (by.dataset.k === k) return; by.dataset.k = k; by.replaceChildren(...o.by(Y, J[Y.of] || {}, KM[C.view]));
+      const f = file(C.view); txt(how, o.how(Y) + (f ? " Updated " + ago(now() - f.at) + "." : ""));
+      const k = [J[Y.of] && J[Y.of].best, C.view, Y.id].join(); if (by.dataset.k === k) return; by.dataset.k = k; by.replaceChildren(...o.by(Y));
+      const d = fold.firstChild; while (d.children.length > 1) d.lastChild.remove(); d.append(...o.about(Y, J[Y.of] || {}, KM[C.view]).map(s => note(s)));
     }
 
     function beat(ts) {

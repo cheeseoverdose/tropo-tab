@@ -172,7 +172,7 @@ class TestFetched(unittest.TestCase):
         self.sky.down = {"swpc"}
         w = weather.Weather()
         w.sun_look()
-        self.assertEqual((w.sun, w.sun_error), (None, "NOAA doesn't give it now (HTTP 503)"))
+        self.assertEqual((w.sun, w.sun_error), (None, "NOAA isn't working right now (HTTP 503)"))
         self.sky.down = set()
         w.sun_look()
         self.assertIsNone(w.sun_error)
@@ -190,10 +190,10 @@ class TestFetched(unittest.TestCase):
             w.radar()
             self.assertEqual(self.sky.asked, ["/rain.json"])
         os.environ.pop("TROPOTAB_RADAR", None)
-        self.assertIn("isn't one of its own", weather.Weather().radar()["error"])        # pictures from anywhere else aren't shown
+        self.assertIn("something unexpected", weather.Weather().radar()["error"])        # pictures from anywhere else aren't shown
         for bad in (b"{}", b"no", b'{"host": "https://a.rainviewer.com", "radar": {"past": [{"time": 1, "path": "/v2/../x?y"}]}}'):
             with mock.patch.object(weather, "fetch", lambda *a, bad=bad, **k: (bad, {})):
-                self.assertIn("RainViewer's answer", weather.Weather().radar()["error"])
+                self.assertRegex(weather.Weather().radar()["error"], "^RainViewer (has changed how it works|sent something unexpected)")
         self.sky.down = {"rain"}
         self.assertIn("HTTP 503", weather.Weather().radar()["error"])
 
@@ -217,9 +217,9 @@ class TestFetched(unittest.TestCase):
         counted, and fetched once; and when they say no, it leaves them alone for a while and says why"""
         sky, w = self.sky, weather.Weather()
         self.assertEqual((w.rain_ahead(), w.bow_view(True)["on"], sky.asked), (None, False, []))
-        with self.assertRaisesRegex(weather.WeatherError, "doesn't look like a key"):
+        with self.assertRaisesRegex(weather.WeatherError, "isn't a key"):
             w.bow_set("no key: a sentence?")
-        with self.assertRaisesRegex(weather.WeatherError, "doesn't take that key"):
+        with self.assertRaisesRegex(weather.WeatherError, "didn't accept that key"):
             w.bow_set("another-key-12345")
         self.assertFalse(w.bow_view(True)["on"])
         w.bow_set(" a-key-of-\nmine-123 ")
@@ -238,7 +238,7 @@ class TestFetched(unittest.TestCase):
         w = weather.Weather()                                                   # kept over a start
         self.assertEqual((w.rain_ahead(), w.bow_view(True)["used"], w.bow_view(False)["can"]), (a, 2, False))
         sky.key = "changed"
-        with self.assertRaisesRegex(weather.WeatherError, "doesn't take the key any more"):
+        with self.assertRaisesRegex(weather.WeatherError, "doesn't accept the key any more"):
             w.bow_tile(a["at"], 3600, 7, 126, 77)
         n = len(sky.asked)
         self.assertEqual((w.rain_ahead(), len(sky.asked)), (None, n))
@@ -264,7 +264,7 @@ class TestFetched(unittest.TestCase):
             self.assertEqual(weather.fetch("http://x", "It", 5000)[0], b"x" * 5000)
             with self.assertRaisesRegex(weather.WeatherError, "more than it should"):
                 weather.fetch("http://x", "It", 4999)
-        with mock.patch.object(weather.urllib.request, "urlopen", lambda *a, **k: Said(b"not packed at all")), self.assertRaisesRegex(weather.WeatherError, "came broken"):
+        with mock.patch.object(weather.urllib.request, "urlopen", lambda *a, **k: Said(b"not packed at all")), self.assertRaisesRegex(weather.WeatherError, "was damaged"):
             weather.fetch("http://x", "It", 5000)
 
     def test_the_satellite(self):
@@ -317,7 +317,7 @@ class TestFetched(unittest.TestCase):
         w = weather.Weather()
         w.duct_look()
         v = w.duct_view()
-        self.assertEqual((len(v["maps"]), len(v["past"]), v["error"]), (29, 7, "the DX Info Centre doesn't give it now (HTTP 503)"))
+        self.assertEqual((len(v["maps"]), len(v["past"]), v["error"]), (29, 7, "The DX Info Centre isn't working right now (HTTP 503)"))
         # Off: nothing of his is left
         w.duct_set(False)
         self.assertEqual(os.listdir(os.path.join(self.tmp.name, "ducting")), [])

@@ -22,7 +22,7 @@ ESPRESSIF = 0x303A
 BOARDS = {"T-BEAM-SUPREME": ("T-Beam Supreme", "tropo-supreme.bin", (8, 0)), "T-BEAM-1W": ("T-Beam 1W", "tropo-beam.bin", None), "T-DECK": ("T-Deck", "tropo-deck.bin", None)}
 MOST = 16 << 20
 BAUD = 3000000              # (its USB port has no speed: this only keeps the tablet from waiting for one that it reckons with)
-BUTTON = "Hold its BOOT button down (on a T-Deck: the trackball), press RST, let go of BOOT, and press Install again."
+BUTTON = "Hold BOOT (on a T-Deck, press the trackball), press RST, let go of BOOT, then install again."
 FOLDER = os.path.join(paths.DATA, "boards")
 
 
@@ -37,7 +37,7 @@ def newest():
             got = {"sha": str(j.get("target_commitish") or ""), "name": str(j.get("name") or j["tag_name"])[:60], "date": j.get("published_at"),
                    "subject": str(j.get("body") or "").strip().split("\n", 1)[0][:200], "files": files}
         except (ValueError, KeyError, TypeError, AttributeError):
-            raise update.UpdateError("GitHub's answer wasn't a release of the T-Beam's firmware")
+            raise update.UpdateError("GitHub's answer made no sense")
     if sums and any(len(f["sha256"]) != 64 for f in files.values()):
         with update._open(sums["browser_download_url"], "application/octet-stream") as r:
             for h, n in re.findall(r"^([0-9a-f]{64}) [ *](\S+)$", r.read(1 << 16).decode("utf-8", "replace"), re.M):
@@ -45,7 +45,7 @@ def newest():
                     files[n]["sha256"] = h
     got["files"] = {n: f for n, f in files.items() if re.fullmatch(r"[0-9a-f]{64}", f["sha256"]) and 0 < f["bytes"] <= MOST}
     if not got["files"]:
-        raise update.UpdateError("The release has no firmware for these radios in it")
+        raise update.UpdateError("The newest release has no firmware for these radios")
     return got
 
 
@@ -118,14 +118,14 @@ class Boards:
         """The newest there is for a board, fetched when it isn't here yet"""
         name = BOARDS[board][1]
         if droid.network()["online"]:
-            job.step = "Looking for the newest firmware"
+            job.step = "Checking for the newest version"
             self.look()
         f = ((self.new or {}).get("files") or {}).get(name)
         if f is None:
-            raise self.panel.JobError(self.error or "There is no firmware here yet: connect the tablet to the internet once")
+            raise self.panel.JobError(self.error or "No firmware is downloaded yet. Connect to the internet once")
         b = self.here(f)
         if b is None:
-            job.step = "Fetching it (%.1f MB)" % (f["bytes"] / 1e6)
+            job.step = "Downloading (%.1f MB)" % (f["bytes"] / 1e6)
             job.log("Fetching %s, %s" % (name, self.new["name"]))
             got = bytearray()
             with update._open(f["url"], "application/octet-stream") as r:
@@ -139,7 +139,7 @@ class Boards:
                     job.progress = min(1, len(got) / f["bytes"])
             b, job.progress = bytes(got), None
             if hashlib.sha256(b).hexdigest() != f["sha256"]:
-                raise self.panel.JobError("The download came damaged: try again")
+                raise self.panel.JobError("The download was damaged. Try again")
             keep = {x["sha256"][:16] + ".bin" for x in self.new["files"].values()}
             for old in os.listdir(FOLDER):
                 if old.endswith((".bin", ".part")) and old not in keep:
@@ -172,16 +172,16 @@ class Boards:
 
     def install(self, board, anyway=False):
         if board not in BOARDS:
-            raise ValueError("Which radio is it?")
+            raise ValueError("Pick which radio it is")
         try:
-            self.panel.jobs.start("board", "Putting Tropo on the " + BOARDS[board][0], lambda job: self._work(job, board, anyway))
+            self.panel.jobs.start("board", "Installing Tropo on the " + BOARDS[board][0], lambda job: self._work(job, board, anyway))
         except self.panel.Busy as e:
             raise ValueError(str(e))
 
     def _work(self, job, board, anyway):
         name = BOARDS[board][0]
         if not self.cables():
-            raise self.panel.JobError("The %s isn't on the cable: plug it into the tablet with a USB-C cable that carries data" % name)
+            raise self.panel.JobError("The %s isn't connected. Plug it in with a USB-C cable that carries data" % name)
         try:
             image = self.image(board, job)
             what = esp32.about(image)
@@ -190,15 +190,15 @@ class Boards:
         self.panel.cable.take_all("job")
         ser = None
         try:
-            job.step = "Reaching the chip"
+            job.step = "Connecting to the radio"
             rom, ser = self._reach(job)
             self._put(job, rom, board, image, what, anyway)
-            job.step, job.progress = "Starting it", None
+            job.step, job.progress = "Restarting the radio", None
             by_itself = rom.restart()
         except esp32.FlashError as e:
-            raise self.panel.JobError("%s. %s" % (e, "Nothing is broken: this can be done again"))
+            raise self.panel.JobError("%s. %s" % (e, "Nothing is broken. You can try again"))
         except OSError as e:
-            raise self.panel.JobError("%s. Plug it in again, and press Install once more" % e)
+            raise self.panel.JobError("%s. Plug it back in and install again" % e)
         finally:
             if ser is not None:
                 ser.close()
@@ -225,7 +225,7 @@ class Boards:
             for c in self.cables():
                 if not c["allowed"]:
                     if not allow:
-                        job.step, allow, end = "Android asks whether Tropo Tab may use the cable: tap OK", True, time.monotonic() + 60
+                        job.step, allow, end = "Android asks whether Tropo Tab may use the cable. Tap OK", True, time.monotonic() + 60
                     continue
                 try:
                     ser = self._open(c["name"])
@@ -249,14 +249,14 @@ class Boards:
             time.sleep(0.4)
         if why is not None and not knocks:
             raise self.panel.JobError("The cable can't be opened: %s" % why)
-        raise self.panel.JobError("The chip didn't go into its loader by itself. " + BUTTON, code="button")
+        raise self.panel.JobError("The radio didn't go into update mode by itself. " + BUTTON, code="button")
 
     def _put(self, job, rom, board, image, what, anyway):
         c, (name, _, inside) = rom.chip(), BOARDS[board]
         job.log("An ESP32-S3, %s, with %s MB of flash and %s MB of PSRAM in it" % (c["mac"], c["flash"], c["psram"]))
         supreme = (c["flash"], c["psram"]) == BOARDS["T-BEAM-SUPREME"][2]
         if not anyway and (inside == BOARDS["T-BEAM-SUPREME"][2]) != supreme:
-            raise self.panel.JobError("This looks like a T-Beam Supreme, not a %s" % name if supreme else "This doesn't look like a T-Beam Supreme: its chip is another kind", code="other")
+            raise self.panel.JobError("This looks like a T-Beam Supreme, not a %s" % name if supreme else "This doesn't look like a T-Beam Supreme. It has a different chip", code="other")
         rom.attach(what["flash"])
         parts, layout = esp32.parts_of(image), image[0x8000:0x9000].ljust(0x1000, b"\xff")
         last = max(at + len(b) for at, b in parts)
@@ -267,7 +267,7 @@ class Boards:
             old = [(n, at, size) for n, program, at, size in table(image) if not program]
             whole, done = sum(size for _, _, size in old), 0
             job.log("It had other firmware on it, or none: its storage is emptied")
-            job.step = "Emptying what was on it"
+            job.step = "Erasing what was on it"
             for n, at, size in old:
                 for k in range(0, size, 1 << 19):
                     piece = min(1 << 19, size - k)
@@ -283,7 +283,7 @@ class Boards:
             if not rom.same(at, b):
                 rom.write(at, b, lambda n, had=done: setattr(job, "progress", (had + n) / whole))
                 if not rom.same(at, b):
-                    raise esp32.FlashError("What is in the flash isn't what was sent")
+                    raise esp32.FlashError("The firmware didn't copy correctly")
             done += len(b)
             job.progress = done / whole
         job.log("Written, and read back: %d KB" % (whole // 1024))

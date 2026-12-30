@@ -128,7 +128,7 @@ class _AirPort(_Port):
 
     def _more(self):
         if not any(t["address"] == self.address and not t.get("away") for t in _given().get("air", [])):
-            raise OSError("The T-Beam went out of reach of Bluetooth, or off")
+            raise OSError("The T-Beam went out of range or was switched off")
         try:
             self.buf += os.read(self.fd, 65536)
         except BlockingIOError:
@@ -152,7 +152,7 @@ def ble_pair(address, code, ms):
     if t is None:
         raise OSError("The T-Beam didn't answer: is it on, and near?")
     if code != t.get("code"):
-        raise OSError("The T-Beam didn't take that code. It shows another one now")
+        raise OSError("Wrong code. The T-Beam shows a new one now")
     _bonds(_bonds() + [address])
 
 
@@ -171,7 +171,7 @@ def usb_open(name, baud, bits, stop, parity, dtr=True, rts=True):
             raise OSError("The T-Beam isn't paired with the tablet any more")
         if t is None:
             time.sleep(1)
-            raise OSError("The T-Beam isn't in reach of Bluetooth")
+            raise OSError("The T-Beam is out of range")
         return _AirPort(t)
     if not any(u["name"] == name and u["allowed"] for u in usb_list()):
         raise OSError("The cable isn't plugged in")

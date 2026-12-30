@@ -96,14 +96,14 @@ class Rom:
         while True:
             f = self._frame(until)
             if f is None:
-                raise NoAnswer("The chip doesn't answer")
+                raise NoAnswer("The radio doesn't answer")
             if len(f) < 12 or f[0] != 1 or f[1] != what:    # (what is left of another answer, or no frame at all)
                 continue
             body = f[8:8 + struct.unpack_from("<H", f, 2)[0]]
             if len(body) < 4:
                 continue
             if body[-4]:
-                raise FlashError("The chip refused: " + WHY.get(body[-3], "code %d" % body[-3]))
+                raise FlashError("The radio refused: " + WHY.get(body[-3], "code %d" % body[-3]))
             return struct.unpack_from("<I", f, 4)[0], body[:-4]
 
     def reg(self, at):
@@ -143,7 +143,7 @@ class Rom:
     def chip(self):
         """{"mac", "flash", "psram"}: which one it is, and how many MB of each are in the chip itself. What it is to be left alone by is turned off"""
         if self.reg(MAGIC_AT) != MAGIC:
-            raise FlashError("That is another chip than an ESP32-S3")
+            raise FlashError("That radio has a different chip")
         w = [self.reg(FUSES + 0x44 + 4 * i) for i in range(6)]
         # The watchdogs that a start by way of USB leaves on would start it anew in the middle of it
         self.put(WATCH_LOCK, WATCH_KEY)

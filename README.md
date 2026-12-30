@@ -35,7 +35,7 @@ place, and the tablet starts straight into Tropo.
 3. Open **Tropo Tab**. The first start takes a minute or so, while it unpacks.
 4. Plug the adapter into the tablet, the cable into the adapter, **then** the cable into the radio, and switch the radio on.
    Android asks whether Tropo Tab may use the cable: tick the box so it doesn't ask again, and **OK**.
-5. **More > The tablet** has what Android lets it use (Bluetooth for the Kestrel, the microphone, the camera, files): allow what
+5. **More > Tablet** has what Android lets it use (Bluetooth for the Kestrel, the microphone, the camera, files): allow what
    you want of it there.
 
 Leave it on the home Wi-Fi for a while the first time: it fetches the radio's firmware, NZART's maps and band plans, the
@@ -44,7 +44,7 @@ satellites and the 3D sea floor by itself.
 Pulling out: the radio's end first, then the tablet's. The cable's data line is also the radio's PTT, and a cable that has lost
 its power may hold it down.
 
-Newer versions come from the app's own page: **More > The tablet > Updates**, over Wi-Fi. It checks what it fetched against the
+Newer versions come from the app's own page: **More > Tablet > Updates**, over Wi-Fi. It checks what it fetched against the
 sum that GitHub gives for it, and Android takes it only if it is signed with the same key as what is installed.
 
 During 2027 Google means to have Android ask, all over the world, that the developer of every app is registered with it
@@ -57,7 +57,7 @@ At the top of the **Summary** is a button for each radio the tablet can go with,
 
 | Button | The radio inside | What it shows |
 |---|---|---|
-| **Auto** | by what is plugged in | that radio's pages and settings. With nothing plugged in: what does without a radio, or is the same with any of them |
+| **Auto** | whichever is connected | that radio's pages and settings. With nothing plugged in: what does without a radio, or is the same with any of them |
 | **DM-32UV** | 2 m and 70 cm, FM and DMR | all of the Pi's pages |
 | **T-Beam Supreme** | SX1262, 865 MHz | APRS, packet radio, the 865 MHz link (messages, photos, files), mail, the GPS and maps, the weather, and a page with all of its settings. Not DMR data, SSTV, voice memos, satellites, firmware or codeplug, which are the DM-32UV's |
 | **T-Deck** | SX1262, 865 MHz | the same pages. Its firmware doesn't answer on USB yet, so they are only to look at until it does |
@@ -97,7 +97,7 @@ is different here:
 
 | On the Pi | On the tablet |
 |---|---|
-| You open the Pi's page from your phone over its Wi-Fi | The page is in the app. **More > The tablet > Other devices** lets a phone or a computer on the same Wi-Fi in too, with a code |
+| You open the Pi's page from your phone over its Wi-Fi | The page is in the app. **More > Tablet > Other devices** lets a phone or a computer on the same Wi-Fi in too, with a code |
 | A programming cable in a USB socket | The same cable through the adapter |
 | The radio's GPS, over the cable | The same; and while no radio says where you are, the tablet's own GPS, if there is one in it, or a phone's over the Wi-Fi: [below](#where-you-are) |
 | A USB sound card and an APRS-K1 cable | The headset jack, with an APRS-K1 cable (four-pole plug): pictures and voice memos out through any radio with VOX, and SSTV in |
@@ -115,7 +115,7 @@ Not here: the Pi's own hotspot (the tablet's settings have one, if it has any), 
 programs.
 
 It keeps running with the screen off while the radio is plugged in, with a notice in the bar at the top; it stops by itself 15
-minutes after you leave it with nothing plugged in and nothing to do. **Stop** on the notice, or under The tablet, stops it at
+minutes after you leave it with nothing plugged in and nothing to do. **Stop** on the notice, or in More > Tablet, stops it at
 once. It says so when the battery is down to 15 % with the radio plugged in.
 
 ## Where you are
@@ -136,7 +136,7 @@ None of this leaves the tablet, but for what you send by radio yourself.
 
 ## The weather
 
-**Weather**, on the bar beside GPS, has eight buttons:
+**Weather**, on the bar beside GPS, has ten buttons:
 
 | | What it shows | From |
 |---|---|---|
@@ -146,12 +146,14 @@ None of this leaves the tablet, but for what you send by radio yourself.
 | **Sea** | a map of the swell (its height, where it comes from, the interval), of the chop, of the current and where it goes, of the water's temperature: five days of each; and of how much algae is in the water, with how clear it is | Météo-France's and others' forecasts by way of [Open-Meteo](https://open-meteo.com/); the algae from [NOAA CoastWatch](https://coastwatch.noaa.gov/)'s satellites |
 | **Tides** | the next high and low, the sea's height now and through the day ahead (a finger on the curve reads it off), springs or neaps; dawn, sunrise, sunset and dusk, the moon, and the highs and lows of any day | worked out on the tablet with no internet, for 269 places round New Zealand, from LINZ's tide tables (87 of them, 1.4 minutes and 3.3 cm off those on the whole) and its Nautical Almanac of 2026-27; sun and moon to a minute or two. Not for navigation |
 | **Rain** | **Radar**: rain over Coromandel and the Bay of Plenty, the North Island or New Zealand, over a simple map: the last two hours and an hour ahead, moving smoothly. **Satellite**: cloud over the same, the last three hours, every half hour, by day and by night | MetService's radars, by way of [RainViewer](https://www.rainviewer.com/), and the way on from there worked out on the tablet; Japan's Himawari, by NASA's [GIBS](https://www.earthdata.nasa.gov/gibs) |
-| **Radio** | **Ducting**: how far VHF and UHF may carry, in forecast maps for six days and the past week's; a tap on the map is the next one. **Solar**: storms of the sun's, now and for three days ahead, with what they do to GPS and to HF radio | William R. Hepburn's [DX Info Centre](https://www.dxinfocentre.com/tropo_aus.html), only once it is switched on; [NOAA's Space Weather Prediction Center](https://www.swpc.noaa.gov/) |
-| **Kestrel** | what the DROP by itself says of the weather to come: a headline, rain, wind, how sure it is and why; its readings now and of the last 24 hours; and the bridge that passes them to the radio | the DROP, by the tablet's Bluetooth: no internet |
+| **Fishing** | an almanac: how good a day is, one fish to five, and its best times, each with the wind and the swell then; a month at a time to pick a day from; what is caught in that month on eight stretches of the Coromandel's and the Bay of Plenty's coast, with where and how; and where nobody may fish: [more](#the-fishing-almanac) | worked out on the tablet with no internet, but for the wind and the swell |
+| **Solar** | storms of the sun's, now and for three days ahead, with what they do to GPS and to HF radio | [NOAA's Space Weather Prediction Center](https://www.swpc.noaa.gov/) |
+| **Ducting** | how far VHF and UHF may carry, in forecast maps for six days and the past week's; a tap on the map is the next one | William R. Hepburn's [DX Info Centre](https://www.dxinfocentre.com/tropo_aus.html), only once it is switched on |
+| **Kestrel** | what the DROP by itself says of the weather to come: a headline, rain, wind, how sure it is and why; its readings now and of the last 24 hours; and the connection to it, to stop for the Kestrel's own app | the DROP, by the tablet's Bluetooth: no internet |
 
-All of it is for one place. That is where you are; or one that you pick, for before you are there: from the list of places, on Today, Tomorrow or Tides,
+All of it is for one place. That is where you are; or one that you pick, for before you are there: from the list of places, on Today, Tomorrow, Tides or Fishing,
 or **any spot on a map**. In the list are the places with tides that are nearest, and Hamilton; any other of them, and the towns that the map knows, are
-found by name. *Pick on the map*, on Today and Tomorrow, opens the GPS page's map there, with its layers and your own points, and with the South Island,
+found by name. *Choose on the map*, on Today and Tomorrow, opens the GPS page's map there, with its layers and your own points, and with the South Island,
 which the GPS page hasn't got. A tap on it is the place: the wind and the swell there stand at the pin, all the rest in the tiles, and another tap is
 another place. The air is taken right there, and so is the sea, where that isn't land; the tides are those of the nearest place that has some, and Today says
 which, and how far off it is.
@@ -188,7 +190,7 @@ best by a DROP that hangs outside in the shade. One that is carried up or down a
 **What the radar shows is not all seen by a radar**, and it says so of every moment. MetService's radars look every 7½ minutes, but it
 gives others a free picture only about once an hour. The tablet finds out which of RainViewer's times, one every ten minutes, bring something
 new: those are the real ones, dots under the slider. From one to the next it works out which way the rain went, and carries it along;
-that is called worked out. After the last one it goes on that way, for two hours at the most and one hour from now: a prediction, good for a
+that is called filled in. After the last one it goes on that way, for two hours at the most and one hour from now: a prediction, good for a
 front that moves on, but it can't know of showers that form or die away. For the latest there is a button to MetService's own site.
 On real radar pictures an hour apart, from Australia, the Netherlands, Switzerland and Finland (the example data of
 [pySTEPS](https://github.com/pySTEPS/pysteps-data)), rain was put in its right place half-way half as often again as by fading one into
@@ -204,6 +206,28 @@ in it, and this part is off until you switch it on. Then your own tablet fetches
 most, as you would by opening his page; keeps what his page shows that day and nothing older; and shows them in its own window
 alone, not to a phone or a computer that it lets in. If you make something of this app that others use, ask him first.
 
+### The fishing almanac
+
+A time to fish is one when several of these fall together: first and last light, the moon overhead or underfoot, moonrise and moonset, and high or
+low tide. Each counts for so much, most for the moon overhead and for the light, and fades out within an hour or two (`web/bites.js` has the numbers,
+all of them); where they add up to enough the page has a time, and calls it fair, good or best. A day has its one to five fish by the light and the moon
+in its daylight and by how big the tides are, so that a day is as good on one coast as on the other. Over 2027 at Whitianga that makes 33 days of
+five fish and 29 of one.
+
+**How much to make of it:** the moon does make a difference, and a small one. In a University of Auckland study of 5,032 snapper trips
+([the Herald's account](https://nzherald.co.nz/nz/oudoors-study-throws-light-on-moon-factor/W5XOTDS5DJB2G6SYPSUAMLH764)) it was real and very small, and in
+[one of 1997](https://int-res.com/abstracts/meps/v151/p219-224) it told no more than 2 % of what made one catch better than another. So each time has the wind and the
+swell beside it, in another colour from 20 knots or 2 m on.
+
+**What is caught where, and when** (`web/fish.json`) is put together by hand, from the Mercury Bay Game Fishing Club's
+[catch of 2024-25](https://mbgfc.co.nz/wp-content/uploads/2026/03/LOWRES-MBGFC-2025-COMPLETE.pdf), Fisheries New Zealand's gamefish tagging
+reports ([to June 2025](https://fs.fish.govt.nz/Doc/26186/FAR-2025-53-New-Zealand-billfish-and-gamefish-tagging-2022-23-to-2024-25.pdf.ashx),
+[1975 to 2014](https://fs.fish.govt.nz/Doc/24040/FAR-2016-24-Gamefish-tagging-synthesis.pdf.ashx)) and what charter boats there go for. It is a guide, not a count: no public data
+has catches by the spot. The places **closed to fishing** are those that were found for that coast in December 2026, among them the High Protection Areas at the Aldermen
+Islands and Slipper Island ([the Act](https://legislation.govt.nz/act/public/2025/54/en/latest/), in force since 25 October 2025). It is not every rule, and rules change: the page has a
+button to MPI's. The nights of the moon are Ngāti Kahungunu's, from Elsdon Best (1922), as on
+[Te Ara](https://teara.govt.nz/en/maramataka-the-lunar-calendar/page-2); other iwi have their own.
+
 ## The tablet to itself
 
 An Android tablet can be handed over to one app. Tropo Tab then is its home screen, there from the moment it starts, with nothing
@@ -215,9 +239,8 @@ taken off it, a computer does it:
 adb shell dpm set-device-owner io.github.cheeseoverdose.tropotab/tropo.tab.Owner
 ```
 
-This is for Android 9 and later: an older one keeps the screen, the sound and the clock to itself. **More > The tablet > Give the
-tablet back** undoes it. If Tropo can't start three times running, the tablet's own home screen comes
-back by itself.
+This is for Android 9 and later: an older one keeps the screen, the sound and the clock to itself. **More > Tablet > Leave
+Tropo OS** undoes it. If Tropo can't start three times running, the tablet's own home screen comes back by itself.
 
 ## How it works
 
@@ -236,13 +259,14 @@ What Linux gives the Pi, and Android doesn't, has a stand-in in `app/src/main/py
 | the camera programs | `Cam.java`, `camera.py` |
 | nothing | the door: only the app's own window, or a device with the code, gets an answer (`door.py`) |
 
-The page is the Pi's too: `page.py` puts "the tablet" where it says "the Pi", and `web/tab.js` and `web/tab.css` add the
-tablet's own cards and fit it to the screen. `web/tab-unit.js` is the switch between the radios: whose each page is stands in a table
+The page is the Pi's too: `page.py` puts "the tablet" where it says "the Pi", `web/panel.diff` writes most of its words anew and puts the pages
+under More in three groups, and `web/tab.js` and `web/tab.css` add the tablet's own cards and fit it to the screen. To change the page's words:
+`tools/page_diff.py take page.html` writes it out as the tablet has it, and once that is edited `tools/page_diff.py make page.html` makes the diff of it. `web/tab-unit.js` is the switch between the radios: whose each page is stands in a table
 at its top, and another radio is a line there. `web/tab-weather.js` is the Weather tab, with `web/tab-today.js` for its first page, `web/tab-field.js` for the maps of the wind and the sea
-(`tab-wind.js` and `tab-sea.js` say what is on them) and `web/tab-rain.js` for the radar; `weather.py` and `fields.py` are what it asks of the internet, `web/sunmoon.js` works out the sun and the moon, and
+(`tab-wind.js` and `tab-sea.js` say what is on them), `web/tab-rain.js` for the radar and `web/tab-fish.js` for the almanac (`web/bites.js` has its sums); `weather.py` and `fields.py` are what it asks of the internet, `web/sunmoon.js` works out the sun and the moon, and
 `web/tides.js` the tides, [Tropo Deck](https://github.com/cheeseoverdose/tropo-deck)'s in JavaScript; `tools/weather_data.js` makes the data
-that comes with them. A change of words over there that `page.py` no longer finds fails
-`tests/test_words.py`.
+that comes with them. A change over there that `page.py` no longer finds, or under which a piece of the diff no longer fits, fails
+`tests/test_words.py`; on the tablet such a piece is left out, and the Pi's words stand there.
 
 The 3D sea floor's page stays the Pi's as well, but for its drawing. The Pi leaves that to the chip of the phone that looks at it,
 which works every dot of every picture out from the heights, the light and the lines; the tablet's (an Adreno 308) is a fraction of

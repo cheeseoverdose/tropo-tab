@@ -4,6 +4,33 @@
   .grid { grid-template-columns:repeat(4, 1fr); }
   .tmap { height:min(62vh, 760px); }
 }
+/* Headings as they are written, a size up from the Pi's small capitals; and larger words under the bar's pictures */
+.card h2, h3.grp { font-size:15px; text-transform:none; letter-spacing:0; color:var(--dim2); } h3.grp { margin:2px 4px 8px; }
+@media (min-width: 580px) and (max-width: 999px) { nav button { font-size:12.5px; } }
+/* What folds is a row: its name, what there is of it now, and an arrow at the end that turns */
+.fold > summary, details.card > summary { display:flex; flex-wrap:nowrap; align-items:center; gap:12px; min-height:30px; font-size:16px; font-weight:600; color:var(--fg); text-transform:none; letter-spacing:0; cursor:pointer; list-style:none; }
+.fold > summary .h { flex:none; max-width:70%; font-size:16px; color:var(--fg); text-transform:none; letter-spacing:0; } .fold > summary .h::after, .fold[open] > summary .h::after { content:none; } .fold > summary .v { min-width:0; color:var(--dim); font-weight:400; } .fold > summary .v.good { color:var(--accent); } .fold > summary .v.warn { color:var(--warn); }
+.fold > summary::after, details.card > summary::after, details.card[open] > summary::after { content:""; flex:none; width:8px; height:8px; margin:-3px 4px 0 2px; border:solid var(--dim); border-width:0 2px 2px 0; transform:rotate(45deg); } .fold > summary::after { margin-left:0; } .fold > summary .h:last-child, details.card > summary { justify-content:space-between; } .fold > summary .h:last-child { margin-right:auto; }
+.fold[open] > summary::after, details.card[open] > summary::after { margin-top:5px; transform:rotate(-135deg); }
+.note + .check { margin-top:12px; } .wx-part > .note + .card, .wx-part > .note + .btns { margin-top:12px; }
+/* On and off are switches; what is ticked in a list stays a box */
+.check input[type=checkbox], .rows input[type=checkbox], .ap-listen input { -webkit-appearance:none; appearance:none; position:relative; flex:none; width:48px; height:28px; margin:0; border-radius:14px; background:#3a454e; cursor:pointer; transition:background .15s; }
+.check input[type=checkbox]::before, .rows input[type=checkbox]::before, .ap-listen input::before { content:""; position:absolute; left:3px; top:3px; width:22px; height:22px; border-radius:50%; background:#c3ccd2; transition:transform .15s, background .15s; }
+.check input[type=checkbox]:checked, .rows input[type=checkbox]:checked, .ap-listen input:checked { background:var(--accent); } .check input[type=checkbox]:checked::before, .rows input[type=checkbox]:checked::before, .ap-listen input:checked::before { transform:translateX(20px); background:#fff; }
+.check input[type=checkbox]:disabled, .rows input[type=checkbox]:disabled { opacity:.45; }
+/* More: everything there is on one screen, each with what it is for */
+#s-more .rows { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:8px; padding:0; margin-bottom:16px; background:none; }
+#s-more .rows > a { min-height:62px; padding:9px 12px; gap:12px; border:0; border-radius:12px; background:var(--card); } #s-more .rows > a:active { background:#26303a; }
+#s-more .ic { width:23px; height:23px; stroke:var(--accent); } #s-more .chev { display:none; } #s-more .grow { min-width:0; font-weight:600; line-height:1.25; } #s-more .grow small { display:block; margin-top:1px; color:var(--dim); font-size:13px; font-weight:400; line-height:1.3; }
+#s-more .val { flex:none; max-width:42%; font-size:13px; line-height:1.25; white-space:normal; } #s-more .val:empty { display:none; }
+/* ... on its side three beside each other; and beside one of its pages a plain list, with that one marked */
+@media (min-width: 1000px) {
+  #s-more.on:not(.side) { max-width:none; } #s-more:not(.side) .rows { grid-template-columns:repeat(3, minmax(0, 1fr)); }
+  main.split > #s-more.side { flex-basis:272px; } #s-more.side .rows { display:block; padding:4px; border-radius:var(--radius); background:var(--card); } #s-more.side .grow small { display:none; }
+  #s-more.side .rows > a { min-height:44px; padding:5px 10px; gap:11px; background:none; } #s-more.side .grow { font-weight:500; } #s-more.side .ic { width:20px; height:20px; stroke:var(--dim); }
+  #s-more.side .rows > a.here { background:#2a3b2e; } #s-more.side .here .grow { font-weight:600; } #s-more.side .here .ic { stroke:var(--accent); }
+}
+@media (max-width: 480px) { #s-more .rows > a { padding:9px 10px; gap:9px; } #s-more .ic { width:20px; height:20px; } }
 /* A map in full screen has all of the screen: whatever height it has on its page doesn't count then, and what it stands in doesn't hold it under the bars */
 .tmap.tm-full { height:auto !important; min-height:0 !important; }
 .tm-noscroll .ty-map, .tm-noscroll #g-mapcard, .tm-noscroll .ap-mapcard { position:static !important; }
@@ -13,10 +40,31 @@
 @media (max-width: 999px) { nav { grid-template-columns:repeat(6, minmax(0, 1fr)); } .tab-has-web nav { grid-template-columns:repeat(7, minmax(0, 1fr)); } }
 nav .badge#n-wx { background:var(--warn); }
 @media (max-width: 999px) { nav .badge#n-wx { position:absolute; top:5px; left:calc(50% + 6px); } }
-/* The Weather tab (tab-weather.js): as many buttons as fit in one row, each as wide as its word and as much more as there is */
-#wx-seg { grid-auto-columns:auto; } #wx-seg button { padding-left:4px; padding-right:4px; white-space:nowrap; }
+/* The Weather tab (tab-weather.js): its parts, five to a row with their pictures; on its side all in one row, by their words alone */
+#wx-seg { grid-auto-flow:row; grid-template-columns:repeat(5, minmax(0, 1fr)); gap:4px; } #wx-seg button { display:flex; align-items:center; justify-content:center; gap:6px; padding:0 2px; min-height:46px; font-size:14.5px; white-space:nowrap; }
+#wx-seg .ic { flex:none; width:19px; height:19px; } #wx-seg button.on .ic { stroke:var(--accent); }
+@media (min-width: 900px) { #wx-seg { grid-template-columns:repeat(10, minmax(0, 1fr)); } #wx-seg .ic { display:none; } }
 #wx-seg .badge { background:var(--warn); margin-left:5px; } #wx-sub { margin-top:-6px; background:none; padding:0 0 2px; } #wx-sub button { background:#1a2126; min-height:40px; } #wx-sub button.on { background:#2f4a31; }
-@media (max-width: 480px) { #wx-seg { gap:2px; padding:4px 2px; } #wx-seg button { font-size:12px; padding:6px 0; } #wx-seg .badge { display:none; } }
+@media (max-width: 520px) { #wx-seg { gap:2px; } #wx-seg button { flex-direction:column; gap:1px; font-size:12px; min-height:50px; } #wx-seg .badge { position:absolute; } }
+/* The fishing almanac (tab-fish.js) */
+.fs-top .hd { align-items:center; } #fs-name { flex:1; font-size:20px; } #fs-other { min-height:38px; padding:6px 12px; font-size:14px; flex:none; } #fs-where { margin:2px 0 0; }
+.fs-day { display:flex; align-items:center; gap:8px; margin:12px 0 0; } .fs-day > div { flex:1; min-width:0; text-align:center; } .fs-day b { display:block; font-size:18px; } .fs-day > button, .fs-cal .hd button { flex:none; width:48px; min-height:46px; padding:0; font-size:26px; line-height:1; }
+#fs-rate { display:inline-flex; align-items:center; gap:9px; margin-top:3px; color:var(--dim2); font-size:15px; } .fs-n { display:inline-flex; gap:3px; } .fs-n svg { display:block; height:auto; } .fs-n path { fill:#3a464f; } .fs-n .on path { fill:var(--accent); }
+#fs-say { margin:12px 0 0; font-size:17px; font-weight:600; text-align:center; } #fs-curve { margin-top:10px; touch-action:pan-y; cursor:crosshair; }
+#fs-curve svg { display:block; width:100%; height:auto; font:400 12.5px Roboto, sans-serif; user-select:none; -webkit-user-select:none; } #fs-curve .dark { fill:#0b0e11; } #fs-curve .g { stroke:#2a323a; stroke-width:1; } #fs-curve text { text-anchor:middle; fill:var(--dim); } #fs-curve .h { fill:var(--fg); font-weight:600; }
+#fs-curve .all { fill:#31424b; } #fs-curve .g0 { fill:#3f6d4c; } #fs-curve .g1 { fill:#53975a; } #fs-curve .g2 { fill:#79d083; } #fs-curve .l { fill:none; stroke:#4fa3e0; stroke-width:2; stroke-linejoin:round; } #fs-curve line.n { stroke:#fff; stroke-width:1.500; } #fs-curve circle.n { fill:#fff; stroke:var(--card); stroke-width:2; }
+#fs-times { display:grid; gap:8px; margin-top:12px; } .fs-t { display:grid; grid-template-columns:minmax(0, 1fr) auto; gap:1px 10px; align-items:center; padding:9px 12px 10px; border-radius:12px; background:#222a31; border-left:5px solid #3f6d4c; } .fs-t b { font-size:17px; font-variant-numeric:tabular-nums; }
+.fs-t i { font-style:normal; font-size:13.5px; font-weight:600; color:var(--dim2); } .fs-t p { grid-column:1 / -1; margin:0; color:var(--dim2); font-size:14.5px; line-height:1.35; } .fs-t .fs-wx { color:var(--fg); } .fs-t .fs-wx.warn { color:var(--warn); } .fs-t.g1 { border-left-color:#53975a; } .fs-t.g2 { border-left-color:#79d083; background:#22332a; } .fs-t.g2 i { color:#79d083; }
+.fs-t.now { outline:2px solid var(--accent); } .fs-t.now i { color:var(--accent); } .fs-t.past, .fs-t.night { opacity:.6; } #fs-moon { margin:12px 0 0; line-height:1.55; } #fs-moon b { color:var(--fg); }
+.fs-cal .hd { align-items:center; } .fs-cal h2 { flex:1; margin:0; text-align:center; font-size:17px; text-transform:none; letter-spacing:0; color:var(--fg); } .fs-week, .fs-days { display:grid; grid-template-columns:repeat(7, minmax(0, 1fr)); gap:5px; } .fs-week { margin:8px 0 5px; color:var(--dim); font-size:13px; text-align:center; }
+.fs-days button { position:relative; display:flex; flex-direction:column; align-items:flex-start; justify-content:space-between; min-height:54px; padding:5px 7px 7px; border-radius:10px; background:#222a31; } .fs-days b { font-size:15px; font-weight:600; } .fs-days .fs-n { display:grid; grid-template-columns:repeat(5, minmax(0, 11px)); gap:1px; align-self:stretch; } .fs-days .fs-n svg { width:100%; } .fs-days .moon { position:absolute; top:6px; right:6px; }
+.fs-days [data-r="4"] { background:#263a2e; } .fs-days [data-r="5"] { background:#2f5138; } .fs-days .past { opacity:.5; } .fs-days .today b { color:var(--accent); } .fs-days .sel { outline:2px solid var(--accent); opacity:1; } .fs-cal .note { margin:10px 0 0; }
+#fs-area { width:100%; } #fs-about { margin:10px 0 4px; color:var(--dim2); }
+.fs-bars { display:grid; gap:6px; margin-top:8px; font-size:14px; } .fs-bars > div { display:grid; grid-template-columns:128px minmax(0, 1fr) 34px 92px; gap:9px; align-items:center; } .fs-bars i { display:block; } .fs-bars u { display:block; height:12px; border-radius:0 4px 4px 0; background:#53975a; } .fs-bars b { text-align:right; font-variant-numeric:tabular-nums; } .fs-bars small { color:var(--dim); font-size:13px; }
+.fs-f { display:grid; grid-template-columns:minmax(0, 1fr) auto; gap:4px 12px; align-items:center; align-content:start; padding:11px 0; border-top:1px solid var(--line); } .fs-list > .fs-f:first-child, .fs-list h3 + .fs-f { border-top:0; } .fs-list h3 { grid-column:1 / -1; margin:14px 0 0; font-size:15px; color:var(--accent); } .fs-f > div:first-child { overflow:hidden; white-space:nowrap; text-overflow:ellipsis; } .fs-f b { font-size:16px; } .fs-f small { margin-left:8px; color:var(--dim); font-size:13px; } .fs-f p { grid-column:1 / -1; margin:0; color:var(--dim2); font-size:14.5px; line-height:1.38; }
+.fs-m { display:grid; grid-template-columns:repeat(12, 16px); gap:2px; padding:2px; } .fs-m i { display:block; border-radius:4px; background:#222a31; color:var(--dim); font:500 10.5px/19px Roboto, sans-serif; text-align:center; } .fs-m .m1 { background:#2c4335; } .fs-m .m2 { background:#3c7048; color:#e6f3e8; } .fs-m .m3 { background:#79d083; color:#0d1a10; } .fs-m .on { outline:2px solid #fff; }
+.fs-what .fold { margin-top:8px; } .fs-shut ul { margin:4px 0 0; padding-left:19px; color:var(--dim2); font-size:15px; line-height:1.42; } .fs-shut li { margin:6px 0; }
+@media (min-width: 900px) { .fs-list { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:0 26px; } .fs-list h3 + .fs-f + .fs-f { border-top:0; } .fs-days button { min-height:58px; } #wx-fish { display:grid; grid-template-columns:minmax(0, 1fr) minmax(0, 1fr); gap:0 14px; align-items:start; } #wx-fish > * { grid-column:1 / -1; } #wx-fish > .fs-top { grid-column:1; } #wx-fish > .fs-cal { grid-column:2; } }
 body.pc #s-wx.on { columns:auto; max-width:1000px; }
 #wx-warn { border-color:var(--warn); background:#2a2418; font-size:15px; }
 #td-name { font-size:20px; } #td-where { margin:2px 0 12px; }

@@ -44,7 +44,7 @@ public final class BlePort extends BluetoothGattCallback {
     public static BlePort open(Context c, String address, int ms) throws IOException {
         BluetoothAdapter a = Ble.adapter(c);
         if (a == null) throw new IOException("This tablet has no Bluetooth");
-        if (!a.isEnabled()) throw new IOException("Bluetooth is off on the tablet");
+        if (!a.isEnabled()) throw new IOException("Bluetooth is off");
         BluetoothDevice d = a.getRemoteDevice(address);
         if (d.getBondState() != BluetoothDevice.BOND_BONDED) throw new IOException("The T-Beam isn't paired with the tablet any more");
         long end = SystemClock.elapsedRealtime() + ms;
@@ -73,26 +73,26 @@ public final class BlePort extends BluetoothGattCallback {
                 throw new IOException(e.getMessage());
             }
             if (gatt == null) throw new IOException("Android didn't connect");
-            waitFor(end, "The T-Beam isn't in reach of Bluetooth");
+            waitFor(end, "The T-Beam is out of range");
             up = true;
             gatt.requestConnectionPriority(BluetoothGatt.CONNECTION_PRIORITY_HIGH);
             ask(gatt.requestMtu(517), Math.min(end, SystemClock.elapsedRealtime() + 3000), null);   // (smaller packets do too)
-            ask(gatt.discoverServices(), end, "What it offers can't be read");
+            ask(gatt.discoverServices(), end, "The T-Beam's Bluetooth didn't answer");
             BluetoothGattService s = gatt.getService(SERVICE);
             if (s == null) {
                 // Android keeps what a device had to offer, and a new firmware may have more
                 forgetServices();
-                ask(gatt.discoverServices(), end, "What it offers can't be read");
+                ask(gatt.discoverServices(), end, "The T-Beam's Bluetooth didn't answer");
                 s = gatt.getService(SERVICE);
             }
             BluetoothGattCharacteristic from = s == null ? null : s.getCharacteristic(FROM);
             to = s == null ? null : s.getCharacteristic(TO);
             BluetoothGattDescriptor w = from == null ? null : from.getDescriptor(WANTED);
-            if (to == null || w == null) throw new IOException("Its firmware has no Bluetooth for the tablet");
+            if (to == null || w == null) throw new IOException("The T-Beam's firmware needs an update for Bluetooth");
             gatt.setCharacteristicNotification(from, true);
             wanted(w);
             // This is the first thing that takes the keys of the two: Android encrypts, and asks again by itself
-            ask(gatt.writeDescriptor(w), end, "The T-Beam doesn't know the tablet any more: pair them again");
+            ask(gatt.writeDescriptor(w), end, "The T-Beam doesn't know the tablet any more. Pair them again");
         }
     }
 
@@ -152,7 +152,7 @@ public final class BlePort extends BluetoothGattCallback {
         }
         synchronized (lock) {
             status = s == 0 ? -1 : s;
-            error = "The T-Beam went out of reach of Bluetooth, or off";
+            error = "The T-Beam went out of range or was switched off";
             lock.notifyAll();
         }
     }

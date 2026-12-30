@@ -108,14 +108,14 @@ has changed. Stopped, it goes on from where it was when it is started again.
 ## Living with it
 
 - **Home** brings Tropo back from whatever it opened. **Back** goes back within it. The **power button** held has Restart and Power
-  off; so has More > The tablet.
+  off; so has More > Tablet.
 - **Files** saved are in Downloads. Plugged into a computer the tablet shows them there (its USB is set to file transfer).
-- **Android's own settings** are at the end of More > The tablet, for what has no page in Tropo: a hidden Wi-Fi, a hotspot, a limit to charging.
-- **Tropo's updates**: More > The tablet > Updates.
+- **Android's own settings** are at the end of More > Tablet, for what has no page in Tropo: a hidden Wi-Fi, a hotspot, a limit to charging.
+- **Tropo's updates**: More > Tablet > Updates.
 - **LineageOS's updates**: Android's settings > System > Updater. Tropo OS is made to stay when LineageOS is updated (tried on its
   files, not on a tablet). An update of LineageOS that is much newer than the one above can still break something: the app's updates
   matter more.
-- **Give the tablet back**, at the end of More > The tablet: LineageOS's own home screen and apps are there, and Tropo is an app among
+- **Leave Tropo OS**, at the end of More > Tablet: LineageOS's own home screen and apps are there, and Tropo is an app among
   them. The same button takes it again.
 - **If Tropo ever can't start**, three times running, LineageOS's own home screen comes back by itself. Tropo has the tablet again once
   it has been opened from there and works.

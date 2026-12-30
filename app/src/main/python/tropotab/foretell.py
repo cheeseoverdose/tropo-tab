@@ -88,7 +88,7 @@ def judge(rows, now):
     or {"way": None, "head", "more", "hours"} while there is too little to go by"""
     s = Series([r for r in rows if now - 49 * H <= r[0] <= now + EVERY_S])      # (the five minutes that it is in go by their middle)
     if not s.rows or now - s.rows[-1][0] > 1800 or s.at(1, now) is None:
-        return {"way": None, "hours": 0, "head": "No reading from the Kestrel", "more": "It has to be on and near the tablet. The judgment starts an hour after its first reading."}
+        return {"way": None, "hours": 0, "head": "No reading from the Kestrel", "more": "Switch it on and keep it near the tablet. The forecast starts after an hour of readings."}
     first = s.rows[0][0]
     for a, b in zip(s.rows, s.rows[1:]):                                # (since the last long gap)
         if b[0] - a[0] > 3 * H:
@@ -99,7 +99,7 @@ def judge(rows, now):
     spread = None if temp is None or dew is None else temp - dew
     dd6, dt3, dd3 = s.change(4, now, 6), s.change(2, now, 3), s.change(4, now, 3)
     if d[3] is None and (d[1] is None or hours < 1):
-        return {"way": None, "hours": hours, "head": "Listening", "more": "It takes an hour of readings to see which way the pressure goes, and three to be of use. There are %d minutes of them." % (hours * 60)}
+        return {"way": None, "hours": hours, "head": "Listening", "more": "It needs an hour of readings to start, and gets better after three. %s" % ("There are %d minutes so far." % (hours * 60) if hours * 60 >= 2 else "It has just begun.")}
     d3 = d[3] if d[3] is not None else d[1] * 3 * 0.7                   # (one hour stands for three, and for less than three times as much)
     d6 = d[6] if d[6] is not None else d3
     d12 = d[12] if d[12] is not None else d6
@@ -122,58 +122,58 @@ def judge(rows, now):
         why.append("It is " + ", and ".join(then))
 
     if d3 <= -6:
-        way, head, more = "storm", "A gale is likely", "The pressure is falling as fast as it does ahead of a storm: strong wind within hours, and rain with it. Get off the water, and tie things down."
+        way, head, more = "storm", "A gale is likely", "The pressure is falling very fast. Strong wind and rain are likely within hours. Get off the water and tie things down."
     elif d3 <= -3.5:
-        way, head, more = "wind", "Strong wind and rain are coming", "The pressure is falling fast. Expect wind of 20 knots and more within 12 hours, and rain."
+        way, head, more = "wind", "Strong wind and rain are coming", "The pressure is falling fast. Expect rain and 20 knots or more within 12 hours."
     elif turned and colder:
-        way, head, more = "front", "A front has gone through", "The pressure has turned, and colder or drier air has come in. A few showers and a gusty wind yet, then clearing over the next 6 to 12 hours."
+        way, head, more = "front", "A front has gone through", "The pressure is rising again and the air is colder or drier. Expect a few showers and gusty wind, then clearing over the next 6 to 12 hours."
     elif d3 >= 3.5:
-        way, head, more = "fast", "Clearing, but windy", "The pressure is rising fast. That brings strong, gusty wind at first, and good weather that has come so quickly may not last much longer than a day."
+        way, head, more = "fast", "Clearing, but windy", "The pressure is rising fast. Expect strong, gusty wind at first. Good weather that comes this quickly may only last a day."
     elif turned and d3 > 0:
-        way, head, more = "turn", "The worst is over", "The pressure was falling and has turned. It should ease off and clear over the next 12 hours."
+        way, head, more = "turn", "The worst is over", "The pressure has stopped falling. It should ease and clear over the next 12 hours."
     elif d3 <= -1.6 or d12 <= -5:
         if damp:
-            way, head, more = "rain", "Rain is on its way", "The pressure is falling and the air is damp: rain is %slikely within 12 hours." % ("very " if d3 <= -2.5 else "")
+            way, head, more = "rain", "Rain is on its way", "The pressure is falling and the air is damp. Rain is %slikely within 12 hours." % ("very " if d3 <= -2.5 else "")
         elif dry:
-            way, head, more = "dry", "Turning, but the air is dry", "The pressure is falling: more cloud and wind over the next 12 hours. Rain only if the air gets damper, which shows here first."
+            way, head, more = "dry", "Turning, but the air is dry", "The pressure is falling. Expect more cloud and wind over the next 12 hours, and rain only if the air gets damper."
         else:
-            way, head, more = "maybe", "Rain may be on its way", "The pressure is falling, and the air is%s damp: rain is possible within 12 hours, and more so by this time tomorrow." % (" getting" if damper else " half-way")
+            way, head, more = "maybe", "Rain may be on its way", "The pressure is falling and the air is %s damp. Rain is possible within 12 hours, and more likely by this time tomorrow." % ("getting" if damper else "fairly")
     elif d3 <= -0.7 and d12 <= -1.5 or d12 <= -3:
-        way, head, more = "worse", "Slowly getting worse", "A slow fall over many hours: more cloud, and rain is %s within a day." % ("likely" if damp else "possible" if not dry else "possible, though the air is dry yet,")
+        way, head, more = "worse", "Slowly getting worse", "The pressure is falling slowly. Expect more cloud. Rain is %s within a day." % ("likely" if damp else "possible" if not dry else "possible, though the air is still dry,")
     elif d3 >= 1.6 or d12 >= 4:
-        way, head, more = "better", "Getting better", "The pressure is rising steadily: drier and clearer over the next 12 to 24 hours."
+        way, head, more = "better", "Getting better", "The pressure is rising steadily. Expect it drier and clearer over the next 12 to 24 hours."
     elif d3 >= 0.7 and d12 >= 1.5:
-        way, head, more = "slowly", "Slowly getting better", "A slow rise is the kind that lasts: settled weather for a day or more."
+        way, head, more = "slowly", "Slowly getting better", "The pressure is rising slowly, which tends to last. Expect settled weather for a day or more."
     elif spread is not None and spread < 2 and rh is not None and rh >= 90:
-        way, head, more = "damp", "Staying damp", "The pressure is steady and the air is as good as full of water: low cloud, fog or drizzle, and little change for 12 hours."
+        way, head, more = "damp", "Staying damp", "The pressure is steady and the air is very damp. Expect low cloud, fog or drizzle, and little change for 12 hours."
     elif d[24] is not None and d[24] >= 2 and (spread is None or spread > 4):
-        way, head, more = "fine", "Settled and dry", "The pressure is up on yesterday and steady: fine for the next 12 to 24 hours."
+        way, head, more = "fine", "Settled and dry", "The pressure is higher than yesterday and steady. Expect it fine for the next 12 to 24 hours."
     else:
-        way, head, more = "same", "No change in sight", "The pressure is steady: more of the weather that there is now, for the next 12 hours."
+        way, head, more = "same", "No change coming", "The pressure is steady. Expect the same weather for the next 12 hours."
 
     if turned:
         why.append("It was at its lowest %s ago" % ("an hour" if 0.75 <= low[1] < 1.5 else "half an hour" if low[1] < 0.75 else "%d hours" % round(low[1])))
     if spread is not None:
-        why.append("The air is %s: %.0f °C, and it would be full of water at %.0f °C (its dew point)" % ("very damp" if spread < 2 else "damp" if spread < 4 else "dry" if spread > 7 else "neither damp nor dry", temp, dew))
+        why.append("The air is %s: %.0f °C, with a dew point of %.0f °C" % ("very damp" if spread < 2 else "damp" if spread < 4 else "dry" if spread > 7 else "neither damp nor dry", temp, dew))
     if dd6 is not None and abs(dd6) >= 1.5:
-        why.append("It has got %s: the dew point is %.1f °C %s than 6 hours ago" % ("damper" if dd6 > 0 else "drier", abs(dd6), "higher" if dd6 > 0 else "lower"))
+        why.append("The air is getting %s: its dew point is %s %.1f °C in 6 hours" % ("damper" if dd6 > 0 else "drier", "up" if dd6 > 0 else "down", abs(dd6)))
     if s.jumps and s.jumps[-1][0] > now - 24 * H:
         n = sum(v for t, v in s.jumps if t > now - 24 * H) * 8.3
-        why.append("The DROP was carried up and down again, which is left out" if abs(n) < 8 else "The DROP was carried some %d m %s, which is left out" % (10 * round(abs(n) / 10), "down" if n > 0 else "up"))
+        why.append("The Kestrel was carried up and down again, which is allowed for" if abs(n) < 8 else "The Kestrel was carried about %d m %s, which is allowed for" % (10 * round(abs(n) / 10), "down" if n > 0 else "up"))
 
     # What the night, or a hot afternoon, makes of such air
     hour = time.localtime(now).tm_hour
     if spread is not None and way in ("fine", "same", "slowly", "better", "damp", "turn"):
         if (hour >= 16 or hour < 5) and dew <= 1.5 and temp <= 9:
-            also.append("Frost is likely by morning: the air can cool to %.0f °C before anything holds it" % dew)
+            also.append("Frost is likely by morning, with a dew point of %.0f °C" % dew)
         elif (hour >= 16 or hour < 7) and spread < 4 and way != "damp":
             also.append("Fog or a heavy dew is likely by morning")
     if spread is not None and 11 <= hour <= 20 and dew >= 16 and temp >= 25 and d3 <= -0.7:
-        also.append("Warm, damp air under a falling pressure: a thunderstorm is possible")
+        also.append("A thunderstorm is possible, with warm, damp air and falling pressure")
 
     rain = {"storm": "very likely", "wind": "very likely", "rain": "very likely" if d3 <= -2.5 else "likely", "maybe": "possible", "dry": "not likely yet", "worse": "possible" if not dry else "not likely yet",
             "front": "showers at first", "turn": "easing off", "damp": "drizzle"}.get(way) or ("possible" if damp else "not likely")
-    wind = {"storm": "gale likely", "wind": "strong", "front": "gusty", "fast": "strong and gusty at first", "rain": "picking up", "maybe": "picking up", "dry": "picking up"}.get(way) or "no sign of more"
+    wind = {"storm": "gale likely", "wind": "strong", "front": "gusty", "fast": "strong and gusty at first", "rain": "picking up", "maybe": "picking up", "dry": "picking up"}.get(way) or "no change"
     strong = abs(d3) >= 2.5 or abs(d12) >= 5
     sure = 1 if hours < 3 or d[3] is None else 3 if hours >= 12 and (strong or way in ("front", "damp")) else 2
     return dict({"way": way, "head": head, "more": more, "rain": rain, "wind": wind, "why": why, "also": also, "sure": sure, "hours": hours, "spread": spread, "jumps": len(s.jumps)}, **{"d%d" % n: v for n, v in d.items()})

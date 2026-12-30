@@ -3,17 +3,17 @@
 "use strict";
 (() => {
   const T = window.tabWeather, { make, clockAt, hourAt, keyOf, now } = T, H = 3600;
-  const card = make(`<div class="card" id="kf"><h2>The weather to come, by the Kestrel</h2><div class="kf-head"><svg viewBox="-26 -26 52 52" aria-hidden="true"><circle r="24"/><g></g></svg><div><b id="kf-head"></b><p id="kf-more"></p></div></div>
-    <div class="kf-three" hidden><div><small>Rain, next 12 hours</small><b></b></div><div><small>Wind</small><b></b></div><div><small>How sure</small><b></b><small></small></div></div>
+  const card = make(`<div class="card" id="kf"><h2>Kestrel forecast</h2><div class="kf-head"><svg viewBox="-26 -26 52 52" aria-hidden="true"><circle r="24"/><g></g></svg><div><b id="kf-head"></b><p id="kf-more"></p></div></div>
+    <div class="kf-three" hidden><div><small>Rain, next 12 hours</small><b></b></div><div><small>Wind</small><b></b></div><div><small>Confidence</small><b></b><small></small></div></div>
     <p class="note warn" id="kf-also" hidden></p><ul id="kf-why"></ul>
-    <p class="note">From the DROP's own readings alone, no forecast. Leave it in one place near the tablet, outside and in the shade: the longer it listens, the better it gets.</p></div>`),
-    day = make(`<div class="card" id="kf-day" hidden><h2>The last 24 hours</h2><div class="kf-draw"></div></div>`), page = $("wx-kes");
+    <p class="note">Worked out from the Kestrel's own readings and nothing else. Leave it in one place outside, in the shade and near the tablet. The longer it runs, the better this gets.</p></div>`),
+    day = make(`<div class="card" id="kf-day" hidden><h2>Last 24 hours</h2><div class="kf-draw"></div></div>`), page = $("wx-kes");
   // The judgment first, then what the DROP reads now (the page's own card), then the day
   const reads = page.querySelector(".card"); reads.before(card); reads.after(day);
   const three = card.querySelector(".kf-three"), draw_ = day.lastChild, sign = card.querySelector(".kf-head g");
   // Which way it goes, as a barometer's hand has it: down is worse
   const TURN = { storm: 90, wind: 70, rain: 55, maybe: 40, dry: 35, worse: 25, damp: 0, same: 0, front: -30, turn: -35, slowly: -20, better: -45, fine: -10, fast: -75 }, TONE = { storm: "bad", wind: "bad", rain: "warn", maybe: "warn", dry: "warn", worse: "warn", damp: "even", same: "even", front: "warn", fast: "warn" };
-  const SURE = ["", "Not very", "Fairly", "Quite"];
+  const SURE = ["", "Low", "Medium", "High"];
   let J = null, t = null, spot = null;
 
   const wide = () => Math.max(280, innerWidth >= 1000 ? (draw_.clientWidth - 26) / 2 : draw_.clientWidth || 520);          // (sideways the two of them stand beside each other)
@@ -38,7 +38,7 @@
     const r = J.rows, some = r.length > 6; hid(day, !some); if (!some) return;
     const of = k => r.filter(q => q[k] !== null).map(q => [q[0], q[k]]);
     draw_.innerHTML = curve("Pressure", "hPa", [{ at: of(1), cls: "" }], 6) + curve("Temperature", "°C", [{ at: of(2), cls: "warm", name: "Air" }, { at: of(3), cls: "dew", name: "Dew point" }], 8) +
-      `<p class="note">${spot === null ? "Touch it to read a time off." : "At " + clockAt(spot)}</p>`;
+      `<p class="note">${spot === null ? "Touch a graph to read it at that time." : "At " + clockAt(spot)}</p>`;
     draw_.onpointerdown = draw_.onpointermove = e => { if (e.type === "pointermove" && !e.buttons && e.pointerType !== "mouse") return; const v = e.target.closest("svg"), q = v ? now() - 24 * H + ((e.clientX - v.getBoundingClientRect().left) - 40) / (wide() - 92) * 24 * H : 0; if (q > now() - 24 * H && q < now()) { spot = q; drawn(); } };
     draw_.onpointerup = draw_.onpointerleave = draw_.onpointercancel = () => { if (spot !== null) { spot = null; drawn(); } };
   }

@@ -278,6 +278,7 @@ const S = require(process.argv[1] + "/sunmoon.js"), nz = t => new Date(t * 1000)
 const day = s => Date.parse(s) / 1000, out = {};
 out.sun = [...S.sun(-36.83, 175.70, day("2026-12-28T11:00Z"), day("2026-12-29T11:00Z")), ...S.dusk(-36.83, 175.70, day("2026-12-28T11:00Z"), day("2026-12-29T11:00Z")), ...S.moon(-36.83, 175.70, day("2026-12-28T11:00Z"), day("2026-12-29T11:00Z"))].map(e => [nz(e.t), e.up]);
 out.phases = S.phases(day("2026-12-20T00:00Z"), day("2027-01-20T00:00Z")).map(p => [nz(p.t), p.k]);
+out.over = ["2026-12-30T00:00Z", "2027-01-08T00:00Z", "2027-06-20T00:00Z", "2028-02-29T00:00Z"].flatMap(d => S.over(175.70, day(d), day(d) + 86400)).map(e => [nz(e.t), e.up]);
 out.lit = [day("2026-12-24T01:28Z"), day("2027-01-07T20:24Z")].map(S.lit);
 console.log(JSON.stringify(out));
 """
@@ -304,6 +305,8 @@ class TestSunAndMoon(unittest.TestCase):
 # In the order that SUN asks: the sun up and down, first and last light (the sun 6 degrees under), the moon (which rises after midnight again)
 ALMANAC = {
     "sun": [("2026-12-28T16:59Z", True), ("2026-12-29T07:39Z", False), ("2026-12-28T16:28Z", True), ("2026-12-29T08:10Z", False), ("2026-12-28T22:33Z", False)],
+    "over": [("2026-12-30T05:44Z", False), ("2026-12-30T18:06Z", True), ("2027-01-08T00:33Z", True), ("2027-01-08T12:57Z", False), ("2027-06-20T01:09Z", False), ("2027-06-20T13:33Z", True), ("2028-02-29T02:51Z", True),
+             ("2028-02-29T15:13Z", False)],            # overhead, and underfoot
     "phases": [("2026-12-24T01:28Z", 2), ("2026-12-30T18:59Z", 3), ("2027-01-07T20:24Z", 0), ("2027-01-15T20:34Z", 1)],
 }
 if __name__ == "__main__":
