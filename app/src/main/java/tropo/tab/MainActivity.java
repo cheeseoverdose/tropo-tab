@@ -48,6 +48,8 @@ public final class MainActivity extends Activity {
     private boolean here, anyway, owner;
     /** Since when it is in front; 0 while another window covers it, or the screen is off */
     private long since;
+    /** When it was paused; 0 while it isn't. (Android pauses it for no more than a moment to hand it an intent) */
+    private long paused;
 
     @Override
     protected void onCreate(Bundle kept) {
@@ -133,8 +135,10 @@ public final class MainActivity extends Activity {
         setIntent(i);
         came(i);
         // The Home button, with Tropo in front already. (From Android's settings or the web browser it brings Tropo back as it was
-        // left: it has come to the front just now then, or is about to)
-        if (since != 0 && SystemClock.uptimeMillis() - since > 700 && here && i.hasCategory(Intent.CATEGORY_HOME)) home();
+        // left: it has come to the front just now then, or is about to; and from a question of Android's over it, which it closes)
+        long now = SystemClock.uptimeMillis();
+        boolean covered = since == 0 || now - since <= 700 || (paused != 0 && now - paused > 300);
+        if (!covered && here && i.hasCategory(Intent.CATEGORY_HOME)) home();
     }
 
     /** The Summary, from wherever the page is. The 3D map is a page of its own, with no bar to get there by */
@@ -328,6 +332,7 @@ public final class MainActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        paused = 0;
         web.onResume();
         owner = Owner.has(this);
         Owner.hold(this);
@@ -335,6 +340,7 @@ public final class MainActivity extends Activity {
 
     @Override
     protected void onPause() {
+        paused = SystemClock.uptimeMillis();
         web.onPause();
         super.onPause();
     }

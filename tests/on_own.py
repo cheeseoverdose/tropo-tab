@@ -502,6 +502,7 @@ def page(d, radio=None):
     d.until(in_front, lambda w: "MainActivity" in w or "tropo.tab.Home" in w, 20, "back from the picker")
     g.run("TropoTab.settings('wifi')")
     d.until(in_front, lambda w: "settings" in w.lower(), 20, "Android's Wi-Fi settings")
+    time.sleep(3)                       # (they are said to be in front while they still open: nobody is that quick)
     press("home")
     tropo_in_front(d, "back from them")
     # The Home button, with Tropo in front: the Summary, from any of its pages and from the 3D map, which is a page of its own, and nothing to go back to then
