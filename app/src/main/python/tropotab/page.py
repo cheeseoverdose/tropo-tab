@@ -98,7 +98,7 @@ SAYS = {
          '  "(NZ Coastline, NZ River Name Lines and Polygons, NZ Lake Polygons, NZ Roads), under the same licence.</p>" +\n'
          '  "<p>Bush, forestry and scrub: the New Zealand Land Cover Database 6.0, Manaaki Whenua – Landcare Research, CC BY 4.0. It shows what grew there in the summer of 2023/24, in patches of a hectare or more.</p></div>" +\n'
          '  "<p class=\'tm-sea-detail\'>How deep the sea is: LINZ\'s surveys by ship (1999 to 2025) and by laser from the air (2013, 2025 and 2026), CC BY 4.0. The estimates between them are NIWA\'s " +\n'
-         '  "Bay of Plenty and Hauraki Gulf grids: content provided by NIWA, for your own use and not for sale, under its Open Data Licence BY-NN-NC-SA 1.0. Further out: GMRT, CC BY 4.0. " +\n'
+         '  "Bay of Plenty and Hauraki Gulf grids: content provided by NIWA, for your own use and not for sale, under its Open Data Licence BY-NN-NC-SA 1.0. Round Slipper Island and the Aldermen: satellite photos (contains modified Copernicus Sentinel data 2017 to 2026). Further out: GMRT, CC BY 4.0. " +\n'
          '  "Depths count from about the lowest tide. <b>Not to be used for navigation.</b></p>" +\n'
          '  "<p>Crown Copyright: Department of Conservation'),
         # The names of rivers, roads and lakes, after the towns', the peaks' and the huts' (web/map-worker.js, along())

@@ -357,11 +357,11 @@ def worked_out(at, folder, coastal, ports):
 
 # What a place is: how it is written (0 water, 1 a rock or a reef, with a cross, 2 land by the sea, 3 a waterfall; 4, a cross and a depth, the top of something that stands on the sea
 # floor; 5 a marine reserve or a protection area), and from how many metres a pixel on
-KINDS = {"Sea": (0, 5000), "Bay": (0, 30), "Channel": (0, 50), "Estuary": (0, 30), "Roadstead": (0, 30), "Pool": (0, 7), "Rapid": (0, 12), "Spring": (0, 7), "Lagoon": (0, 20),
+KINDS = {"Sea": (0, 1100), "Bay": (0, 30), "Channel": (0, 50), "Estuary": (0, 30), "Roadstead": (0, 30), "Pool": (0, 7), "Rapid": (0, 12), "Spring": (0, 7), "Lagoon": (0, 20),
          "Basin": (0, 130), "Canyon": (0, 260), "Trough": (0, 260), "Sea Valley": (0, 260), "Seachannel": (0, 260), "Rock": (1, 24), "Reef": (1, 40), "Shoal": (1, 40), "Bank": (1, 40),
          "Pinnacle": (1, 24), "Knoll": (1, 130), "Seamount": (1, 260), "Rise": (1, 260), "Ledge": (1, 24), "Marine Feature": (1, 24), "Island": (2, 14), "Point": (2, 14), "Cape": (2, 60),
          "Beach": (2, 14), "Spit": (2, 20), "Peninsula": (2, 40), "Coast Feature": (2, 14), "Waterfall": (3, 24), "Marine Reserve": (5, 40)}
-GREAT = {"Bay of Plenty": 2000, "Hawke Bay": 2000, "Hauraki Gulf / Tīkapa Moana": 900, "North Taranaki Bight": 2000, "South Taranaki Bight": 2000, "Cook Strait": 2000, "Firth of Thames": 400,
+GREAT = {"South Pacific Ocean": 5000, "Bay of Plenty": 2000, "Hawke Bay": 2000, "Hauraki Gulf / Tīkapa Moana": 900, "North Taranaki Bight": 2000, "South Taranaki Bight": 2000, "Cook Strait": 2000, "Firth of Thames": 400,
          "Bay of Islands": 400}
 
 
