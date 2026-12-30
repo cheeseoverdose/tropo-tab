@@ -12,7 +12,7 @@ import threading
 import time
 import traceback
 
-from . import air, boards, cards, door, droid, fields, foretell, jobs, log, own, page, patches, paths, position, proc, screen, serialport, settings, starfix, tiles, update, weather, webp, worker
+from . import air, boards, cards, detail, door, droid, fields, foretell, jobs, log, own, page, patches, paths, position, proc, screen, serialport, settings, starfix, tiles, update, weather, webp, worker
 
 PORTS = range(8088, 8099)           # the panel's own address on the tablet: the first of these that is free
 OTHERS = 8080                       # ... and on its Wi-Fi, while it is open to other devices
@@ -434,6 +434,17 @@ class Panel:
         @app.route("/tab/rainbow/<int:at>/<int:step>/<int:z>/<int:x>/<int:y>.png")
         def tab_rainbow(at, step, z, x, y):
             return rain(lambda: self.weather.bow_tile(at, step, z, x, y))
+
+        @app.route("/tab/detail.json")
+        def tab_detail():
+            """The topo map's detail (detail.py): what there is; and the cells of it that a worker asks for"""
+            d = detail.has()
+            return Response(json.dumps(d.head), mimetype="application/json", headers={"Cache-Control": "no-store"}) if d else abort(404)
+
+        @app.route("/tab/detail")
+        def tab_detail_cells():
+            d = detail.has()
+            return Response(d.several(request.args.get("c", "")), mimetype="application/octet-stream", headers={"Cache-Control": "no-store"}) if d else abort(404)
 
         @app.route("/tab/map/<kind>-<name>.json")
         def tab_map(kind, name):

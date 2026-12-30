@@ -80,6 +80,19 @@ SAYS = {
          "    const look = contourLook(r, this.c);\n"
          "    ctx.strokeStyle = look[0]; ctx.lineWidth = look[1] * r; ctx.stroke(lines);\n"
          "    ctx.strokeStyle = look[2]; ctx.lineWidth = look[3] * r; ctx.stroke(index);"),
+        # What the topo map has here and the Pi's hasn't (detail.py): what its colours are, as web/map-worker.js draws them, and whose it is
+        ('const CREDIT = "Sourced from LINZ, DOC. CC BY 4.0 ⓘ";', 'const CREDIT = "LINZ, Manaaki Whenua, DOC. CC BY 4.0 ⓘ";'),
+        ('  "<p><b>Map data</b></p>" +\n', '  "<div class=\'tm-detail\'><p><b>What the colours are</b></p><p class=\'tm-key\'>" + [["Bush", "#143323", "#3f7a4f"], ["Mānuka, kānuka", "#22371f", "#5f8049"], ["Pine and other planted trees", "#2a2f15", "#7a7a3c"], ["Felled pine", "#2a251a", "#65573a"], '
+         '["Scrub", "#202c23", "#3d5042"], ["Mangroves", "#1c4a40", "#1c4a40"], ["Water", "#10304a", "#2d6e9c"], ["River or stream", "", "#3d8fd1"], ["DOC track", "", "#efe6cf"], '
+         '["Hut", "#ffb454", "#ffb454"]]\n'
+         '    .map(([n, a, b]) => "<span><i style=\'" + (a ? "background:" + a + ";border-color:" + b : "height:0;border-width:0 0 3px;border-color:" + b) + "\'></i>" + n + "</span>").join("") + "</p></div>" +\n'
+         '  "<p><b>Map data</b></p>" +\n'),
+        ('"<p>Crown Copyright: Department of Conservation', '"<div class=\'tm-detail\'><p>On this tablet the coast, every river, stream, canal and drain, the lakes and the roads are LINZ\'s too " +\n'
+         '  "(NZ Coastline, NZ River Name Lines and Polygons, NZ Lake Polygons, NZ Roads), under the same licence.</p>" +\n'
+         '  "<p>Bush, forestry and scrub: the New Zealand Land Cover Database 6.0, Manaaki Whenua – Landcare Research, CC BY 4.0. It shows what grew there in the summer of 2023/24, in patches of a hectare or more.</p></div>" +\n'
+         '  "<p>Crown Copyright: Department of Conservation'),
+        # The names of rivers, roads and lakes, after the towns', the peaks' and the huts' (web/map-worker.js, along())
+        ("    place();\n    // The spot heights where theirs fit:", "    place();\n    if (this.more) this.more(free, placed, width);\n    // The spot heights where theirs fit:"),
         # What the quicker way of drawing it goes by as well (web/map-fast.js, web/map-worker.js)
         ("TropoMap.lib = { grid,", "TropoMap.lib = { BM, RES0, TILE, ZMAX, SEA_DETAIL, lineClass, contourEvery, contourLook, grid,"),
     ],

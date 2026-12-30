@@ -322,3 +322,8 @@ header { gap:10px; } header .hl { flex:1; } #cap-b { flex:none; display:flex; al
 .cap-list { max-height:244px; overflow:auto; margin:4px 0 0; border-top:1px solid var(--line); } .cap-list .ic { width:22px; height:22px; } #cap-x { width:100%; margin-top:14px; }
 #cap-view { position:fixed; inset:0; z-index:73; display:flex; flex-direction:column; background:#000; } .cv-in { flex:1; min-height:0; display:grid; place-items:center; } .cv-in > * { max-width:100%; max-height:100%; min-height:0; } .cv-in video { width:100%; height:100%; }
 .cv-bar { display:flex; flex-wrap:wrap; align-items:center; justify-content:center; gap:10px; padding:12px 14px; background:var(--bar); } .cv-bar .note { flex:1 1 100%; margin:0; text-align:center; } .cv-bar .btn, .cv-bar button { flex:0 1 auto; min-height:48px; }
+
+/* The topo map's key, in what its ⓘ opens: once the map has what it tells of (web/map-fast.js) */
+html:not(.topo-detail) .tm-detail { display:none; }
+.tm-about .tm-key { display:flex; flex-wrap:wrap; gap:6px 16px; } .tm-key span { white-space:nowrap; }
+.tm-key i { display:inline-block; box-sizing:border-box; width:22px; height:14px; margin-right:7px; border:2px solid; border-radius:3px; vertical-align:-2px; } .tm-key i[style*="height:0"] { vertical-align:4px; border-radius:0; }

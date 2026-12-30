@@ -22,7 +22,7 @@ static u32 out[SIDE * SIDE] __attribute__((aligned(16)));
 // How much of each dot is covered by what is being drawn: one mask, and one for every fifth contour line
 static u8 mask[2][SIDE * ACROSS] __attribute__((aligned(16)));
 static struct { int x0, y0, x1, y1; } drawn[2];
-static float area[SIDE][ACROSS] __attribute__((aligned(16)));
+static float area[SIDE + 2][ACROSS] __attribute__((aligned(16)));
 static int px;                          // the square's side now
 static float X0, Y1, K;                 // its north-west corner on the map's grid, and dots a metre
 
@@ -101,6 +101,12 @@ API(ink) void ink(int m, u32 colour) {
     }
     wasm_v128_store(a + px, zero);      // (what ran over the end of the row)
   }
+  fresh(m);
+}
+
+// A mask emptied without any of it being seen
+API(wipe) void wipe(int m) {
+  for (int y = imax(drawn[m].y0, 0); y <= imin(drawn[m].y1, px - 1); y++) __builtin_memset(mask[m] + y * ACROSS, 0, ACROSS);
   fresh(m);
 }
 
@@ -291,12 +297,13 @@ static void edge(float x0, float y0, float x1, float y1) {
   }
 }
 
-// A ring's rows into a mask: the parts inside it turned over (odd), or added to it
-static void inside(int m, int j0, int j1, int odd) {
-  touch(m, 0, j0, px - 1, j1);
+// A ring's rows into a mask: the parts inside it added to it (how 0), or turned over (1); or added is what is not inside (2: less than nothing
+// is nothing)
+static void inside(u8 *to, int j0, int j1, int how) {
+  const int odd = how == 1;
   for (int j = j0; j <= j1; j++) {
     float *a = area[j];
-    u8 *o = mask[m] + j * ACROSS;
+    u8 *o = to + j * ACROSS;
     v128_t so = wasm_f32x4_splat(0);
     const v128_t zero = wasm_f32x4_splat(0), full = wasm_f32x4_splat(255), half = wasm_f32x4_splat(0.5f);
     for (int x = 0; x < px; x += 4) {
@@ -308,7 +315,8 @@ static void inside(int m, int j0, int j1, int odd) {
         v = wasm_f32x4_add(v, so);
         so = wasm_i32x4_shuffle(v, v, 3, 3, 3, 3);
       } else v = so;
-      v = wasm_f32x4_pmin(full, wasm_f32x4_mul(wasm_f32x4_abs(v), full));       // 0 to 255
+      v = wasm_f32x4_pmin(full, wasm_f32x4_mul(how == 2 ? wasm_f32x4_pmax(zero, v) : wasm_f32x4_abs(v), full));       // 0 to 255
+      if (how == 2) v = wasm_f32x4_sub(full, v);
       v128_t w = wasm_i32x4_trunc_sat_f32x4(wasm_f32x4_add(v, half));
       w = wasm_i16x8_narrow_i32x4(w, w);
       w = wasm_u8x16_narrow_i16x8(w, w);
@@ -349,9 +357,84 @@ API(rings) int rings(const struct ring *g, int n, const float *xy, int most, int
       if (x < px || u < px) edge(x, y, u, v);
       x = u; y = v;
     }
-    inside(0, imax(down(y0), 0), imin(up(y1), px) - 1, !outline);
+    const int j0 = imax(down(y0), 0), j1 = imin(up(y1), px) - 1;
+    touch(0, 0, j0, px - 1, j1);
+    inside(mask[0], j0, j1, !outline);
   }
   return any;
+}
+
+// --- The detail (tools/topo/detail.py): lines and areas as they are in a cell of its file, which is unpacked by then. n bytes at p are a
+// group of them; (x, y) is the cell's south-west corner on the map's grid, unit how many metres a step is ---
+static inline u32 count_(const u8 **p, const u8 *end) {
+  u32 v = 0;
+  for (int s = 0; *p < end && s < 32; s += 7) { const u8 b = *(*p)++; v |= (u32)(b & 127) << s; if (b < 128) return v; }
+  *p = end;
+  return 0;
+}
+static inline int leg_(const u8 **p, const u8 *end) { const u32 v = count_(p, end); return (int)(v >> 1) ^ -(int)(v & 1); }
+
+// Lines, into mask 0: their width in dots
+API(trace) void trace(const u8 *p, int n, float x, float y, float unit, float width) {
+  const u8 *end = p + n;
+  const float hw = width / 2, k = unit * K, ox = (x - X0) * K - 0.5f, oy = (Y1 - y) * K - 0.5f;
+  while (p < end) {
+    count_(&p, end);                    // (its name: the names' business)
+    int left = (int)count_(&p, end), gx = leg_(&p, end), gy = leg_(&p, end);
+    float u = ox + gx * k, v = oy - gy * k;
+    while (--left > 0 && p < end) {
+      gx += leg_(&p, end); gy += leg_(&p, end);
+      const float a = ox + gx * k, b = oy - gy * k;
+      piece(0, u, v, a, b, hw);
+      u = a; v = b;
+    }
+  }
+}
+
+// Areas: their rings' edges. Those of several cells add up to one, until spread() makes a mask of them; or they are taken away (sign -1). With a
+// dot more on every side than the square has, so that where one ends is seen at the square's own edge too
+API(ground) void ground(const u8 *p, int n, float x, float y, float unit, int sign) {
+  const u8 *end = p + n;
+  const float k = unit * K, ox = (x - X0) * K + 1, oy = (Y1 - y) * K + 1;
+  px += 2;
+  while (p < end) {
+    int left = (int)count_(&p, end), gx = leg_(&p, end), gy = leg_(&p, end);
+    const float u0 = ox + gx * k, v0 = oy - gy * k;
+    float u = u0, v = v0;
+    while (--left > 0 && p < end) {
+      gx += leg_(&p, end); gy += leg_(&p, end);
+      const float a = ox + gx * k, b = oy - gy * k;
+      if (u < px || a < px) { if (sign > 0) edge(u, v, a, b); else edge(a, b, u, v); }
+      u = a; v = b;
+    }
+    if (u < px || u0 < px) { if (sign > 0) edge(u, v, u0, v0); else edge(u0, v0, u, v); }
+  }
+  px -= 2;
+}
+
+// What is inside them, or (rest) what isn't, into mask 0; and, when it is asked for, where that begins and ends into mask 1: a line of two dots
+// or so, which so has neither the cells' sides in it nor what two areas have in common
+API(spread) void spread(int rest, int rim) {
+  static u8 wide[(SIDE + 2) * ACROSS + 32] __attribute__((aligned(16)));
+  px += 2;
+  inside(wide, 0, px - 1, rest ? 2 : 0);
+  px -= 2;
+  for (int m = 0; m <= !!rim; m++) touch(m, 0, 0, px - 1, px - 1);
+  const v128_t zero = wasm_i32x4_splat(0);
+  for (int j = 0; j < px; j++) {
+    const u8 *a = wide + (j + 1) * ACROSS + 1;
+    u8 *o = mask[0] + j * ACROSS, *l = mask[1] + j * ACROSS;
+    for (int x = 0; x < px; x += 16) {
+      wasm_v128_store(o + x, wasm_v128_load(a + x));
+      if (!rim) continue;
+      const v128_t e = wasm_v128_load(a + x + 1), w = wasm_v128_load(a + x - 1), u = wasm_v128_load(a + x - ACROSS), d = wasm_v128_load(a + x + ACROSS);
+      const v128_t h = wasm_v128_or(wasm_u8x16_sub_sat(e, w), wasm_u8x16_sub_sat(w, e)), v = wasm_v128_or(wasm_u8x16_sub_sat(u, d), wasm_u8x16_sub_sat(d, u));
+      wasm_v128_store(l + x, wasm_u8x16_max(h, v));
+    }
+    wasm_v128_store(o + px, zero);
+    if (rim) wasm_v128_store(l + px, zero);
+  }
+  __builtin_memset(wide, 0, (px + 2) * ACROSS);
 }
 
 // --- The heights (the radio's height map, its docs/spec/navigate.md 9): blocks of 2.4 km, each a tile of 160 m squares and up to

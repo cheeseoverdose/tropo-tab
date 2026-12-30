@@ -36,7 +36,7 @@ android {
         sourceCompatibility = JavaVersion.VERSION_1_8
         targetCompatibility = JavaVersion.VERSION_1_8
     }
-    androidResources { noCompress += "zip" }
+    androidResources { noCompress += listOf("zip", "twd") }         // (the topo map's detail is read where it lies: tropotab/detail.py)
     packaging { jniLibs { useLegacyPackaging = true } }        // (ctypes opens the C library as a file)
     lint {
         // Not for the Play Store: its wishes about newer Androids don't hold here. What does is checked by :app:lintRelease

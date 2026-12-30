@@ -17,6 +17,8 @@ The app's own code is MIT licensed ([LICENSE](LICENSE)). It carries these, each 
 | [libwebp](https://github.com/webmproject/libwebp) | `third_party/libwebp` (a submodule) | BSD-3-Clause |
 | The tides of New Zealand | `web/tides.json` in `app/src/main/python/tropotab` | worked out of tide tables and the Nautical Almanac of Toitū Te Whenua Land Information New Zealand, CC BY 4.0 |
 | The coast, the lakes and the towns on the weather maps | `web/wx-coast.json`, the same | the North Island: Toitū Te Whenua Land Information New Zealand, CC BY 4.0. The rest: Natural Earth, public domain |
+| The topo map's coast, rivers, streams, lakes and roads | `app/src/main/assets/north-island.twd` | NZ Coastline, NZ River Name Lines and Polygons, NZ Lake Polygons (Topo 1:50k) and NZ Roads (Addressing), as they were on 30 December 2026: Toitū Te Whenua Land Information New Zealand, CC BY 4.0. Simplified, cut to the North Island and packed |
+| The topo map's bush, forestry and scrub | the same | the New Zealand Land Cover Database, version 6.0 (the land as it was in the summer of 2023/24): Manaaki Whenua – Landcare Research, CC BY 4.0, by way of Eagle Technology's copy on ArcGIS Online. Its classes put together into six, simplified and packed |
 | The stars that Star fix knows | `web/stars.json`, the same | the Yale Bright Star Catalogue (Hoffleit and Warren, 5th edition), down to magnitude 5.6, by way of [YaleBrightStarCatalog](https://github.com/brettonw/YaleBrightStarCatalog) (MIT, Bretton Wade) |
 | The photographs of the fish | `web/fish`, the same | [each its own](#the-photographs-of-the-fish) |
 | DejaVu Sans Bold | `app/src/main/python/tropotab/web` | the Bitstream Vera licence, its changes public domain |
