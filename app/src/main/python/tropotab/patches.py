@@ -3,6 +3,7 @@
 
 import os
 import secrets
+import sqlite3
 import time
 
 from . import droid, paths
@@ -25,12 +26,41 @@ def boot_id():
         return None
 
 
+class Db(sqlite3.Connection):
+    """A database that is new and that two of the programs open in the same moment, as they do at the app's very first start: one of them has it for itself
+    while it is put to WAL, and SQLite tells the other so at once, however long it was told to wait. It waits here"""
+
+    def execute(self, sql, *a):
+        end = time.monotonic() + 10
+        while True:
+            try:
+                return super().execute(sql, *a)
+            except sqlite3.OperationalError as e:
+                if not sql.startswith("PRAGMA journal_mode") or "locked" not in str(e) or time.monotonic() > end:
+                    raise
+                time.sleep(0.02)
+
+
+class _Sqlite:
+    def __getattr__(self, name):
+        return getattr(sqlite3, name)
+
+    @staticmethod
+    def connect(*a, **kw):
+        return sqlite3.connect(*a, **{"factory": Db, **kw})
+
+
 def stores():
     import dmr_store
+    import gps_store
     import link_store
+    import mail_store
     import packet_store
+    import places_store
     for m in (packet_store, dmr_store, link_store):
         m.boot_id = boot_id
+    for m in (packet_store, dmr_store, link_store, gps_store, mail_store, places_store):
+        m.sqlite3 = _Sqlite()
 
 
 def clock(radio_link):

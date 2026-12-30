@@ -566,5 +566,41 @@ class Tab(unittest.TestCase):
         self.assertEqual(self.h.ask("/tab/pdf/..%2Fx.pdf", raw=True)[0], 404)
 
 
+OPENS = """
+import os, sys
+sys.path[:0] = [%r, %r]
+import dmr_store, places_store
+from tropotab import patches
+patches.stores()
+for line in sys.stdin:
+    folder = line.strip()
+    dmr_store.Store(folder)
+    places_store.Store(os.path.join(folder, "places.db"))
+    print("ok", flush=True)
+"""
+
+
+class TestStores(unittest.TestCase):
+    def test_two_that_open_a_new_one_at_once(self):
+        """The panel and the bridge at the app's first start: neither is turned away because the other has a new database for itself for a moment (without
+        patches.py that is so in some three of a hundred)"""
+        code = OPENS % (os.path.join(TOP, "tropo-pi", "pi"), os.path.join(TOP, "app", "src", "main", "python"))
+        env = dict(os.environ, TROPOTAB_FAKE="fake_tablet", TROPOTAB_FILES=tempfile.mkdtemp(prefix="tropo-tab-"), PYTHONPATH=HERE)
+        both = [subprocess.Popen([sys.executable, "-c", code], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, env=env) for _ in range(2)]
+        with tempfile.TemporaryDirectory() as tmp:
+            for i in range(200):
+                folder = os.path.join(tmp, str(i))
+                os.mkdir(folder)
+                for p in both:
+                    p.stdin.write(folder + "\n")
+                for p in both:
+                    p.stdin.flush()
+                self.assertEqual([p.stdout.readline() for p in both], ["ok\n"] * 2, i)
+        for p in both:
+            p.stdin.close()
+            p.stdout.close()
+            p.wait(10)
+
+
 if __name__ == "__main__":
     unittest.main()
