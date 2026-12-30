@@ -86,7 +86,7 @@ SAYS = {
     "sea3d/index.html": [
         ("3D sea floor - Tropo Pi", "3D sea floor - Tropo Tab"),
         ('content="Tropo Pi"', 'content="Tropo Tab"'),
-        ("</style>", "#side:has(.sheet:not([hidden])) ~ #hint { display:none; }          /* not over an open menu */\n</style>"),
+        ("</style>", "#side:has(.sheet:not([hidden])) ~ #hint { display:none; }          /* not over an open menu */\n</style>\n<link rel=\"stylesheet\" href=\"/sea3d.css\">"),
         # Drawn in this tablet's own way (web/sea3d-light.js)
         ('<script src="/3d/app.js"></script>', '<script src="/sea3d-reader.js"></script>\n<script src="/sea3d-light.js"></script>\n'
          '<script src="/3d/app.js"></script>'),
@@ -122,7 +122,7 @@ SAYS = {
 DIFFS = {"panel.html": "panel.diff"}
 SEVERAL = re.compile(r"\b(the|The|this|This) Pi\b(?!-)")
 HEAD = '<link rel="stylesheet" href="/tab.css">\n<script src="/tab-head.js"></script>\n'
-TAIL = '<script src="/tab.js"></script>\n<script src="/tides.js"></script>\n<script src="/sunmoon.js"></script>\n<script src="/bites.js"></script>\n<script src="/tab-weather.js"></script>\n<script src="/tab-rain.js"></script>\n<script src="/tab-field.js"></script>\n<script src="/tab-wind.js"></script>\n<script src="/tab-sea.js"></script>\n<script src="/tab-today.js"></script>\n<script src="/tab-fish.js"></script>\n<script src="/tab-kestrel.js"></script>\n<script src="/tab-gps.js"></script>\n<script src="/tab-unit.js"></script>\n<script src="/tab-boards.js"></script>\n<script src="/tab-air.js"></script>\n<script src="/tab-own.js"></script>\n'
+TAIL = '<script src="/tab.js"></script>\n<script src="/tides.js"></script>\n<script src="/sunmoon.js"></script>\n<script src="/bites.js"></script>\n<script src="/tab-weather.js"></script>\n<script src="/tab-rain.js"></script>\n<script src="/tab-field.js"></script>\n<script src="/tab-wind.js"></script>\n<script src="/tab-sea.js"></script>\n<script src="/tab-today.js"></script>\n<script src="/tab-fish.js"></script>\n<script src="/tab-front.js"></script>\n<script src="/tab-kestrel.js"></script>\n<script src="/tab-gps.js"></script>\n<script src="/tab-unit.js"></script>\n<script src="/tab-boards.js"></script>\n<script src="/tab-air.js"></script>\n<script src="/tab-own.js"></script>\n'
 
 
 def words(text):
@@ -162,6 +162,20 @@ def patched(text, diff):
     return "\n".join(out + lines[at:]), left
 
 
+# The Pi's page has its colours and its sizes written out. Here they go by their use (web/tab.css has what each is), and its smallest words are a size up: a tablet is held farther off than a phone
+COLOURS = {"#222a31": "tile", "#20282f": "tile", "#1a2128": "tile", "#26303a": "face", "#2f4a31": "sel", "#22302a": "lit", "#1c2a1e": "lit", "#1f2b23": "lit", "#0d1115": "well", "#0a0d10": "well", "#0e1317": "well",
+           "#11161b": "well", "#161d22": "well", "#0b0f12": "well", "#0c1013": "bar", "#0b1a0c": "ink", "#333c45": "off", "#3a2222": "alarm", "#ffb4b0": "alarm-ink", "#5d6b75": "dim"}
+SIZES = {"10": "12.5", "11": "12.5", "12": "13.5", "13": "14.5", "14": "15", "15": "15.5"}
+
+
+def look(text):
+    head, style, rest = text.partition("<style>")
+    css, end, body = rest.partition("</style>")
+    for was, now in COLOURS.items():
+        css = css.replace(was, "var(--%s)" % now)
+    return re.sub(r"font-size:(1[0-5])px", lambda m: "font-size:%spx" % SIZES[m[1]], head.replace('content="#101418"', 'content="#0b1014"') + style + css.replace("font:12px/1.4", "font:13.5px/1.4") + end + body)
+
+
 class Pages:
     """The Pi's files, read once and changed once"""
 
@@ -179,7 +193,7 @@ class Pages:
             if name in DIFFS:
                 text = patched(text, own(DIFFS[name]))[0]
             if name == "panel.html":
-                text = text.replace("</head>", HEAD + "</head>", 1).replace("</body>", TAIL + "</body>", 1)
+                text = look(text).replace("</head>", HEAD + "</head>", 1).replace("</body>", TAIL + "</body>", 1)
             self.have[name] = (mark, text)
         return self.have[name][1]
 

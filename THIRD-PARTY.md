@@ -17,6 +17,7 @@ The app's own code is MIT licensed ([LICENSE](LICENSE)). It carries these, each 
 | [libwebp](https://github.com/webmproject/libwebp) | `third_party/libwebp` (a submodule) | BSD-3-Clause |
 | The tides of New Zealand | `web/tides.json` in `app/src/main/python/tropotab` | worked out of tide tables and the Nautical Almanac of Toitū Te Whenua Land Information New Zealand, CC BY 4.0 |
 | The coast, the lakes and the towns on the weather maps | `web/wx-coast.json`, the same | the North Island: Toitū Te Whenua Land Information New Zealand, CC BY 4.0. The rest: Natural Earth, public domain |
+| The photographs of the fish | `web/fish`, the same | [each its own](#the-photographs-of-the-fish) |
 | DejaVu Sans Bold | `app/src/main/python/tropotab/web` | the Bitstream Vera licence, its changes public domain |
 
 What the Weather tab shows from the internet isn't in the app: the tablet fetches it from who makes it. The storms of the sun's are
@@ -30,3 +31,30 @@ use only ([README](README.md#the-weather)).
 
 Codec 2 is in the app as part of `libtropotab.so`, which `app/src/main/cpp` builds from the sources here: change them, build the
 app again, and it runs with yours.
+
+## The photographs of the fish
+
+All of them are from Wikimedia Commons, as they were there on 30 December 2026. They were made smaller and most were cut to the fish; where one isn't twice as wide as it is high, its
+ground was carried on to either side. Those under a "SA" licence may be passed on, as they are here too, under that same licence.
+
+| Fish | Its page | By | Licence |
+|---|---|---|---|
+| Snapper | [Pagrus auratus.jpg](https://commons.wikimedia.org/wiki/File:Pagrus_auratus.jpg) | Brian Gratwicke | [CC BY 2.0](https://creativecommons.org/licenses/by/2.0/) |
+| Kingfish | [Yellowtail Amberjack (14730832137).jpg](https://commons.wikimedia.org/wiki/File:Yellowtail_Amberjack_%2814730832137%29.jpg) | Elias Levy | [CC BY 2.0](https://creativecommons.org/licenses/by/2.0/) |
+| Kahawai | [Arripis trutta NZ.jpg](https://commons.wikimedia.org/wiki/File:Arripis_trutta_NZ.jpg) | zoology | [CC0](https://creativecommons.org/publicdomain/zero/1.0/) |
+| Trevally | [Pseudocaranx dentex (White trevally).jpg](https://commons.wikimedia.org/wiki/File:Pseudocaranx_dentex_%28White_trevally%29.jpg) | Ian Skipworth | public domain |
+| Tarakihi | [Nemadactylus macropterus (Tarakihi).jpg](https://commons.wikimedia.org/wiki/File:Nemadactylus_macropterus_%28Tarakihi%29.jpg) | Ian Skipworth | public domain |
+| Gurnard | [Gurnard.jpg](https://commons.wikimedia.org/wiki/File:Gurnard.jpg) | Max Finger | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) |
+| John Dory | [Saint Pierre (Zeus faber) (Ifremer 00779-89108 - 49009).jpg](https://commons.wikimedia.org/wiki/File:Saint_Pierre_%28Zeus_faber%29_%28Ifremer_00779-89108_-_49009%29.jpg) | Isabelle Cheret, IFREMER | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| Hāpuku and bass | [Hapuka.jpg](https://commons.wikimedia.org/wiki/File:Hapuka.jpg) | Nholtzha | [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/) |
+| Bluenose | [Hyperoglyphe antarctica.jpg](https://commons.wikimedia.org/wiki/File:Hyperoglyphe_antarctica.jpg) | NOAA | public domain |
+| Striped marlin | [Stripe marlin right off the coast of Carrillo.jpg](https://commons.wikimedia.org/wiki/File:Stripe_marlin_right_off_the_coast_of_Carrillo.jpg) | Jackiemora01 | [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/) |
+| Blue marlin | [Atlantic blue marlin.jpg](https://commons.wikimedia.org/wiki/File:Atlantic_blue_marlin.jpg) | NOAA | public domain |
+| Spearfish | [Spearfish.jpg](https://commons.wikimedia.org/wiki/File:Spearfish.jpg) | Nholtzha | [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/) |
+| Broadbill | [Swordfish natural environment.jpg](https://commons.wikimedia.org/wiki/File:Swordfish_natural_environment.jpg) | NOAA | public domain |
+| Yellowfin tuna | [Al mcglashan tuna.jpg](https://commons.wikimedia.org/wiki/File:Al_mcglashan_tuna.jpg) | Almcglashan | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) |
+| Bigeye tuna | [Thunnus obesus (bigeye tuna).jpg](https://commons.wikimedia.org/wiki/File:Thunnus_obesus_%28bigeye_tuna%29.jpg) | Allen Shimada, NOAA | public domain |
+| Southern bluefin | [CSIRO ScienceImage 2323 Tagging Bluefin Tuna.jpg](https://commons.wikimedia.org/wiki/File:CSIRO_ScienceImage_2323_Tagging_Bluefin_Tuna.jpg) | CSIRO | [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/) |
+| Albacore | [Hooked albacore tuna.jpg](https://commons.wikimedia.org/wiki/File:Hooked_albacore_tuna.jpg) | NOAA FishWatch | public domain |
+| Skipjack tuna | [Listao.jpg](https://commons.wikimedia.org/wiki/File:Listao.jpg) | Karg se | [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/) |
+| Mahimahi | [Dolphinfish (Coryphaena hippurus).jpg](https://commons.wikimedia.org/wiki/File:Dolphinfish_%28Coryphaena_hippurus%29.jpg) | Brandi Noble, NOAA | public domain |

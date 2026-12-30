@@ -1,6 +1,6 @@
 // tab-fish.js - Weather > Fishing: an almanac. A day's best times to fish and how good the day is (web/bites.js, by the light, the moon and the tide), with the wind
 // and the swell then once the forecast reaches it; a month at a time to pick a day from; what is caught round there in that month, on the Coromandel and in the Bay of
-// Plenty, each with its names, what of it one may keep and how heavy it is (web/fish.json); all the limits; and where nobody may fish. The place is the whole tab's. But for the wind and the swell all of it is worked out here, with no internet.
+// Plenty, each with a photograph (web/fish/), the names it goes by here, what of it one may keep and how heavy it is (web/fish.json); all the limits; and where nobody may fish. The place is the whole tab's. But for the wind and the swell all of it is worked out here, with no internet.
 "use strict";
 (() => {
   const T = window.tabWeather, X = window.tropoField, { make, note, link, now, clockAt, sunAt, hourAt, keyOf, keyPlus, dayText, Place } = T, { point, knots } = X, H = 3600;
@@ -13,8 +13,8 @@
     <div class="fs-day"><button id="fs-back" aria-label="The day before">‹</button><div><b id="fs-date"></b><span id="fs-rate"></span></div><button id="fs-on" aria-label="The day after">›</button></div>
     <p id="fs-say"></p><div id="fs-curve"></div><div id="fs-times"></div><p class="note" id="fs-moon"></p></div>`);
   const cal = make(`<div class="card fs-cal"><div class="hd"><button id="fs-mb" aria-label="The month before">‹</button><h2 id="fs-month"></h2><button id="fs-mn" aria-label="The month after">›</button></div>
-    <div class="fs-week">${["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map(d => `<span>${d}</span>`).join("")}</div><div class="fs-days"></div><p class="note">More fish, better day. Tap a day to see its times.</p></div>`);
-  const what = make(`<div class="card fs-what"><h2></h2><select id="fs-area" aria-label="Which stretch of coast"></select><p class="note" id="fs-about"></p><p class="note">Tap a fish for where, how and how heavy. The brighter a month, the better.</p><div class="fs-list"></div><details class="fold"><summary><span class="h">Out of season</span></summary><div class="fs-list"></div></details>
+    <div class="fs-week">${["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map(d => `<span>${d}</span>`).join("")}</div><div class="fs-days"></div><p class="note">The greener a day and the more fish, the better. Tap one to see its times.</p></div>`);
+  const what = make(`<div class="card fs-what"><h2></h2><select id="fs-area" aria-label="Which stretch of coast"></select><p class="note" id="fs-about"></p><p class="note">Tap a fish for a larger photo, where and how to catch it, and how heavy. The brighter a month, the better.</p><div class="fs-list"></div><details class="fold"><summary><span class="h">Out of season</span></summary><div class="fs-list"></div></details>
     <details class="fold" id="fs-club"><summary><span class="h">A season's catch</span></summary><p class="note"></p><div class="fs-bars"></div></details></div>`);
   const limits = make(`<div class="card fs-lims"><h2>Size and daily limits</h2><p class="note">What one person may keep on the Coromandel and in the Bay of Plenty, as far as Cape Runaway: <b></b>. These have limits of their own:</p><div class="fs-two"></div>
     <p class="note">Kahawai, John Dory, marlin, the other tunas and most other fish have none, but count in the 20. Baitfish (50 a day) and eels (6) are apart from it.</p><p class="note" id="fs-more"></p><p class="note">Measure from the tip of the nose to the V in the tail. There are no weight limits for fish.</p><p class="note" id="fs-when"></p><div class="btns"></div></div>`);
@@ -39,8 +39,8 @@
   const range = (a, b) => { const p = clockAt(a), q = clockAt(b), s = p.slice(-2) === q.slice(-2); return (s ? p.slice(0, -3) : p) + " to " + q; };
   const NAMES = { dawn: m => "sunrise " + sunAt(m.to), dusk: m => "sunset " + sunAt(m.t), over: m => "moon overhead " + clockAt(m.t), under: m => "moon underfoot " + clockAt(m.t), moonrise: m => "moonrise " + sunAt(m.t), moonset: m => "moonset " + sunAt(m.t),
     high: m => "high tide " + clockAt(m.t), low: m => "low tide " + clockAt(m.t) }, ORDER = ["dawn", "dusk", "over", "under", "moonrise", "moonset", "high", "low"];
-  const because = b => b.marks.slice().sort((p, q) => ORDER.indexOf(p.k) - ORDER.indexOf(q.k)).map(m => NAMES[m.k](m)).join(", "), cap = s => s.charAt(0).toUpperCase() + s.slice(1);
-  const span = s => { const m = Math.max(1, Math.round(s / 60)), h = Math.floor(m / 60); return h ? h + " h" + (m % 60 ? " " + m % 60 + " min" : "") : m + " min"; };
+  const because = b => b.marks.slice().sort((p, q) => ORDER.indexOf(p.k) - ORDER.indexOf(q.k)).map(m => NAMES[m.k](m).replace(/\s([ap]m)$/, "\u00a0$1")).join(", "), cap = s => s.charAt(0).toUpperCase() + s.slice(1);
+  const span = s => { const m = Math.max(1, Math.round(s / 60)), h = Math.floor(m / 60); return h ? h + "\u00a0h" + (m % 60 ? " " + m % 60 + "\u00a0min" : "") : m + "\u00a0min"; };
   // What the forecast has for a time: the wind and the swell in its middle, and whether that is much for a small boat (20 knots, or a swell of 2 m)
   const val = (d, k, x) => { if (!d || !d[k]) return null; const i = (x - d.from) / H, a = d[k][Math.floor(i)], b = d[k][Math.floor(i) + 1]; return a === undefined || a === null ? null : b === undefined || b === null ? a : a + (b - a) * (i - Math.floor(i)); };
   const near = (d, k, x) => { if (!d || !d[k]) return null; const v = d[k][Math.round((x - d.from) / H)]; return v === undefined ? null : v; };
@@ -115,6 +115,12 @@
   // --- What is about ------------------------------------------------------------------------------------------------------------------------
   const away = (a, p) => Math.hypot((p.lat - a.lat) * 111.2, (p.lon - a.lon) * 111.2 * Math.cos(a.lat * Math.PI / 180)), el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = String(text).replace(/(\d) (k?m|cm|k?g)\b/g, "$1\u00a0$2"); return e; };
   const CLUB = "Mercury Bay Game Fishing Club", open = new Set();
+  // Whose photograph it is, with its licence, as each asks for
+  const DEED = l => l === "CC0" ? "https://creativecommons.org/publicdomain/zero/1.0/" : /^CC BY/.test(l) ? "https://creativecommons.org/licenses/" + l.slice(3).toLowerCase().replace(" ", "/") + "/" : "";
+  function photo(f, large) {
+    const i = el("img", large ? "" : "fs-pic"); i.width = 720; i.height = 360; i.loading = "lazy"; i.decoding = "async"; i.alt = large ? f.name : ""; i.src = "/fish/" + f.id + ".webp"; if (!large) { i.onerror = () => i.remove(); return i; }
+    const e = el("figure", "fs-photo"), [by, lic, page] = f.photo, c = el("figcaption"), deed = DEED(lic); i.onerror = () => e.remove(); c.append("Photo: ", link(by, page), ", ", deed ? link(lic, deed) : lic, ", cropped"); e.append(i, c); return e;
+  }
   // "600 g", "1.2 kg", "31 kg"
   const heavy = w => w < 0.975 ? Math.round(w * 20) * 50 + " g" : (w < 9.95 ? Number(w.toFixed(1)) : Math.round(w)) + " kg";
   // What of a fish one may keep: its least length and how many a day, lit up, or that it has no such limit; and where it is another past Cape Runaway, for the stretch that goes on there
@@ -123,13 +129,14 @@
     if (!cm || !day) e.append(el("span", "", cm ? all : day ? "any size" : "No limit of its own, " + all)); if (p) e.append(el("span", "", `past Cape Runaway ${p[0]} cm${p[1] ? ", " + p[1] + " a day" : ""}`)); return e;
   }
   function row({ f, much, when }, here, m) {
-    const e = make("<details class='fs-f'><summary><div><b></b></div><div class='fs-m' role='img'></div><p class='fs-names'></p></summary><p></p></details>"), [name, months, names] = e.firstChild.children, l = book.limits.list.find(q => q[3] === f.id);
-    name.firstChild.textContent = f.name; if (much === 1) name.append(el("small", "", "now and then")); names.append(f.maori && f.maori !== f.name.toLowerCase() ? f.maori + ", " : "", el("i", "", f.latin)); e.firstChild.append(keepOf(f, here));
+    const e = make("<details class='fs-f'><summary><div><b></b></div><div class='fs-m' role='img'></div></summary><div class='fs-more'><div></div></div></details>"), [name, months] = e.firstChild.children, more = e.lastChild, say = more.lastChild, l = book.limits.list.find(q => q[3] === f.id);
+    name.firstChild.textContent = f.name; if (much === 1) name.append(" ", el("small", "", "now and then")); if (f.also) name.append(" ", el("span", "fs-also", f.also)); e.firstChild.prepend(photo(f)); e.firstChild.append(keepOf(f, here));
     months.append(...[...f.months].map((v, i) => el("i", "m" + v + (i === m ? " on" : ""), MONTHS[i][0]))); months.setAttribute("aria-label", "Best in " + ([...f.months].map((v, i) => v === "3" ? MONTHS[i] : "").filter(Boolean).join(", ") || "no month above others"));
-    e.children[1].replaceWith(el("p", "", f.where + " " + f.how)); if (l && l[4]) e.append(el("p", "", l[4]));
-    if (f.w) { const by = el("div", "fs-by"); by.append(...f.by.map(cm => { const c = el("div"); c.append(el("small", "", cm + " cm"), el("b", "", heavy(f.w[0] * cm ** f.w[1] / 1000))); return c; })); e.append(by); }
-    const big = (f.big || []).map(([kg, year, who]) => `${who ? who + " " : ""}${kg} kg, in ${year}`).join("; "), said = [f.kg ? "Usually about " + heavy(f.kg) + "." : "", big ? `The biggest at ${CLUB}: ${big}.` : ""].filter(Boolean).join(" "); if (said) e.append(el("p", "", said));
-    e.open = open.has(f.id); e.ontoggle = () => { if (e.open) open.add(f.id); else open.delete(f.id); }; return e;
+    say.append(el("p", "", f.where + " " + f.how)); if (l && l[4]) say.append(el("p", "", l[4]));
+    if (f.w) { const by = el("div", "fs-by"); by.append(...f.by.map(cm => { const c = el("div"); c.append(el("small", "", cm + " cm"), el("b", "", heavy(f.w[0] * cm ** f.w[1] / 1000))); return c; })); say.append(by); }
+    const big = (f.big || []).map(([kg, year, who]) => `${who ? who + " " : ""}${kg} kg, in ${year}`).join("; "), said = [f.kg ? "Usually about " + heavy(f.kg) + "." : "", big ? `The biggest at ${CLUB}: ${big}.` : ""].filter(Boolean).join(" "); if (said) say.append(el("p", "", said));
+    // (the large photograph comes with the first look at it)
+    const show = () => { if (e.open && !e.querySelector(".fs-photo")) more.prepend(photo(f, true)); }; e.open = open.has(f.id); show(); e.ontoggle = () => { show(); if (e.open) open.add(f.id); else open.delete(f.id); }; return e;
   }
   function drawWhat() {
     if (!book) return;
@@ -179,5 +186,5 @@
   $("fs-back").onclick = () => pickDay(keyPlus(shown(), -1)); $("fs-on").onclick = () => pickDay(keyPlus(shown(), 1)); $("fs-mb").onclick = () => step(-1); $("fs-mn").onclick = () => step(1);
   Place.heard(() => { if (T.live() === "fish") tick(); }); addEventListener("resize", () => { if (T.live() === "fish" && at) drawDay(); });
   T.put("fish", { start, stop() { clearTimeout(t); spot = null; picked = null; } });
-  window.tropoFish = { state: () => ({ at, key: shown(), day: at && dayAt(shown()), month, area, night: night(shown()), F }), pick: pickDay };
+  window.tropoFish = { state: () => ({ at, key: shown(), day: at && dayAt(shown()), month, area, night: night(shown()), F }), pick: pickDay, DAYS, fishes, range, of: (p, k) => dayOf(k, p.i, Math.round(p.at.lat * 20) / 20, Math.round(p.at.lon * 20) / 20) };
 })();

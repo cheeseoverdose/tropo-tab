@@ -106,7 +106,10 @@ class TestBook(unittest.TestCase):
             self.assertGreaterEqual(max(x["months"]), "2", x["name"])
             for k in ("where", "how"):
                 self.assertTrue(x[k].endswith(".") and len(x[k]) < 90, (x["name"], x[k]))
-            self.assertRegex(x["latin"], r"^[A-Z][a-z]+ [a-z]+(, [A-Z]\. [a-z]+)?$", x["name"])
+        # What it is called is what it is called here, never its scientific name
+        science = "chrysophrys pagrus seriola arripis pseudocaranx nemadactylus chelidonichthys zeus polyprion hyperoglyphe kajikia makaira tetrapturus xiphias thunnus katsuwonus coryphaena".split()
+        said = json.dumps([{k: v for k, v in x.items() if k != "photo"} for x in b["fish"]] + [b["areas"], b["limits"], b["club"], b["nights"]]).lower()
+        self.assertEqual([s for s in science if s in said], [])
         for a in b["areas"]:
             self.assertTrue(set(a["fish"]) <= set(fish) and set(a["fish"].values()) <= {1, 2, 3}, a["name"])
             self.assertTrue(-38.2 < a["lat"] < -36.3 and 175.4 < a["lon"] < 178.6, a["name"])
@@ -119,6 +122,22 @@ class TestBook(unittest.TestCase):
         self.assertTrue(all(len(s) == 3 and s[2].startswith("https://www.mpi.govt.nz/") for a in b["areas"] for s in a["shut"] if not isinstance(s, str)))
         self.assertEqual(sum(n for _, n, _ in b["club"]["catch"]), 943)
         self.assertEqual([n[0] for n in b["nights"]][::15] + [b["nights"][-1][0]], ["Whiro", "Rākau-nui", "Mutuwhenua"])
+
+    def test_photographs(self):
+        """Each fish has one, a free one, with whose it is, its licence and where it is from; all of one size, and there are no others"""
+        with open(os.path.join(WEB, "fish.json"), encoding="utf-8") as f:
+            b = json.load(f)
+        self.assertEqual(sorted(os.listdir(os.path.join(WEB, "fish"))), sorted(x["id"] + ".webp" for x in b["fish"]))
+        for x in b["fish"]:
+            who, licence, page = x["photo"]
+            self.assertTrue(who.strip() == who != "", x["name"])
+            self.assertRegex(licence, r"^(CC BY(-SA)? [234]\.0|CC0|public domain)$", x["name"])
+            self.assertRegex(page, r"^https://commons\.wikimedia\.org/wiki/File:[^ ]+\.(jpg|jpeg|JPG|png)$", x["name"])
+            with open(os.path.join(WEB, "fish", x["id"] + ".webp"), "rb") as f:
+                d = f.read()
+            self.assertEqual((d[:4], d[8:16], d[23:26]), (b"RIFF", b"WEBPVP8 ", b"\x9d\x01\x2a"), x["name"])
+            self.assertEqual(tuple(int.from_bytes(d[i:i + 2], "little") & 0x3FFF for i in (26, 28)), (720, 360), x["name"])
+            self.assertLess(len(d), 90000, x["name"])
 
     def test_limits(self):
         """What one may keep is what the law says; each limit of a fish in the list finds it"""

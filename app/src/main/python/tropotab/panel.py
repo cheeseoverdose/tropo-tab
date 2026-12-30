@@ -207,7 +207,7 @@ class Panel:
         V["radio.pi_link_js"] = lambda: self._text(self.pages.get("pi_link.js") + "\n" + page.own("tab-save.js"),
                                                    "text/javascript")
         V["manifest"] = lambda: jsonify(name="Tropo Tab", short_name="Tropo Tab", start_url="/", display="standalone",
-                                        background_color="#101418", theme_color="#101418",
+                                        background_color="#0b1014", theme_color="#0b1014",
                                         icons=[{"src": "/icon.png", "sizes": "192x192", "type": "image/png"}])
         V["icon"] = lambda: send_file(os.path.join(paths.WEB, "icon.png"), mimetype="image/png")
         V["api_update"] = lambda: jsonify(ok=True, installed=None, newest=None, newest_error="", run={}, read_only=False)
@@ -246,13 +246,19 @@ class Panel:
                            ("tab-unit.js", "text/javascript"), ("tab-boards.js", "text/javascript"), ("tab-air.js", "text/javascript"), ("tab-own.js", "text/javascript"), ("tab-save.js", "text/javascript"),
                            ("tab-gps.js", "text/javascript"), ("tab-weather.js", "text/javascript"), ("tab-rain.js", "text/javascript"), ("rain-worker.js", "text/javascript"), ("tab-kestrel.js", "text/javascript"),
                            ("tab-field.js", "text/javascript"), ("tab-wind.js", "text/javascript"), ("tab-sea.js", "text/javascript"), ("tab-today.js", "text/javascript"),
-                           ("sunmoon.js", "text/javascript"), ("bites.js", "text/javascript"), ("tab-fish.js", "text/javascript"), ("fish.json", "application/json"),
+                           ("sunmoon.js", "text/javascript"), ("bites.js", "text/javascript"), ("tab-fish.js", "text/javascript"), ("tab-front.js", "text/javascript"), ("fish.json", "application/json"),
                            ("tides.js", "text/javascript"), ("tides.json", "application/json"),
-                           ("wx-coast.json", "application/json"), ("sea3d-light.js", "text/javascript"), ("sea3d-reader.js", "text/javascript"),
+                           ("wx-coast.json", "application/json"), ("sea3d.css", "text/css"), ("sea3d-light.js", "text/javascript"), ("sea3d-reader.js", "text/javascript"),
                            ("sea3d-wasm.js", "text/javascript"), ("map-fast.js", "text/javascript"), ("map-worker.js", "text/javascript"),
                            ("map-wasm.js", "text/javascript")):
             app.add_url_rule("/" + name, "tab_" + name.replace(".", "_").replace("-", "_"),
                              lambda name=name, kind=kind: self._text(page.own(name), kind))
+
+        @app.route("/fish/<name>.webp")
+        def fish_photo(name):
+            """A photograph of the fishing almanac's (web/fish.json has whose)"""
+            path = os.path.join(paths.WEB, "fish", name + ".webp")
+            return send_file(path, mimetype="image/webp", max_age=86400) if name.isalpha() and os.path.isfile(path) else abort(404)
 
         ok = tp.ok
         own.routes(app, ok, self.door)

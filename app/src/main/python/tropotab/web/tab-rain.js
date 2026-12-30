@@ -130,7 +130,7 @@
   const marks = (s, S) => [S.a, S.b, Math.floor(now() / 60), ...s.list.map(p => p.k + (s.pics.has(p.k) ? "+" : ""))].join();
   // Under the slider: a dot for each real picture, a line for now, and what is still to come in another colour
   function lay(s, S) {
-    const f = t => Math.max(0, Math.min(1, (t - S.a) / (S.b - S.a || 1))), left = t => `calc(11px + ${f(t).toFixed(4)} * (100% - 22px))`, n = now(), to = [];
+    const f = t => Math.max(0, Math.min(1, (t - S.a) / (S.b - S.a || 1))), left = t => `calc(15px + ${f(t).toFixed(4)} * (100% - 30px))`, n = now(), to = [];
     for (const p of reals(s)) { const i = document.createElement("i"); i.style.left = left(p.t); if (!s.pics.has(p.k)) i.className = "no"; to.push(i); }
     if (S.b > n + 300) { const b = document.createElement("b"); b.textContent = "now"; b.style.left = left(n); to.push(b); }
     line.lastChild.replaceChildren(...to); line.style.setProperty("--now", left(n));

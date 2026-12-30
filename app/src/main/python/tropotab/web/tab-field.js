@@ -170,7 +170,7 @@
     // Under the slider: where one day ends and the next begins, and which they are
     function days(S) {
       const k = [Math.floor(S.a / 600), S.b, line.clientWidth].join(); if (line.dataset.m === k) return; line.dataset.m = k;
-      const left = t => `calc(11px + ${((t - S.a) / (S.b - S.a)).toFixed(4)} * (100% - 22px))`, wide = (line.clientWidth - 22) / (S.b - S.a), to = [], cuts = [S.a];
+      const left = t => `calc(15px + ${((t - S.a) / (S.b - S.a)).toFixed(4)} * (100% - 30px))`, wide = (line.clientWidth - 30) / (S.b - S.a), to = [], cuts = [S.a];
       for (let t = Math.ceil(S.a / 3600) * 3600; t < S.b; t += 3600) if (keyOf(t) !== keyOf(t - 3600)) cuts.push(t); cuts.push(S.b);
       cuts.slice(1).forEach((z, i) => { const a = cuts[i], name = i ? T.week(a + 1800) : "Today";
         if (i) { const e = document.createElement("i"); e.style.left = left(a); to.push(e); }
@@ -248,6 +248,8 @@
   }
   // A colour of theirs, so far along, for elsewhere than on a map; and which writing can be read on it
   const mixed = (steps, x) => { const v = Math.max(0, Math.min(1, x)), k = Math.max(1, steps.findIndex(s => s[0] >= v)), [a, c] = steps[k - 1], [z, d] = steps[k], f = (v - a) / (z - a), p = rgb(c), q = rgb(d); return p.map((u, i) => Math.round(u + (q[i] - u) * f)); };
-  const colourAt = (steps, x) => `rgb(${mixed(steps, x).join(", ")})`, inkOn = (steps, x) => { const [r, g, b] = mixed(steps, x); return 0.299 * r + 0.587 * g + 0.114 * b > 135 ? "#0c1216" : "#fff"; };
-  window.tropoField = { page, STEPS, WARM, GREEN, point, knots, kmh, KN, colourAt, inkOn };
+  const colourAt = (steps, x) => `rgb(${mixed(steps, x).join(", ")})`, light = rgb => { const [r, g, b] = rgb.map(v => (v /= 255) <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+  // Black or white on a colour, whichever is read better: one of them always has 4.5 : 1. over: a colour that lets so much of a card through
+  const inkFor = rgb => light(rgb) > 0.179 ? "#000" : "#fff", inkOn = (steps, x) => inkFor(mixed(steps, x)), over = (rgb, a) => [`rgba(${rgb}, ${a.toFixed(2)})`, inkFor(rgb.map((v, i) => v * a + [24, 33, 42][i] * (1 - a)))];
+  window.tropoField = { page, STEPS, WARM, GREEN, point, knots, kmh, KN, colourAt, inkOn, over };
 })();

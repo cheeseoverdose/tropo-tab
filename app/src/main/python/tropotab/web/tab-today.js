@@ -30,10 +30,11 @@
   const arrow = to => { const s = make("<svg class='ty-way' viewBox='-12 -12 24 24' aria-hidden='true'><path d='M-1.700 9V0H-6L0-10 6 0H1.700V9z'/></svg>"); s.firstChild.setAttribute("transform", "rotate(" + Math.round(to) + ")"); return s; };
   // (why there is none stands once, under the place's name)
   const no = k => D[k] ? "No forecast that far ahead" : J[k] && J[k].error || !T.online() ? "" : "Loading…";
-  function tile(k, name, big, lines, to, does, pic, under) {
-    let e = tiles.querySelector(`[data-t=${k}]`); if (!e) { e = make("<button class='ty'><small></small><b></b><span></span></button>"); e.dataset.t = k; tiles.append(e); }
+  // (into: this page's tiles; or the Summary's, tab-front.js)
+  function tile(k, name, big, lines, to, does, pic, under, into = tiles) {
+    let e = into.querySelector(`[data-t=${k}]`); if (!e) { e = make("<button class='ty'><small></small><b></b><span></span></button>"); e.dataset.t = k; into.append(e); }
     const key = [big, to === null ? "" : Math.round(to / 5), ...lines, pic ? pic.outerHTML : "", under ? under.outerHTML : ""].join("|"); e.onclick = does; if (e.dataset.k === key) return; e.dataset.k = key;
-    e.children[0].textContent = name; e.children[1].replaceChildren(...(pic ? [pic] : to === null ? [] : [arrow(to)]), document.createTextNode(big)); e.children[2].replaceChildren(...lines.filter(Boolean).map(l => { const s = document.createElement("i"); s.textContent = l; return s; })); if (e.children[3]) e.lastChild.remove(); if (under) e.append(under);
+    e.children[0].replaceChildren(T.icon(k === "sun" ? "sunset" : k), name); e.children[1].replaceChildren(...(pic ? [pic] : to === null ? [] : [arrow(to)]), document.createTextNode(big)); e.children[2].replaceChildren(...lines.filter(Boolean).map(l => { const s = document.createElement("i"); s.textContent = l; return s; })); if (e.children[3]) e.lastChild.remove(); if (under) e.append(under);
   }
   // The pressure from a day ago to two days on, small; the dot is now
   function trace(n) {
@@ -43,21 +44,27 @@
   }
   const cap = s => s.charAt(0).toUpperCase() + s.slice(1);
   const sea = l => () => { window.tropoSea.choose(l); T.pick("sea"); };
+  // What a place's forecasts have of a thing at a time: [how much, what else, which way it goes], or null. The Summary has these too
+  const NOW = {
+    wind({ air: a }, n) { const w = val(a, "speed", n), way = near(a, "way", n), g = val(a, "gust", n); return w === null ? null : [w < 2 ? "Calm" : knots(w), [w < 2 ? "" : "from the " + point(way), g === null ? "" : "gusts " + knots(Math.max(g, w))], w < 2 ? null : way + 180]; },
+    swell({ sea: s }, n) { const h = val(s, "swell", n), hw = near(s, "swell_way", n), e = val(s, "every", n), c = val(s, "chop", n); return h === null ? null : [say.metres(h), [(e === null ? "" : "every " + say.seconds(e) + ", ") + (hw === null ? "" : "from the " + point(hw)), c === null ? "" : "chop " + say.metres(c)], h < 0.1 || hw === null ? null : hw + 180]; },
+    rain({ air: a }, n) {
+      const r = sum(a, "rain", n, n + H), cl = val(a, "cloud", n); if (r === null) return null;
+      const wetAt = a.rain.findIndex((v, i) => v >= 0.2 && a.from + i * H > n + H), dryAt = r >= 0.1 ? a.rain.findIndex((v, i) => v !== null && v < 0.1 && a.from + i * H > n + H) : -1;
+      return [r < 0.1 ? "Dry" : r.toFixed(1) + "\u00a0mm/h", ["cloud " + Math.round(cl) + "\u00a0%", r >= 0.1 ? dryAt < 0 ? "" : "until about " + hour(a.from + dryAt * H) : wetAt < 0 ? "no rain forecast" : "rain from " + hour(a.from + (wetAt - 1) * H)], null];
+    },
+    tide(i, n) { const l = Tides.turns(i, n - 14 * H, n + 26 * H), k = l.findIndex(x => x.t > n), next = l.slice(k, k + 2); return [next[0].high ? "Rising" : "Falling", next.map(x => (x.high ? "High " : "Low ") + clockAt(x.t) + ", " + x.m.toFixed(1) + "\u00a0m"), next[0].high ? 0 : 180]; },
+  };
   function glance() {
-    const n = now(), a = D.air, s = D.sea;
-    const w = val(a, "speed", n), way = near(a, "way", n), g = val(a, "gust", n);
-    tile("wind", "Wind", w === null ? "–" : w < 2 ? "Calm" : knots(w), w === null ? [no("air")] : [w < 2 ? "" : "from the " + point(way), g === null ? "" : "gusts " + knots(Math.max(g, w))], w === null || w < 2 ? null : way + 180, () => T.pick("wind"));
-    const h = val(s, "swell", n), hw = near(s, "swell_way", n), e = val(s, "every", n), c = val(s, "chop", n);
-    tile("swell", "Swell", h === null ? "–" : say.metres(h), h === null ? [no("sea")] : [(e === null ? "" : "every " + say.seconds(e) + ", ") + (hw === null ? "" : "from the " + point(hw)), c === null ? "" : "chop " + say.metres(c)], h === null || h < 0.1 || hw === null ? null : hw + 180, sea("swell"));
+    const n = now(), a = D.air, s = D.sea, put = (k, name, q, kind, does) => tile(k, name, q ? q[0] : "–", q ? q[1] : [no(kind)], q ? q[2] : null, does);
+    put("wind", "Wind", NOW.wind(D, n), "air", () => T.pick("wind")); put("swell", "Swell", NOW.swell(D, n), "sea", sea("swell"));
     const v = val(s, "current", n), vw = near(s, "current_way", n);
     tile("current", "Current", v === null ? "–" : v < 0.1 ? "None" : knots(v), v === null ? [no("sea")] : [v < 0.1 || vw === null ? "" : "to the " + point(vw), "including the tide"], v === null || v < 0.1 ? null : vw, sea("current"));
-    const l = Tides.turns(at.i, n - 14 * H, n + 26 * H), k = l.findIndex(x => x.t > n), next = l.slice(k, k + 2), kind = T.kindText(T.tideKind(n));
-    tile("tide", "Tide", next[0].high ? "Rising" : "Falling", [...next.map(x => (x.high ? "High " : "Low ") + clockAt(x.t) + ", " + x.m.toFixed(1) + "\u00a0m"), kind.split(",")[0]], next[0].high ? 0 : 180, () => T.pick("tide"));
+    const [go, turns, to] = NOW.tide(at.i, n); tile("tide", "Tide", go, [...turns, T.kindText(T.tideKind(n)).split(",")[0]], to, () => T.pick("tide"));
     const c_ = val(s, "warm", n), gr = greenAt(at.sea), stir = most(s, "swell", n - 72 * H, n), wet = sum(a, "rain", n - 72 * H, n);
     const mud = murk(stir, wet);
     tile("water", "Water", c_ === null ? "–" : c_.toFixed(1) + "\u00a0°C", [c_ === null ? no("sea") : "", gr === null ? "" : cap(say.clearness(gr)), gr === null ? "" : "algae: " + say.algae(gr).split(",")[0], mud], null, sea(gr === null ? "warm" : "algae"));
-    const r = sum(a, "rain", n, n + H), cl = val(a, "cloud", n), wetAt = a && a.rain ? a.rain.findIndex((v, i) => v >= 0.2 && a.from + i * H > n + H) : -1, dryAt = a && a.rain && r >= 0.1 ? a.rain.findIndex((v, i) => v !== null && v < 0.1 && a.from + i * H > n + H) : -1;
-    tile("rain", "Rain and cloud", r === null ? "–" : r < 0.1 ? "Dry" : r.toFixed(1) + "\u00a0mm/h", r === null ? [no("air")] : ["cloud " + Math.round(cl) + "\u00a0%", r >= 0.1 ? dryAt < 0 ? "" : "until about " + hour(a.from + dryAt * H) : wetAt < 0 ? "no rain forecast" : "rain from " + hour(a.from + (wetAt - 1) * H)], null, () => T.pick("rain"));
+    put("rain", "Rain and cloud", NOW.rain(D, n), "air", () => T.pick("rain"));
     const p = val(a, "press", n), tr = trend(n);
     tile("press", "Air pressure", p === null ? "–" : Math.round(p) + "\u00a0hPa", p === null ? [no("air")] : tr ? [tr.words.toLowerCase(), (tr.d < 0 ? "−" : "+") + Math.abs(tr.d).toFixed(1) + " in 3 h"] : [], null, () => scrollToEl(press), null, trace(n));
     ring(n); moon(n, keyOf(n), () => T.pick("tide"));
@@ -72,7 +79,7 @@
   // the white mark is now. Once it is dark it is tomorrow's; and so it is on Tomorrow, with no mark
   const f24 = new Intl.DateTimeFormat("en-GB", { timeZone: "Pacific/Auckland", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }), turned = t => { const [h, m] = f24.format(t * 1000).split(":"); return (60 * h + Number(m) - 720) / 4; };
   function ring(n) {
-    let e = tiles.querySelector("[data-t=sun]"); if (!e) { e = make("<button class='ty ty-sun' data-t='sun'><small>Sun</small></button>"); e.onclick = () => day ? T.tideDays() : T.pick("tide"); tiles.append(e); }
+    let e = tiles.querySelector("[data-t=sun]"); if (!e) { e = make("<button class='ty ty-sun' data-t='sun'><small>Sun</small></button>"); e.firstChild.prepend(T.icon("sunset")); e.onclick = () => day ? T.tideDays() : T.pick("tide"); tiles.append(e); }
     const today = T.skyOn(keyOf(n), at.at), late = !!day || n > today.dusk, s = late ? T.skyOn(T.keyPlus(keyOf(n), 1), at.at) : today, a = day ? null : turned(n), key = [s.rise, s.set, late, a].join(); if (e.dataset.k === key) return; e.dataset.k = key;
     const R = 112, G = 0.8, p = (d, r) => (r * Math.sin(d * Math.PI / 180)).toFixed(2) + " " + (-r * Math.cos(d * Math.PI / 180)).toFixed(2), arc = (cls, from, to) => `<path class="${cls}" d="M${p(from + G, R)}A${R} ${R} 0 ${((to - from) % 360 + 360) % 360 - 2 * G > 180 ? 1 : 0} 1 ${p(to - G, R)}"/>`;
     const [dawn, rise, set, dusk] = [s.dawn, s.rise, s.set, s.dusk].map(t => turned(t + 30)), noon = turned((s.rise + s.set) / 2), short = t => sunAt(t).replace(/\s?[ap]m$/i, "");
@@ -130,7 +137,7 @@
     tile("tide", "Tide", "", [T.kindText(T.tideKind(noon)).split(",")[0]], null, () => T.tideDays(), rows);
     const c = val(s, "warm", noon), gr = greenAt(at.sea), seen = G ? dayText(keyOf(G.day)).replace(",", "") : "";
     tile("water", "Water", c === null ? "–" : c.toFixed(1) + "\u00a0°C", [c === null ? no("sea") : "", gr === null ? "" : cap(say.clearness(gr)) + ", as seen " + (/^\w+$/.test(seen) ? seen.toLowerCase() : seen), gr === null ? "" : "algae: " + say.algae(gr).split(",")[0], murk(most(s, "swell", noon - 72 * H, noon), sum(a, "rain", noon - 72 * H, noon))], null, go("sea", () => window.tropoSea.choose("warm")));
-    show("rain", "Rain, cloud and air", Q.rain, "air", () => scrollToEl(days));
+    show("rain", "Rain and air", Q.rain, "air", () => scrollToEl(days));
     const p = val(a, "press", noon), p0 = val(a, "press", hs[0]), p1 = val(a, "press", hs[hs.length - 1]);
     tile("press", "Air pressure", p === null ? "–" : unit(whole(p), "hPa"), p === null ? [no("air")] : p0 === null || p1 === null ? [] : [Math.abs(p1 - p0) < 1 ? "steady through the day" : (p1 < p0 ? "falling" : "rising") + ", " + whole(p0) + " to " + whole(p1)], null, () => { T.pick("today"); scrollToEl(press); }, null, p === null ? null : trace(noon));
     ring(now()); moon(now(), key, () => T.tideDays());
@@ -191,7 +198,7 @@
   const ROWS = [["wind", "Wind", "knots"], ["gust", "Gusts", "knots"], ["swell", "Swell", "m"], ["every", "Interval", "s"], ["chop", "Chop", "m"], ["current", "Current", "knots"], ["rain", "Rain", "mm"], ["cloud", "Cloud", "%"], ["press", "Pressure", "hPa"], ["temp", "Air", "°C"], ["warm", "Water", "°C"]];
   function table() {
     const n = now(), a = D.air, s = D.sea; if (!a && !s) { hid(days, true); return; } hid(days, false); txt(days.firstChild, day ? "Hour by hour" : "The week ahead");
-    const step = day ? H : 3 * H, WIDE = day ? 38 : 42, cols = [];
+    const step = day ? H : 3 * H, WIDE = 46, cols = [];
     if (day) { const k = T.keyPlus(keyOf(n), 1), z = T.dayFrom(T.keyPlus(k, 1)); for (let t = T.dayFrom(k); t < z; t += H) cols.push(t); }
     else { let t0 = Math.floor(n / H) * H; const h24 = t => Number(new Intl.DateTimeFormat("en-GB", { timeZone: "Pacific/Auckland", hour: "2-digit", hourCycle: "h23" }).format(t * 1000)); while (h24(t0) % 3) t0 -= H;
     const end = Math.max(a ? a.from + (a.press || a.speed || []).length * H : 0, s ? s.from + (s.swell || s.current || []).length * H : 0); for (let t = t0; t < end - 2 * H && cols.length < 60; t += 3 * H) cols.push(t); }
@@ -201,7 +208,7 @@
     const out = [], left = [], dayLine = line("ty-d"), hours = line("ty-h"); let i0 = 0;
     cols.forEach((t, i) => { if (i + 1 === cols.length || keyOf(cols[i + 1]) !== keyOf(t)) { const e = make("<b></b>"), n_ = i + 1 - i0; e.textContent = n_ > 2 ? dayText(keyOf(t)).replace(",", "") : n_ > 1 ? T.week(t) : ""; e.style.width = n_ * WIDE + "px"; dayLine.append(e); i0 = i + 1; } hours.append(cell(hourAt(t).replace(" ", "\u200a"))); });
     if (!day) { out.push(dayLine); left.push(make("<span class='ty-d'></span>")); } out.push(hours); left.push(make("<span class='ty-h'></span>"));
-    const wash = (f, top) => [colourAt(X.STEPS, f / top), inkOn(X.STEPS, f / top)], blue = v => v < 0.1 ? [null] : [`rgba(66, 150, 224, ${Math.min(0.95, 0.25 + v / 8).toFixed(2)})`, "#fff"], grey = v => [`rgba(190, 202, 210, ${(v / 100 * 0.55).toFixed(2)})`, v > 70 ? "#0c1216" : "#e6eee9"];
+    const wash = (f, top) => [colourAt(X.STEPS, f / top), inkOn(X.STEPS, f / top)], blue = v => v < 0.1 ? [null] : X.over([66, 150, 224], Math.min(0.95, 0.25 + v / 8)), grey = v => X.over([190, 202, 210], v / 100 * 0.55);
     const make_ = { wind: t => { const v = val(a, "speed", t), d = near(a, "way", t); return v === null ? null : cell(String(Math.round(v / KN)), ...wash(v, 120), v < 2 ? null : d + 180); }, gust: t => { const v = val(a, "gust", t); return v === null ? null : cell(String(Math.round(v / KN)), ...wash(v, 120)); },
       swell: t => { const v = val(s, "swell", t), d = near(s, "swell_way", t); return v === null ? null : cell(v.toFixed(1), ...wash(v, 6), d === null ? null : d + 180); }, every: t => { const v = val(s, "every", t); return v === null ? null : cell(String(Math.round(v))); },
       chop: t => { const v = val(s, "chop", t); return v === null ? null : cell(v.toFixed(1), ...wash(v, 3)); }, current: t => { const v = val(s, "current", t), d = near(s, "current_way", t); return v === null ? null : cell((v / KN).toFixed(1), ...wash(v, 3 * KN), d); },
@@ -279,5 +286,5 @@
   $("ty-pick").onclick = () => map(!opened); $("ty-shut").onclick = () => map(false); $("ty-here").onclick = () => Place.pick(null);
   addEventListener("resize", () => { if (ours() && at) { days.dataset.k = ""; paint(); } });
   PARTS.forEach((p, d) => T.put(p, { start: () => begin(d), stop() { clearTimeout(t); spot = null; } }));
-  window.tropoToday = { state: () => ({ day, at, D, J, Q, green: at && greenAt(at.sea), busy: asking, map: M }), paint, map };
+  window.tropoToday = { state: () => ({ day, at, D, J, Q, green: at && greenAt(at.sea), busy: asking, map: M }), paint, map, lib: { tile, NOW } };
 })();

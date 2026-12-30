@@ -82,7 +82,7 @@ class TestUnit(unittest.TestCase):
         """No radio attached: nothing of one anywhere, but what gets one attached"""
         o = self.seen(pg)
         self.assertEqual(sorted(o["more"]), sorted(LILY + ["Tablet", *own]))
-        self.assertEqual((o["messages"], o["photo"], o["pictures"], o["receive"], o["sum"]), ([], ["On Tropo Chat"], ["Camera"], False, ["GPS", "Weather"]), o)
+        self.assertEqual((o["messages"], o["photo"], o["pictures"], o["receive"], o["sum"]), ([], ["On Tropo Chat"], ["Camera"], False, ["GPS", "Kestrel"]), o)
         self.assertEqual((o["fold"], o["gps"][0], o["ask"], o["cable"]), (False, False, False, False), o)
         self.assertNotIn("The radio", o["gps"][1])
         self.assertEqual(pg.evaluate("msgSeg"), "chat")

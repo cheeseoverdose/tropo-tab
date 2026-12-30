@@ -19,6 +19,10 @@
     kes: '<path d="M10 14V5a2 2 0 0 1 4 0v9a4 4 0 1 1-4 0z"/><path d="M12 9v7"/>', tide: '<path d="M3 15c2 0 2-1.500 4.500-1.500S10 15 12 15s2.500-1.500 4.500-1.500S19 15 21 15M3 19.500c2 0 2-1.500 4.500-1.500s2.500 1.500 4.500 1.500 2.500-1.500 4.500-1.500 2.500 1.500 4.500 1.500M12 10.500V3M9 6l3-3 3 3"/>',
     sea: '<path d="M3 8c2 0 2-1.500 4.500-1.500S10 8 12 8s2.500-1.500 4.500-1.500S19 8 21 8M3 13c2 0 2-1.500 4.500-1.500S10 13 12 13s2.500-1.500 4.500-1.500S19 13 21 13M3 18c2 0 2-1.500 4.500-1.500S10 18 12 18s2.500-1.500 4.500-1.500S19 18 21 18"/>', fish: '<path d="M3 12c3-4.500 7.500-6 11.500-4.500 2 .8 3 1.800 3.900 2.900L21.500 7.500v9l-3.100-2.900c-.9 1.100-1.900 2.100-3.900 2.900C10.500 18 6 16.500 3 12zM8 11v.01"/>',
     sun: '<path d="M13.500 2.500L5 13.500h6l-1 8 8.500-11.500h-6z"/>', duct: '<circle cx="12" cy="10" r="1.700"/><path d="M12 12v9M8.500 21h7M8.600 13.400a4.800 4.800 0 0 1 0-6.800M15.400 6.600a4.800 4.800 0 0 1 0 6.800M5.800 16.200a8.800 8.800 0 0 1 0-12.400M18.200 3.800a8.800 8.800 0 0 1 0 12.400"/>' };
+  // ... and of what has none there
+  const MORE = { swell: ICONS.sea, current: '<path d="M4 8h12M12.500 4.500L16 8l-3.500 3.500M20 16H8M11.500 12.500L8 16l3.500 3.500"/>', water: '<path d="M12 3.500c3.500 4.200 5.500 7 5.500 10a5.500 5.500 0 0 1-11 0c0-3 2-5.800 5.500-10z"/>', press: '<path d="M4.800 17.500a8.500 8.500 0 1 1 14.400 0M12 13.500l3.800-4.800"/><circle cx="12" cy="13.500" r="1.200"/>',
+    moon: '<path d="M19.500 14.200A8 8 0 1 1 9.800 4.500a6.300 6.300 0 0 0 9.700 9.700z"/>', sunset: '<path d="M3 18.500h18M6.500 18.500a5.500 5.500 0 0 1 11 0M12 5v4M4.800 10.300l1.700 1.700M19.200 10.300l-1.700 1.700"/>' };
+  const icon = k => make(`<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">${MORE[k] || ICONS[k]}</svg>`);
   const PARTS = GROUPS.flatMap(([id, name, ...more]) => more.length ? more : [[id, name]]), groupOf = id => GROUPS.find(g => g[0] === id || g.slice(2).some(p => p[0] === id));
   const P = {};                         // what each does when it is opened and left: { start, stop }
   let part = PARTS.some(p => p[0] === kept("wx.part")) ? kept("wx.part") : "today", live = null, online = true, since = "";
@@ -62,7 +66,7 @@
   const seg = make("<div class='seg3' id='wx-seg' role='tablist'></div>"), sub = make("<div class='seg3' id='wx-sub' role='tablist'></div>"), kes = make("<div class='wx-part' id='wx-kes'></div>");
   kes.append(...sec.childNodes); sec.append(seg, sub);
   const tabButton = (id, name) => { const b = make("<button role='tab'></button>"); b.dataset.p = id; b.textContent = name; b.onclick = () => pick(id); return b; };
-  for (const [id, name] of GROUPS) { const b = tabButton(id, name); b.prepend(make(`<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">${ICONS[id]}</svg>`)); seg.append(b); }
+  for (const [id, name] of GROUPS) { const b = tabButton(id, name); b.prepend(icon(id)); seg.append(b); }
   for (const [id] of PARTS) sec.append(id === "kes" ? kes : make(`<div class="wx-part" id="wx-${id}"></div>`));
   seg.querySelector("[data-p=sun]").append(make("<span class='badge' id='wx-sunb' hidden>!</span>"));
   P.kes = {};
@@ -297,10 +301,11 @@
     C.playing = on => play.querySelector("path").setAttribute("d", on ? "M8 5v14M16 5v14" : "M8 5l11 7-11 7z");
     C.size = () => {
       const [x0, y0, x1, y1] = box_(), tall = (Y(y1) - Y(y0)) / (x1 - x0) / (o.merc ? 1 : Math.cos((y0 + y1) / 2 * Math.PI / 180)), most = innerWidth >= 1000 ? innerHeight - 170 : innerWidth > innerHeight ? innerHeight - 230 : innerHeight * (o.tall ? o.tall[C.view] : 0.62);
-      let w = card.clientWidth - (innerWidth >= 1000 ? 288 : 28); if (w * tall > most) w = Math.max(200, most / tall);
-      const k = Math.min(devicePixelRatio || 1, 1.5), a = Math.round(w * k), b = Math.round(w * tall * k);
+      const own = getComputedStyle(card); let w = card.clientWidth - parseFloat(own.paddingLeft) - parseFloat(own.paddingRight) - (innerWidth >= 1000 ? 260 : 0); if (w * tall > most) w = Math.max(200, most / tall);
+      const k = Math.min(devicePixelRatio || 1, 1.5), a = Math.floor(w * k), b = Math.round(w * tall * k);
       if (a === C.W && b === C.H) return false;
-      C.W = a; C.H = b; map.style.width = Math.round(w) + "px"; map.style.height = Math.round(w * tall) + "px";
+      // (a dot of the picture for a dot of the glass, or it is all a little soft)
+      C.W = a; C.H = b; map.style.width = (a / k).toFixed(3) + "px"; map.style.height = (b / k).toFixed(3) + "px";
       for (const c of map.querySelectorAll("canvas")) { c.width = a; c.height = b; }
       return true;
     };
@@ -438,7 +443,7 @@
   const RADAR_BY = () => note("Radar: ", link("RainViewer", "https://www.rainviewer.com/"), ", with MetService's radars. Coast: LINZ (CC BY 4.0) and Natural Earth.");
   P.rad = {}; P.wind = {}; P.sea = {}; P.today = {}; P.next = {};
   const onLand = p => coast && coast.land.some(r => { let inside = false; for (let i = 0, j = r.length - 2; i < r.length; j = i, i += 2) if ((r[i + 1] > p.lat) !== (r[j + 1] > p.lat) && p.lon < (r[j] - r[i]) * (p.lat - r[i + 1]) / (r[j + 1] - r[i + 1]) + r[i]) inside = !inside; return inside; });
-  window.tabWeather = { VIEWS, RADAR, RADAR_BY, api, make, kept, keep, note, link, chart, offline, said, clockAt, sunAt, hourAt, keyOf, keyPlus, dayText, week: t => fWeek.format(t * 1000), spot, mercY, now, online: () => online, live: () => live,
+  window.tabWeather = { icon, VIEWS, RADAR, RADAR_BY, api, make, kept, keep, note, link, chart, offline, said, clockAt, sunAt, hourAt, keyOf, keyPlus, dayText, week: t => fWeek.format(t * 1000), spot, mercY, now, online: () => online, live: () => live,
     towns: () => coast ? coast.towns : [], MAPS, Place, point, called, pick, picked: () => since, tideDays: () => P.tide.days(), coasts, onLand, tideKind, kindText, about, moonOn, moonPicture, skyOn, dayFrom,
     put(kind, does) { P[kind] = does; if (live === kind) does.start(); },
     plain() { sky("rad", Object.assign({}, RADAR, { alpha: 0.9, again: 240000, needs: "The radar needs the internet.", none: "The radar didn't load. Trying again in a minute.", slide: "Time of the picture",

@@ -81,7 +81,7 @@ final class Web extends WebView {
     Web(Activity a) {
         super(a);
         activity = a;
-        setBackgroundColor(Color.rgb(16, 20, 24));
+        setBackgroundColor(Color.rgb(11, 16, 20));
         WebSettings s = getSettings();
         s.setJavaScriptEnabled(true);
         s.setDomStorageEnabled(true);

@@ -61,7 +61,7 @@ public final class ViewActivity extends Activity {
             finish();
             return;
         }
-        int dark = Color.rgb(16, 20, 24);
+        int dark = Color.rgb(16, 23, 29);
         getWindow().setStatusBarColor(dark);
         getWindow().setNavigationBarColor(dark);
         LinearLayout all = new LinearLayout(this);
@@ -73,10 +73,10 @@ public final class ViewActivity extends Activity {
         back.setText("\u2039  Back");
         back.setTextSize(17);
         back.setAllCaps(false);
-        back.setTextColor(Color.rgb(102, 187, 106));
+        back.setTextColor(Color.rgb(79, 215, 157));
         back.setOnClickListener(v -> finish());
         TextView title = new TextView(this);
-        title.setTextColor(Color.rgb(230, 238, 233));
+        title.setTextColor(Color.rgb(241, 246, 244));
         title.setTextSize(17);
         title.setSingleLine();
         title.setPadding(dp(8), 0, dp(16), 0);

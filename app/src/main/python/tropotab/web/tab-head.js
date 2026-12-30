@@ -2,7 +2,7 @@
 // where the page puts its tabs down the side and two things beside each other (an 8-inch tablet is a little under that).
 (() => {
   "use strict";
-  const WIDE = 1080, meta = document.querySelector("meta[name=viewport]");
+  const WIDE = 1000, meta = document.querySelector("meta[name=viewport]");
   // (the screen's own shape, not the window's: the keyboard takes half of that)
   const fit = () => {
     const w = screen.width, h = screen.height, want = w > h && w >= 840 && w < WIDE ? "width=" + WIDE :

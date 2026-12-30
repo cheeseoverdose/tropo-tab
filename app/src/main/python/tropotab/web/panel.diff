@@ -5,11 +5,13 @@
 -  <h1 id="ttl">Summary</h1></div><span id="conn">connecting…</span></header>
 +  <h1 id="ttl">Summary</h1></div><span id="conn"></span></header>
  <main id="main">
-@@ -580,3 +580,3 @@
+@@ -580,4 +580,4 @@
        <a href="#" data-go="s-gps"><svg class="ic" viewBox="0 0 24 24"><rect x="7" y="7" width="10" height="14" rx="2"/><path d="M14 7V3M10 12h4M10 15h4"/></svg><span class="grow">Radio</span><span class="val" id="u-radio">–</span></a>
 -      <a href="#" data-go="s-gps"><svg class="ic" viewBox="0 0 24 24"><path d="M12 21s-6-5.5-6-11a6 6 0 0 1 12 0c0 5.5-6 11-6 11z"/><circle cx="12" cy="10" r="2.2"/></svg><span class="grow">GPS</span><span class="val" id="u-gps">–</span></a>
+-      <a href="#" data-go="s-wx"><svg class="ic" viewBox="0 0 24 24"><path d="M10 14V5a2 2 0 0 1 4 0v9a4 4 0 1 1-4 0z"/></svg><span class="grow">Weather</span><span class="val" id="u-wx">–</span></a>
 +      <a href="#" data-go="s-gps"><svg class="ic" viewBox="0 0 24 24"><path d="M12 21s-6-5.5-6-11a6 6 0 0 1 12 0c0 5.5-6 11-6 11z"/><circle cx="12" cy="10" r="2.2"/></svg><span class="grow">GPS</span><span class="val" id="u-gps">No position</span></a>
-       <a href="#" data-go="s-wx"><svg class="ic" viewBox="0 0 24 24"><path d="M10 14V5a2 2 0 0 1 4 0v9a4 4 0 1 1-4 0z"/></svg><span class="grow">Weather</span><span class="val" id="u-wx">–</span></a>
++      <a href="#" data-go="s-wx"><svg class="ic" viewBox="0 0 24 24"><path d="M10 14V5a2 2 0 0 1 4 0v9a4 4 0 1 1-4 0z"/></svg><span class="grow">Kestrel</span><span class="val" id="u-wx">–</span></a>
+       <a href="#" data-go="s-tlk" class="w-lily"><svg class="ic" viewBox="0 0 24 24"><circle cx="6" cy="12" r="2"/><circle cx="18" cy="12" r="2"/><path d="M8 12h8M10 8.5a6 6 0 0 1 4 0M10 15.5a6 6 0 0 0 4 0"/></svg><span class="grow">Link</span><span class="val" id="u-lnk">–</span></a>
 @@ -588,6 +588,6 @@
      <div class="card" id="u-newcard" hidden><h2>New</h2><div class="news" id="u-new"></div></div>
 -    <p class="note center" id="u-nonew" hidden style="margin:0 0 14px">Nothing new.</p>

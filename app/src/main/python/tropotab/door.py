@@ -20,12 +20,12 @@ TRIES, REST_S = 8, 60
 
 PAGE = """<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>Tropo Tab</title>
 <meta name="viewport" content="width=device-width, initial-scale=1"><style>
-body { margin:0; background:#101418; color:#e6eee9; font:17px/1.4 -apple-system, "Segoe UI", Roboto, sans-serif; }
+body { margin:0; background:#0b1014; color:#f1f6f4; font:17px/1.4 -apple-system, "Segoe UI", Roboto, sans-serif; }
 form { max-width:340px; margin:18vh auto 0; padding:0 20px; text-align:center; }
 input { font-size:30px; letter-spacing:.25em; text-align:center; width:100%%; box-sizing:border-box; padding:12px; border-radius:12px;
-  border:1px solid #2a323a; background:#1a2026; color:#e6eee9; margin:14px 0; }
-button { font:inherit; font-weight:600; width:100%%; padding:14px; border:0; border-radius:12px; background:#66bb6a; color:#0b1a0c; }
-p { color:#8a969e; } .bad { color:#ffb74d; }</style></head><body><form method="post" action="/tab/door">
+  border:1.5px solid #4a5d6c; background:#0f161c; color:#f1f6f4; margin:14px 0; }
+button { font:inherit; font-weight:600; width:100%%; padding:14px; border:0; border-radius:12px; background:#4fd79d; color:#04150d; }
+p { color:#aebbc4; } .bad { color:#ffc53d; }</style></head><body><form method="post" action="/tab/door">
 <h1>Tropo Tab</h1><p>%s</p><input name="code" inputmode="numeric" autocomplete="off" maxlength="6" autofocus>
 <button>Open</button></form></body></html>"""
 ASK = "Type the code from the tablet. It is in More &gt; Tablet, under Other devices."

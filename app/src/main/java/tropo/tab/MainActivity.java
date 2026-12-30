@@ -57,10 +57,10 @@ public final class MainActivity extends Activity {
         shown = new WeakReference<>(this);
         owner = Owner.has(this);
         Controls.turn(this);
-        getWindow().setStatusBarColor(Color.rgb(16, 20, 24));
-        getWindow().setNavigationBarColor(Color.rgb(16, 20, 24));
+        getWindow().setStatusBarColor(Color.rgb(11, 16, 20));                 // (as the page's own ground and its bar are: web/tab.css)
+        getWindow().setNavigationBarColor(Color.rgb(16, 23, 29));
         all = new FrameLayout(this);
-        all.setBackgroundColor(Color.rgb(16, 20, 24));
+        all.setBackgroundColor(Color.rgb(11, 16, 20));
         web = new Web(this);
         web.setVisibility(View.INVISIBLE);
         web.loaded = this::here;
@@ -167,12 +167,12 @@ public final class MainActivity extends Activity {
         start = new LinearLayout(this);
         start.setOrientation(LinearLayout.VERTICAL);
         start.setGravity(Gravity.CENTER);
-        TextView name = text(30, Color.rgb(230, 238, 233));
+        TextView name = text(30, Color.rgb(241, 246, 244));
         name.setText(R.string.app_name);
         round = new ProgressBar(this);
         round.setPadding(0, dp(18), 0, dp(12));
-        says = text(17, Color.rgb(154, 165, 160));
-        more = text(14, Color.rgb(154, 165, 160));
+        says = text(17, Color.rgb(174, 187, 196));
+        more = text(14, Color.rgb(174, 187, 196));
         more.setGravity(Gravity.START);
         more.setTextIsSelectable(true);
         ScrollView s = new ScrollView(this);

@@ -58,7 +58,7 @@ pictures. What is left is what gets one attached, *T-Beam by Bluetooth* and *Lil
 connect by Bluetooth, and all of its own comes back within seconds; it goes again 20 seconds after the plug is out, or a minute after Bluetooth has
 lost it. What came by radio is kept meanwhile: a line under Tropo Chat shows it, and what hasn't been read yet shows by itself.
 
-At the top of the **Summary** is the radio that is attached, and a button for each one the tablet can go with, with what is inside it (with none
+On the **Summary**, under the weather, is the radio that is attached, and a button for each one the tablet can go with, with what is inside it (with none
 attached that is a row: *Radio, Not attached*, which opens):
 
 | Button | The radio inside | What it shows |
@@ -113,6 +113,7 @@ is different here:
 | A USB or Pi camera | The tablet's own, back or front; what it sees is on the Camera page for as long as that is open |
 | Maps loaded from the T-Deck's card in a reader | The T-Deck's card in the tablet's slot: the sea-floor map whole, and the aerial photos as close in as the tablet has room for: always to zoom 13 (some 15 m to a dot), and each zoom after it, four times the one before, while 2.5 GB stay free. On the map they stay however close one goes, soft beyond what there is |
 | The 3D sea floor | The same map, fetched once over Wi-Fi (278 MB) and kept, opening at Whitianga. It is drawn in a way the tablet's chip can keep up with: each square of the ground painted once, and only shown while the map moves (`web/sea3d-light.js`). The foot of **Layers** says how fast that goes. It has fewer numbers on it than the Pi's: a depth over 50 m, and a pinnacle or a reef whose top is deeper than 60, only when it is zoomed right in, to about a kilometre across |
+| The Summary: the radio, GPS and what is new | It begins with what one wants to know before going out: the wind, the swell and the rain now, the tide, the day's fishing and the sun, for the place that Weather is set to. Each leads to its page. With no internet it has the last forecast for as long as that reaches, and what the tablet works out by itself |
 | **More > Weather station** | **Weather**, on the bar: the Kestrel and more, [below](#the-weather) |
 | | **Web**, on the bar: the tablet's own web browser. It opens over Tropo, with what was open in it; the tablet's Home button brings Tropo back where it has the tablet to itself. (With Tropo in front it goes to the Summary, from the 3D map too) |
 | Updates itself from GitHub | The same, through Android's installer |
@@ -153,7 +154,7 @@ None of this leaves the tablet, but for what you send by radio yourself.
 | **Sea** | a map of the swell (its height, where it comes from, the interval), of the chop, of the current and where it goes, of the water's temperature: five days of each; and of how much algae is in the water, with how clear it is | Météo-France's and others' forecasts by way of [Open-Meteo](https://open-meteo.com/); the algae from [NOAA CoastWatch](https://coastwatch.noaa.gov/)'s satellites |
 | **Tides** | the next high and low, the sea's height now and through the day ahead (a finger on the curve reads it off), springs or neaps; dawn, sunrise, sunset and dusk, the moon, and the highs and lows of any day | worked out on the tablet with no internet, for 269 places round New Zealand, from LINZ's tide tables (87 of them, 1.4 minutes and 3.3 cm off those on the whole) and its Nautical Almanac of 2026-27; sun and moon to a minute or two. Not for navigation |
 | **Rain** | **Radar**: rain over Coromandel and the Bay of Plenty, the North Island or New Zealand, over a simple map: the last two hours and an hour ahead, moving smoothly. **Satellite**: cloud over the same, the last three hours, every half hour, by day and by night | MetService's radars, by way of [RainViewer](https://www.rainviewer.com/), and the way on from there worked out on the tablet; Japan's Himawari, by NASA's [GIBS](https://www.earthdata.nasa.gov/gibs) |
-| **Fishing** | an almanac: how good a day is, one fish to five, and its best times, each with the wind and the swell then; a month at a time to pick a day from; what is caught in that month on eight stretches of the Coromandel's and the Bay of Plenty's coast, with where and how; and where nobody may fish: [more](#the-fishing-almanac) | worked out on the tablet with no internet, but for the wind and the swell |
+| **Fishing** | an almanac: how good a day is, one fish to five, and its best times, each with the wind and the swell then; a month at a time to pick a day from; what is caught in that month on eight stretches of the Coromandel's and the Bay of Plenty's coast, each fish with a photo, its size and daily limits, where and how, and how heavy; and where nobody may fish: [more](#the-fishing-almanac) | worked out on the tablet with no internet, but for the wind and the swell |
 | **Solar** | storms of the sun's, now and for three days ahead, with what they do to GPS and to HF radio | [NOAA's Space Weather Prediction Center](https://www.swpc.noaa.gov/) |
 | **Ducting** | how far VHF and UHF may carry, in forecast maps for six days and the past week's; a tap on the map is the next one | William R. Hepburn's [DX Info Centre](https://www.dxinfocentre.com/tropo_aus.html), only once it is switched on |
 | **Kestrel** | what the DROP by itself says of the weather to come: a headline, rain, wind, how sure it is and why; its readings now and of the last 24 hours; and the connection to it, to stop for the Kestrel's own app | the DROP, by the tablet's Bluetooth: no internet |
@@ -243,8 +244,11 @@ notice comes, both are to be changed, and the date that the page shows.
 
 **How heavy a fish is**: what people kept in 2022-23 weighed on the whole, and what a fish of a given length weighs, are from
 [Fisheries New Zealand's survey](https://www.mpi.govt.nz/dmsdocument/64284-FAR-202428-Mean-weight-estimates-for-recreational-fisheries-in-2022-23) (kingfish by length: their
-[stock report](https://fs.fish.govt.nz/Doc/25202/39%20KIN%202022.pdf.ashx)); the heaviest are the [records](https://mbgfc.co.nz/records/) of Whitianga's club. The names are from
-the same reports, Fisheries New Zealand's [field guide](https://fs.fish.govt.nz/Doc/22896/AEBR_69.pdf.ashx) and Te Ara. There are no pictures of them yet: they are to be photographs, and free ones.
+[stock report](https://fs.fish.govt.nz/Doc/25202/39%20KIN%202022.pdf.ashx)); the heaviest are the [records](https://mbgfc.co.nz/records/) of Whitianga's club.
+
+**The fish go by what they are called here**, as the club at Whitianga writes them in its list, with the Māori name and others beside it (Fisheries New Zealand's
+[field guide](https://fs.fish.govt.nz/Doc/22896/AEBR_69.pdf.ashx), Te Ara). Each has a photograph, never a drawing: free ones of Wikimedia Commons, cut to the fish, and under the large one whose it is
+and its licence. [THIRD-PARTY.md](THIRD-PARTY.md#the-photographs-of-the-fish) lists them all.
 
 **What is caught where, and when** (`web/fish.json`) is put together by hand, from the Mercury Bay Game Fishing Club's
 [catch of 2024-25](https://mbgfc.co.nz/wp-content/uploads/2026/03/LOWRES-MBGFC-2025-COMPLETE.pdf), Fisheries New Zealand's gamefish tagging
@@ -287,10 +291,10 @@ What Linux gives the Pi, and Android doesn't, has a stand-in in `app/src/main/py
 | the camera programs | `Cam.java`, `camera.py` |
 | nothing | the door: only the app's own window, or a device with the code, gets an answer (`door.py`) |
 
-The page is the Pi's too: `page.py` puts "the tablet" where it says "the Pi", `web/panel.diff` writes most of its words anew and puts the pages
-under More in three groups, and `web/tab.js` and `web/tab.css` add the tablet's own cards and fit it to the screen. To change the page's words:
+The page is the Pi's too: `page.py` puts "the tablet" where it says "the Pi" and gives its colours names, `web/panel.diff` writes most of its words anew and puts the pages
+under More in three groups, and `web/tab.js` and `web/tab.css` add the tablet's own cards and [its look](#how-it-looks). To change the page's words:
 `tools/page_diff.py take page.html` writes it out as the tablet has it, and once that is edited `tools/page_diff.py make page.html` makes the diff of it. `web/tab-unit.js` is the switch between the radios: whose each page is stands in a table
-at its top, and another radio is a line there. `web/tab-weather.js` is the Weather tab, with `web/tab-today.js` for its first page, `web/tab-field.js` for the maps of the wind and the sea
+at its top, and another radio is a line there. `web/tab-weather.js` is the Weather tab, with `web/tab-today.js` for its first page and `web/tab-front.js` for what of it is on the Summary, `web/tab-field.js` for the maps of the wind and the sea
 (`tab-wind.js` and `tab-sea.js` say what is on them), `web/tab-rain.js` for the radar and `web/tab-fish.js` for the almanac (`web/bites.js` has its sums); `weather.py` and `fields.py` are what it asks of the internet, `web/sunmoon.js` works out the sun and the moon, and
 `web/tides.js` the tides, [Tropo Deck](https://github.com/cheeseoverdose/tropo-deck)'s in JavaScript; `tools/weather_data.js` makes the data
 that comes with them. A change over there that `page.py` no longer finds, or under which a piece of the diff no longer fits, fails
@@ -314,6 +318,18 @@ that moves with the map until the next is there. The nearest come first, and unt
 stands in for it. `tests/test_map.py` holds the two maps against each other in every layer; a browser that can't do it has the Pi's.
 
 To take a newer Tropo Pi: `git -C tropo-pi pull origin main`, run the tests, commit.
+
+### How it looks
+
+The colours are at the top of `web/tab.css`, each with a name for what it is for, and nothing else says a colour outright that has a use:
+
+- **What is read, what is pressed and what is chosen look different.** A card holds what is read. A button has a face and an edge. A choice is made in a darker well, with what is chosen filled and
+  ringed; tabs are one well for all of them, the open one filled and underlined. The one thing that matters most on a page is in green, and what can't be undone in red. What can't be pressed now has no face, only its outline, and is still readable.
+- **Words stand out from what is behind them**: 4.5 to 1 everywhere, which is what the web's own rules ask, and 7 to 1 for most of it, which a screen in daylight needs. The smallest are 12.5 px.
+- **What a finger presses is 44 px high at the least**, some 7 mm on the tablet, and most of it 48 or more.
+- **Good, watch and bad** are green, amber and red that colour-blind eyes tell apart too, and never the only sign: a word stands with each.
+
+`tests/test_look.py` measures all of that on every page, upright and on its side. The 3D sea floor is a page of its own and has the same look from `web/sea3d.css`.
 
 ### Building
 
@@ -344,6 +360,7 @@ python3 tests/run_here.py --firmware ../tropo      # the page, at the address it
 | `tests/pi_suite.py` | Tropo Pi's own tests, on the stand-ins |
 | `tests/test_words.py` | that nothing on the page still says "the Pi" |
 | `tests/test_page.py` | the page in Chrome, as a finger uses it: the bar, the camera, Tropo Chat with a pretend P4, a T-Deck's card loaded and both its maps then on the map, the 3D sea floor against the Pi's picture of it, its reading in C against the Pi's |
+| `tests/test_look.py` | how all the pages look, measured, upright and on their side: every word against what is behind it, how large what one presses is, nothing wider than the screen, and the colours that say good, watch and bad as colour-blind eyes see them |
 | `tests/test_map.py` | the flat maps as the tablet draws them against the Pi's own drawing, near and far in every layer; dragged, pinched, the chip taken away and given back; and the C by itself, against the JavaScript and the Python it takes the place of |
 | `tests/test_position.py` | where you are when no radio says: the tablet's own receiver, a phone's sentences over a network, and which goes first |
 | `tests/test_weather.py` | the tides against LINZ's own tables, and all that is asked of NOAA, RainViewer, Rainbow Weather, NASA and the DX Info Centre, of pretend ones (`pretend_weather.py`) that answer as those do; and in `rain_try.js` how the radar's pictures are worked on |

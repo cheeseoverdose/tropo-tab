@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="dark">#101418</color>
-    <color name="green">#66BB6A</color>
+    <color name="dark">#0B1014</color>
+    <color name="green">#4FD79D</color>
     <style name="Tab" parent="android:Theme.Material.NoActionBar">
         <item name="android:colorAccent">@color/green</item>
         <item name="android:colorPrimary">@color/dark</item>

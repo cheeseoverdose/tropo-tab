@@ -136,7 +136,7 @@ def works(d, radio):
         print("%6.1f s  %s" % (time.monotonic() - t0, name), flush=True)
     t0 = time.monotonic()
     assert "<title>Tropo Tab</title>" in d.ask("/", raw=True).decode()
-    for path in ("/tab.js", "/tab.css", "/map.js", "/3d", "/3d/app.js", "/icon.png", "/maps/north-island.topo"):
+    for path in ("/tab.js", "/tab.css", "/map.js", "/3d", "/3d/app.js", "/sea3d.css", "/icon.png", "/fish.json", "/fish/snapper.webp", "/maps/north-island.topo"):
         assert len(d.ask(path, raw=True)) > 100, path
     v = d.ask("/api/tab")
     step("the page; %s, Android %s, %s" % (v["about"]["model"], v["about"]["android"], v["about"]["abi"]))
