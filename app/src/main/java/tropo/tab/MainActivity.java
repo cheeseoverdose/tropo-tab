@@ -12,6 +12,7 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.SystemClock;
 import android.view.Gravity;
 import android.view.View;
 import android.view.WindowInsets;
@@ -45,6 +46,8 @@ public final class MainActivity extends Activity {
     private Button one, two, three;
     private String at;
     private boolean here, anyway, owner;
+    /** Since when it is in front; 0 while another window covers it, or the screen is off */
+    private long since;
 
     @Override
     protected void onCreate(Bundle kept) {
@@ -129,6 +132,16 @@ public final class MainActivity extends Activity {
         super.onNewIntent(i);
         setIntent(i);
         came(i);
+        // The Home button, with Tropo in front already. (From Android's settings or the web browser it brings Tropo back as it was
+        // left: it has come to the front just now then, or is about to)
+        if (since != 0 && SystemClock.uptimeMillis() - since > 700 && here && i.hasCategory(Intent.CATEGORY_HOME)) home();
+    }
+
+    /** The Summary, from wherever the page is. The 3D map is a page of its own, with no bar to get there by */
+    private void home() {
+        String u = String.valueOf(web.getUrl());
+        if (u.equals(at) || u.startsWith(at + "/#") || u.equals(at + "/") || u.startsWith(at + "/?")) web.js("tropoTab.home()");
+        else web.home(at + "/#sum");
     }
 
     // --- Until the panel answers ----------------------------------------------------------------------------------------------
@@ -293,6 +306,7 @@ public final class MainActivity extends Activity {
     @Override
     protected void onStart() {
         super.onStart();
+        since = SystemClock.uptimeMillis();
         PanelService.seen(true);
         if (!PanelService.on()) {               // it had stopped by itself, with nothing to do
             again();
@@ -305,6 +319,7 @@ public final class MainActivity extends Activity {
 
     @Override
     protected void onStop() {
+        since = 0;
         PanelService.seen(ViewActivity.visible());
         if (here) web.js("tropoTab.shown(false)");
         super.onStop();

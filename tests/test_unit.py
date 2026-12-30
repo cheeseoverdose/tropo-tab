@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 # test_unit.py - the switch at the top of the Summary (web/tab-unit.js), as a finger uses it: a button for each unit with the
-# radio that is inside it; Auto going by what is plugged into the tablet; each unit's own pages and settings, and no other's; and
+# radio that is inside it; Auto going by what is plugged into the tablet; each unit's own pages and settings, and no other's; with
+# no radio attached none of all that, on any page; and
 # a T-Beam Supreme's settings, link and messages through the page, and a T-Display P4's, whose port is another kind. Those two are
 # Tropo Pi's stand-ins for them (its tests/fake_lily.py), the DM-32UV RadioFoundry's simulated one where a Tropo checkout has it
 # built (RFOUNDRY_CHECKOUT).
@@ -17,12 +18,11 @@ import fake_lily
 
 FIRMWARE = os.environ.get("RFOUNDRY_CHECKOUT", os.path.join(tp.TOP, "..", "tropo"))
 DM32 = os.access(os.path.join(FIRMWARE, "tests", "host", "navSim"), os.X_OK)
-UNITS = {"Auto": "whichever is connected", "DM-32UV": "2 m + 70 cm, FM and DMR", "T-Beam Supreme": "SX1262, 865 MHz", "T-Deck": "SX1262, 865 MHz",
+UNITS = {"Auto": "whichever is attached", "DM-32UV": "2 m + 70 cm, FM and DMR", "T-Beam Supreme": "SX1262, 865 MHz", "T-Deck": "SX1262, 865 MHz",
          "T-Display P4": "SX1262, 433 MHz", "All": "show everything"}
-ANY = ["Band plans", "APRS", "Packet radio", "Mail", "Tablet"]           # whichever it is, and with none
+ANY = ["Band plans", "APRS", "Packet radio", "Mail", "Tablet"]           # whichever it is
 LILY = ["T-Beam by Bluetooth", "LilyGO firmware"]                  # a LilyGO radio's, and with none: what connects one, and what puts Tropo on it
-NO_RADIO = ["Repeater maps", "Satellites", "Callsign", "Headset jack"]            # a DM-32UV's, that do without one too
-OWN = ["DMR data", "DM-32UV firmware", "Codeplug", "Codeplug backups"]                                  # nobody else's
+OWN = ["Repeater maps", "Satellites", "Callsign", "Headset jack", "DMR data", "DM-32UV firmware", "Codeplug", "Codeplug backups"]                 # a DM-32UV's, nobody else's
 # What can be seen: More's rows, the tabs of Messages, the ways to send a photo, the cards of Pictures; and the headings with nothing under them
 SEEN = """() => {
   const was = cur, seen = e => e.offsetParent !== null, name = e => e.innerText.trim().split("\\n")[0], o = {};
@@ -30,7 +30,9 @@ SEEN = """() => {
   o.bare = [...document.querySelectorAll("#s-more h3")].filter(h => seen(h) && ![...h.nextElementSibling.querySelectorAll("[data-go]")].some(seen)).length;
   go("s-msg"); o.messages = [...document.querySelectorAll("#m-seg button")].filter(seen).map(name);
   go("s-cam"); $("cam-pick").hidden = false; o.photo = [...document.querySelectorAll(".cam-send button")].filter(seen).map(name); $("cam-pick").hidden = true;
-  go("s-pics"); o.pictures = [...document.querySelectorAll("#s-pics button[data-go], #s-pics .card h2")].filter(seen).map(name);
+  go("s-pics"); o.pictures = [...document.querySelectorAll("#s-pics button[data-go], #s-pics .card h2")].filter(seen).map(name); o.receive = seen($("rx-on"));
+  go("s-sum"); o.sum = [...document.querySelectorAll("#s-sum .rows .grow")].filter(seen).map(name); o.fold = $("tab-unit-f").open && !seen($("tab-unit-v"));
+  go("s-gps"); o.gps = [seen($("g-state")), [...document.querySelectorAll("#gp-rows .tab-row span:first-child")].map(e => e.firstChild.data)]; go("s-cam"); o.ask = seen($("cam-ask")); go("s-pi"); o.cable = seen($("tab-cables"));
   go(was); o.title = $("s-tlk").dataset.title; return o; }"""
 
 
@@ -55,9 +57,11 @@ class TestUnit(unittest.TestCase):
             return {tuple(x.split()[1:]) for x in f if x.split()[0] == port}
 
     def note(self, pg, says, s=40):
-        self.until(pg, "document.getElementById('tab-unit-note').innerText.includes(%r)" % says, s)
+        self.until(pg, "document.getElementById('tab-unit-note').textContent.includes(%r)" % says, s)
 
     def pick(self, pg, name):
+        if not pg.evaluate("document.getElementById('tab-unit-f').open"):
+            pg.locator("#tab-unit-f > summary").tap()
         pg.locator("#tab-unit button", has=pg.locator("b", has_text=name)).first.tap()
 
     def seen(self, pg):
@@ -72,6 +76,16 @@ class TestUnit(unittest.TestCase):
         photo = (*photo, "On Tropo Chat")       # (with any radio, and with none)
         self.assertEqual([[p for p in photo if x.startswith(p)] for x in o["photo"]], [[p] for p in photo], o["photo"])
         self.assertEqual([x.upper() for x in o["pictures"]], [x.upper() for x in pictures])
+        self.assertEqual((o["fold"], "Radio" in o["sum"], o["gps"][0], o["ask"]), (True, True, True, True))
+
+    def none(self, pg, own=()):
+        """No radio attached: nothing of one anywhere, but what gets one attached"""
+        o = self.seen(pg)
+        self.assertEqual(sorted(o["more"]), sorted(LILY + ["Tablet", *own]))
+        self.assertEqual((o["messages"], o["photo"], o["pictures"], o["receive"], o["sum"]), ([], ["On Tropo Chat"], ["Camera"], False, ["GPS", "Weather"]), o)
+        self.assertEqual((o["fold"], o["gps"][0], o["ask"], o["cable"]), (False, False, False, False), o)
+        self.assertNotIn("The radio", o["gps"][1])
+        self.assertEqual(pg.evaluate("msgSeg"), "chat")
 
     SSTV = ("Send a picture", "Camera", "Sent and received")
     ALL_WAYS = ("As SSTV", "Over DMR data", "Over the", "In an email")
@@ -80,7 +94,10 @@ class TestUnit(unittest.TestCase):
         h = self.tablet()
         for size in ((601, 893), (962, 532), (360, 740)):
             pg, bad = self.page(h, "/", size=size)
-            self.note(pg, "No radio is connected")
+            self.note(pg, "No radio is attached")
+            row = pg.locator("#tab-unit-f > summary")                               # a row that opens
+            self.assertEqual((row.inner_text().split(), pg.locator("#tab-unit .tab-units").is_visible()), (["Radio", "Not", "attached"], False))
+            row.tap()
             b = pg.evaluate("[...document.querySelectorAll('#tab-unit .tab-units button')].map(b => [b.querySelector('b').innerText, b.querySelector('small').innerText, "
                             "[...b.children].every(c => c.scrollWidth <= b.clientWidth) && b.scrollWidth <= b.clientWidth, b.getBoundingClientRect().height])")
             self.assertEqual({x[0]: x[1] for x in b}, UNITS)
@@ -89,15 +106,15 @@ class TestUnit(unittest.TestCase):
             self.assertEqual(bad, [])
 
     def test_no_radio(self):
-        """Nothing plugged in: what does without a radio, or is the same with any; and each unit's pages to look at"""
+        """Nothing attached: nothing of a radio on any page; and each unit's pages to look at, if one picks it"""
         h = self.tablet()
         pg, bad = self.page(h, "/")
-        self.note(pg, "No radio is connected")
-        self.its(self.seen(pg), ANY + NO_RADIO + LILY, "Radio link", photo=("As SSTV", "Over the", "In an email"), pictures=self.SSTV)
+        self.note(pg, "No radio is attached")
+        self.none(pg)
         for name, link in (("T-Beam Supreme", "865 MHz link"), ("T-Deck", "865 MHz link"), ("T-Display P4", "70 cm link")):
             self.pick(pg, name)
             self.its(self.seen(pg), ANY + [name] + LILY, link)
-            self.assertEqual(h.ask("/api/tab")[1]["set"]["unit"], {"T-Beam Supreme": "tbeam", "T-Deck": "tdeck", "T-Display P4": "p4"}[name])
+            self.assertEqual(h.ask("/api/tab")[1]["set"]["radios"], "auto")
         self.note(pg, "Use the USB-C socket farther from its headphone socket")
         for name, says in (("T-Display P4", "farther from its headphone socket to see and change its settings"), ("T-Deck", "can't be controlled from the tablet yet")):
             self.pick(pg, name)
@@ -108,12 +125,55 @@ class TestUnit(unittest.TestCase):
             pg.evaluate("go('s-sum')")
         self.note(pg, "can't be controlled from the tablet yet")
         self.pick(pg, "DM-32UV")
-        self.its(self.seen(pg), ANY + NO_RADIO + OWN, "70 cm link", ("APRS", "Mail", "Voice", "Tropo Chat"), self.ALL_WAYS, self.SSTV)
-        self.pick(pg, "All")
-        self.its(self.seen(pg), ANY + NO_RADIO + OWN + ["LilyGO radio"] + LILY, "Radio link", ("APRS", "Mail", "Voice", "Tropo Chat"), self.ALL_WAYS, self.SSTV + ("By radio",))
-        # Kept, for the next time it is opened
+        self.its(self.seen(pg), ANY + OWN, "70 cm link", ("APRS", "Mail", "Voice", "Tropo Chat"), self.ALL_WAYS, self.SSTV)
+        self.pick(pg, "Auto")
+        self.none(pg)
+        # One that is picked isn't there the next time it is opened, and All is
+        self.pick(pg, "DM-32UV")
         pg.reload()
-        self.until(pg, "document.querySelector('#tab-unit button.on') && document.querySelector('#tab-unit button.on b').innerText === 'All'")
+        self.until(pg, "document.querySelector('#tab-unit button.on') && document.querySelector('#tab-unit button.on b').textContent === 'Auto' && !!S")
+        self.none(pg)
+        self.pick(pg, "All")
+        everything = ANY + OWN + ["LilyGO radio"] + LILY, "Radio link", ("APRS", "Mail", "Voice", "Tropo Chat"), self.ALL_WAYS, self.SSTV + ("By radio",)
+        self.its(self.seen(pg), *everything)
+        end = time.monotonic() + 15
+        while h.ask("/api/tab")[1]["set"]["radios"] != "all" and time.monotonic() < end:
+            time.sleep(0.2)
+        pg.reload()
+        self.until(pg, "document.querySelector('#tab-unit button.on') && document.querySelector('#tab-unit button.on b').textContent === 'All' && !!S")
+        self.its(self.seen(pg), *everything)
+        self.assertEqual(bad, [])
+
+    def test_what_is_kept(self):
+        """With no radio, what came by radio is kept: a line under Tropo Chat says so and shows it; what is new shows by itself, and goes once it is read"""
+        h = self.tablet()
+        pg, bad = self.page(h, "/")
+        self.note(pg, "No radio is attached")
+        pg.locator("nav button[data-s=s-msg]").tap()
+        self.until(pg, "document.getElementById('m-chat').offsetParent !== null")
+        time.sleep(1)
+        self.assertFalse(pg.locator("#tab-kept").is_visible())                      # (nothing is)
+        self.assertEqual(h.ask("/api/packet/aprs", {"to": "ZL2XYZ-9", "text": "Back at six"})[0], 200)
+        pg.evaluate("go('s-sum')")
+        pg.locator("nav button[data-s=s-msg]").tap()
+        self.until(pg, "document.getElementById('tab-kept').offsetParent !== null", 15)
+        if os.environ.get("KEEP"):
+            pg.screenshot(path=os.path.join(os.environ["KEEP"], "unit-kept.png"))
+        pg.locator("#tab-kept a").tap()
+        self.until(pg, "document.getElementById('k-clist').innerText.includes('ZL2XYZ-9')", 15)
+        seen = "[...document.querySelectorAll('#m-seg button')].filter(e => e.offsetParent !== null).map(e => e.dataset.m)"
+        self.assertEqual(pg.evaluate(seen), ["aprs", "mail", "voice", "chat"])
+        pg.evaluate("go('s-sum')")
+        pg.locator("nav button[data-s=s-msg]").tap()
+        self.assertEqual(pg.evaluate("[%s, msgSeg]" % seen), [[], "chat"])            # (once: the next time it is as before)
+        # One that has just come, and isn't read: it has its tab, until it is
+        pg.evaluate("document.getElementById('m-b-aprs').hidden = false; go('s-sum'); drawKind(S)")
+        pg.evaluate("go('s-msg'); mSeg('aprs')")
+        self.assertEqual(pg.evaluate(seen), ["aprs", "chat"])
+        pg.evaluate("document.getElementById('m-b-aprs').hidden = true; drawKind(S)")
+        self.assertEqual(pg.evaluate("[%s, msgSeg]" % seen), [["aprs", "chat"], "aprs"])       # not from under who reads it
+        pg.evaluate("go('s-sum'); go('s-msg')")
+        self.assertEqual(pg.evaluate("[%s, msgSeg]" % seen), [[], "chat"])
         self.assertEqual(bad, [])
 
     def test_a_slow_start(self):
@@ -124,13 +184,14 @@ class TestUnit(unittest.TestCase):
             pg.route("**/tab-boards.js", lambda r: (time.sleep(3), r.continue_()))
         pg, bad = self.page(h, "/", before=late)
         self.until(pg, "document.readyState === 'complete' && !!S", 30)
-        self.its(self.seen(pg), ANY + NO_RADIO + LILY, "Radio link", photo=("As SSTV", "Over the", "In an email"), pictures=self.SSTV)
+        self.none(pg)
         self.assertEqual(bad, [])
 
     def test_a_t_beam_plugged_in(self):
         h = self.tablet()
         pg, bad = self.page(h, "/")
-        self.note(pg, "No radio is connected")
+        self.note(pg, "No radio is attached")
+        self.none(pg)
         r, usb = self.lily()
         h.given(usb=[usb])
         self.note(pg, "The T-Beam Supreme is connected")
@@ -165,13 +226,23 @@ class TestUnit(unittest.TestCase):
         self.until(pg, "document.getElementById('t-list').innerText.includes('has it')")
         r.came("ZL2XYZ-9", 5, "Kettle's on".encode())
         self.until(pg, "document.getElementById('t-list').innerText.includes(\"Kettle's on\")")
-        # Unplugged: what is a T-Beam's goes, after a while (a plug that is moved isn't unplugged)
+        # Unplugged, with another's pages picked: all of it goes, after a while (a plug that is moved isn't unplugged), but not the page from under who is typing
+        pg.evaluate("go('s-sum')")
+        self.pick(pg, "T-Deck")
         pg.evaluate("go('s-lily')")
         h.given(usb=[])
         time.sleep(5)
-        self.assertEqual(pg.evaluate("cur"), "s-lily")
-        self.until(pg, "cur === 's-sum'", 40)
-        self.note(pg, "No radio is connected")
+        self.assertEqual(pg.evaluate("[cur, tropoUnit.none()]"), ["s-lily", False])
+        pg.evaluate("go('s-tlk')")
+        pg.locator("#t-text").tap()
+        pg.locator("#t-text").fill("Almost th")
+        self.until(pg, "tropoUnit.none()", 40)
+        time.sleep(4)
+        self.assertEqual(pg.evaluate("cur"), "s-tlk")
+        pg.evaluate("document.activeElement.blur()")
+        self.until(pg, "cur === 's-sum'", 10)
+        self.note(pg, "No radio is attached")
+        self.none(pg)
         self.assertEqual(bad, [])
 
     def test_a_p4_plugged_in(self):
@@ -179,7 +250,7 @@ class TestUnit(unittest.TestCase):
         has what only it has"""
         h = self.tablet()
         pg, bad = self.page(h, "/")
-        self.note(pg, "No radio is connected")
+        self.note(pg, "No radio is attached")
         r, usb = self.p4()
         h.given(usb=[usb])
         self.note(pg, "The T-Display P4 is connected")
@@ -235,17 +306,17 @@ class TestUnit(unittest.TestCase):
         h = self.tablet(usb=[{"name": dm.port}])
         pg, bad = self.page(h, "/")
         self.note(pg, "The DM-32UV is connected")
-        self.its(self.seen(pg), ANY + NO_RADIO + OWN, "70 cm link", ("APRS", "Mail", "Voice", "Tropo Chat"), self.ALL_WAYS, self.SSTV)
+        self.its(self.seen(pg), ANY + OWN, "70 cm link", ("APRS", "Mail", "Voice", "Tropo Chat"), self.ALL_WAYS, self.SSTV)
         pg.evaluate("go('s-fw')")
         r, usb = self.lily()
         h.given(usb=[usb])
         self.until(pg, "cur === 's-sum'", 40)
         self.note(pg, "The T-Beam Supreme is connected")
         self.its(self.seen(pg), ANY + ["T-Beam Supreme"] + LILY, "865 MHz link")
-        # One picked by hand stays, whatever is on the cable, and it says which that is
+        # One picked by hand stays while one is on the cable, whichever, and it says which that is
         self.pick(pg, "DM-32UV")
         self.note(pg, "The T-Beam Supreme is connected. What you send goes through it")
-        self.its(self.seen(pg), ANY + NO_RADIO + OWN, "70 cm link", ("APRS", "Mail", "Voice", "Tropo Chat"), self.ALL_WAYS, self.SSTV)
+        self.its(self.seen(pg), ANY + OWN, "70 cm link", ("APRS", "Mail", "Voice", "Tropo Chat"), self.ALL_WAYS, self.SSTV)
         self.assertEqual(bad, [])
 
 

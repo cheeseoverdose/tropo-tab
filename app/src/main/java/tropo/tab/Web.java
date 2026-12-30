@@ -67,6 +67,7 @@ final class Web extends WebView {
     private ValueCallback<Uri[]> picking;
     private File shot;
     private final List<Asked> asked = new ArrayList<>();
+    private boolean forget;
     /** Told when a page has come, or hasn't */
     Runnable loaded, lost;
 
@@ -118,6 +119,12 @@ final class Web extends WebView {
         return at != null && u != null && (u.getScheme() + "://" + u.getEncodedAuthority()).equals(at);
     }
 
+    /** To there, with nothing to go back to: as if it had been opened there */
+    void home(String url) {
+        forget = true;
+        loadUrl(url);
+    }
+
     /** Runs some of the page's own script (tab.js's part of it, where it has one) */
     void js(String code) {
         evaluateJavascript("window.tropoTab && (" + code + ")", null);
@@ -167,6 +174,10 @@ final class Web extends WebView {
 
         @Override
         public void onPageFinished(WebView v, String url) {
+            if (forget) {
+                forget = false;
+                clearHistory();
+            }
             if (!bad && loaded != null) loaded.run();
         }
 

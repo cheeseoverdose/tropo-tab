@@ -19,6 +19,7 @@ import tempfile
 import threading
 import time
 import unittest
+from unittest import mock
 import wave
 import zlib
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -436,19 +437,32 @@ class Tab(unittest.TestCase):
             self.assertEqual(m["done"], m["total"])
         j = self.ask("/api/maps")
         self.assertEqual((j["sea"]["zmin"], j["sea"]["zmax"]), (12, 12))
-        # Of the photos the overview alone
-        self.assertEqual((j["aerial"]["zmin"], j["aerial"]["zmax"], j["aerial"]["files"]), (12, 13, 2))
-        self.assertIn("zooms up to 13", j["aerial"]["lines"][-1])
+        # The photos as close in as there is room for: these are small ones
+        self.assertEqual((j["aerial"]["zmin"], j["aerial"]["zmax"], j["aerial"]["files"]), (12, 16, 4))
+        self.assertEqual(j["aerial"]["lines"][-1], "Sharp to about 2 m to a dot.")
         self.assertEqual(self.ask("/maps/aerial/%s/12/4042/2487" % j["aerial"]["v"], raw=True)[:2], b"\xff\xd8")
         self.assertEqual(self.ask("/maps/sea/%s/12/4042/2487" % j["sea"]["v"], raw=True)[:4], b"\x89PNG")
-        # The same from a computer's browser: of what it offers, only the overview is asked for
+        # The same from a computer's browser: what is too big to leave room for anything else isn't asked for
         files = []
-        for z in (13, 14):
+        for z in (13, 14, 15):
             k = 1 << (z - 12)
             b = block(z, 4042 * k // 64, 2487 * k // 64, {(4042 * k, 2487 * k): photo((256, 200))})
-            files.append({"name": "%d/%d_%d.tdp" % (z, 4042 * k // 64, 2487 * k // 64), "size": len(b), "head": b[:32].hex()})
+            files.append({"name": "%d/%d_%d.tdp" % (z, 4042 * k // 64, 2487 * k // 64), "size": len(b) if z < 15 else 1 << 50, "head": b[:32].hex()})
         j = self.ask("/api/maps/aerial/start", {"files": files})
-        self.assertEqual([n.split("/")[0] for n in j["send"]], ["13"])
+        self.assertEqual([n.split("/")[0] for n in j["send"]], ["13", "14"])
+
+    def test_how_close_the_photos_come(self):
+        """The overview always; of what is closer in as many zooms as leave two and a half GB of the tablet"""
+        app = os.path.join(os.path.dirname(HERE), "app", "src", "main", "python")
+        with mock.patch.dict(os.environ, TROPOTAB_FAKE="fake_tablet", TROPOTAB_FILES=self.files), mock.patch.object(sys, "path", [HERE, app] + sys.path):
+            from tropotab import cards
+        gb = 1 << 30
+        sizes = {12: gb // 16, 13: gb // 4, 14: gb, 15: 4 * gb, 16: 16 * gb}
+        for room, far in ((0.1, 13), (3.7, 13), (3.9, 14), (7.7, 14), (7.9, 15), (23.7, 15), (23.9, 16)):
+            self.assertEqual(cards.closest(sizes, int(room * gb)), far, room)
+        files = [{"name": "%d/1_1.tdp" % z, "size": n} for z, n in sizes.items()] + [{"name": "info.txt", "size": 4}, {"name": "16/2_2.tdp"}, "no", None]
+        self.assertEqual([f["name"] for f in cards.photos(files, 4 * gb)], ["12/1_1.tdp", "13/1_1.tdp", "14/1_1.tdp", "info.txt"])
+        self.assertEqual((cards.photos(None, gb), cards.photos("x", gb)), ([], []))
 
     def test_the_3d_sea_floor_waits_for_a_free_wifi(self):
         j = self.ask("/api/maps/3d")
@@ -460,7 +474,7 @@ class Tab(unittest.TestCase):
         v = self.ask("/api/tab")
         self.assertEqual(v["about"]["model"], "samsung SM-T380")
         self.assertEqual(v["set"], {"others": False, "stay": False, "screen": True, "camera": "back", "ducting": False, "position": "radio", "track": False,
-                                    "phone": False, "phone_at": "", "unit": "auto", "air": "", "air_name": "", "air_on": True, "air_at": 0.0})
+                                    "phone": False, "phone_at": "", "radios": "auto", "air": "", "air_name": "", "air_on": True, "air_at": 0.0})
         self.assertEqual(self.h.ask("/api/tab/set", {"air": "7C:DF:A1:12:1A:2B"})[0], 400)
         self.assertTrue(self.ask("/api/tab/set", {"stay": True, "boot": True})["boot"])
         self.assertTrue(self.ask("/api/tab")["set"]["stay"])

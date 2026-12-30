@@ -155,10 +155,10 @@ class Panel:
         # Where you are, when the radio doesn't say: put in where all of the Pi's programs look for the radio's
         self.position = position.Position(tp.bridge_status, tp.gps_db)
         tp.bridge_status = radio_panel.bridge_status = self.position.status
-        # The aerial photos: whoever loads them, only their overview comes
+        # The aerial photos: whoever loads them, they come as close in as the tablet has room for
         begin, lines = tp.AERIAL.start, tp.AERIAL.lines
-        tp.AERIAL.start = lambda files: begin(cards.overview(files))
-        tp.AERIAL.lines = lambda: lines() + ["On this tablet: their overview, zooms up to %d." % cards.PHOTOS_TO]
+        tp.AERIAL.start = lambda files: begin(cards.photos(files, cards.room(tp.AERIAL)))
+        tp.AERIAL.lines = lambda: lines() + ["Sharp to about %d m to a dot." % max(1, round(156543 * 0.79 / 2 ** z)) for z in [(tp.AERIAL._read() or {}).get("zmax")] if z]
         self.loader = cards.Loader({"sea": tp.SEA, "aerial": tp.AERIAL})
         # The panel asking itself (a camera photo sent on) needs no pass
         ask = tp.inner

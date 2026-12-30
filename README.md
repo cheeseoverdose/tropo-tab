@@ -53,19 +53,25 @@ like this, and its updates, goes on after a setting made once on the tablet, Goo
 
 ## Which radio
 
-At the top of the **Summary** is a button for each radio the tablet can go with, with what is inside it:
+**With no radio attached there is nothing of one on the tablet:** no radio tools, no radio settings, no APRS or mail under Messages, no sending of
+pictures. What is left is what gets one attached, *T-Beam by Bluetooth* and *LilyGO firmware* under More. Plug a radio in, or let the T-Beam
+connect by Bluetooth, and all of its own comes back within seconds; it goes again 20 seconds after the plug is out, or a minute after Bluetooth has
+lost it. What came by radio is kept meanwhile: a line under Tropo Chat shows it, and what hasn't been read yet shows by itself.
+
+At the top of the **Summary** is the radio that is attached, and a button for each one the tablet can go with, with what is inside it (with none
+attached that is a row: *Radio, Not attached*, which opens):
 
 | Button | The radio inside | What it shows |
 |---|---|---|
-| **Auto** | whichever is connected | that radio's pages and settings. With nothing plugged in: what does without a radio, or is the same with any of them |
+| **Auto** | whichever is attached | that radio's pages and settings, and nothing of a radio while there is none |
 | **DM-32UV** | 2 m and 70 cm, FM and DMR | all of the Pi's pages |
 | **T-Beam Supreme** | SX1262, 865 MHz | APRS, packet radio, the 865 MHz link (messages, photos, files), mail, the GPS and maps, the weather, and a page with all of its settings. Not DMR data, SSTV, voice memos, satellites, firmware or codeplug, which are the DM-32UV's |
 | **T-Deck** | SX1262, 865 MHz | the same pages. Its firmware doesn't answer on USB yet, so they are only to look at until it does |
 | **T-Display P4** | SX1262, 433 MHz | the same as with a T-Beam Supreme, on 70 cm |
-| **All** | | everything |
+| **All** | | everything, always, with a radio or without |
 
-A green dot is on the one that is plugged in. Auto follows a change of plug within a second or two, and an empty port after twenty (a plug
-that is only moved isn't unplugged). One that is picked stays picked.
+A green dot is on the one that is attached. Auto follows a change of plug within a second or two. One that is picked shows its pages without being
+there, until a radio is unplugged or Tropo starts again; All stays.
 
 **Tropo goes onto a T-Beam, a T-Deck or a T-Display P4 from the tablet:** More > *LilyGO firmware*, with the radio on the tablet's cable. The
 tablet fetches the newest image from [tropo-deck](https://github.com/cheeseoverdose/tropo-deck/releases)'s releases (the P4's is the one named
@@ -105,10 +111,10 @@ is different here:
 | **Messages > Tropo Chat**: one message board for every Tropo device on the same Wi-Fi | The same, with or without a radio. With the screen off it rests, but for while the tablet is on its charger, and catches up once it is looked at |
 | Bluetooth for the Kestrel DROP | The tablet's own |
 | A USB or Pi camera | The tablet's own, back or front; what it sees is on the Camera page for as long as that is open |
-| Maps loaded from the T-Deck's card in a reader | The T-Deck's card in the tablet's slot: the sea-floor map whole, and the aerial photos up to zoom 13, for an overview (about 15 m to a pixel): what is closer in is left on the card |
+| Maps loaded from the T-Deck's card in a reader | The T-Deck's card in the tablet's slot: the sea-floor map whole, and the aerial photos as close in as the tablet has room for: always to zoom 13 (some 15 m to a dot), and each zoom after it, four times the one before, while 2.5 GB stay free. On the map they stay however close one goes, soft beyond what there is |
 | The 3D sea floor | The same map, fetched once over Wi-Fi (278 MB) and kept, opening at Whitianga. It is drawn in a way the tablet's chip can keep up with: each square of the ground painted once, and only shown while the map moves (`web/sea3d-light.js`). The foot of **Layers** says how fast that goes. It has fewer numbers on it than the Pi's: a depth over 50 m, and a pinnacle or a reef whose top is deeper than 60, only when it is zoomed right in, to about a kilometre across |
 | **More > Weather station** | **Weather**, on the bar: the Kestrel and more, [below](#the-weather) |
-| | **Web**, on the bar: the tablet's own web browser. It opens over Tropo, with what was open in it; the tablet's Home button brings Tropo back where it has the tablet to itself |
+| | **Web**, on the bar: the tablet's own web browser. It opens over Tropo, with what was open in it; the tablet's Home button brings Tropo back where it has the tablet to itself. (With Tropo in front it goes to the Summary, from the 3D map too) |
 | Updates itself from GitHub | The same, through Android's installer |
 | A home station for mail | Works while the app runs. A Pi that is always on is the better home station |
 
@@ -345,7 +351,7 @@ python3 tests/run_here.py --firmware ../tropo      # the page, at the address it
 | `tests/test_foretell.py` | what the Kestrel by itself says of the weather: each of its judgments from readings that mean that; the air's own daily tide, a DROP carried up a hill, gaps |
 | `tests/test_boards.py` | Tropo put on a T-Beam, a T-Deck and a T-Display P4: a pretend board with a flash, the first time, again, the wrong one, a cable that fails or is slow; the writing also by the ESP32-S3's and the ESP32-P4's own ROM, in Espressif's emulator |
 | `tests/test_air.py` | a T-Beam by Bluetooth, in Chrome with a pretend one: paired by one press and by its code, away and back, its cable in and out, off, forgotten |
-| `tests/test_unit.py` | the switch between the radios, in Chrome: each one's pages and no other's, plugged in, swapped and unplugged, and a T-Beam Supreme's and a T-Display P4's settings and messages through the page |
+| `tests/test_unit.py` | the switch between the radios, in Chrome: each one's pages and no other's, plugged in, swapped and unplugged, nothing of a radio with none there, and a T-Beam Supreme's and a T-Display P4's settings and messages through the page |
 | `tests/on_device.py` | the app itself, on an emulator |
 | `tests/on_own.py` | Tropo with the tablet to itself, on an emulator; with `--os`, Tropo OS from its first start; with `--kestrel` and `--tbeam`, those two by the emulator's Bluetooth |
 | `tests/test_install.py` | Tropo OS's installer, against a pretend tablet |

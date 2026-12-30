@@ -52,8 +52,9 @@
     return r;
   }
   function draw() {
-    const r = J.radio, g = J.tablet, p = J.phone, rows = [["The radio", r.live ? ["Connected" + sats(r.sats), "good"] : [RADIO[r.state] || "Connected, no position yet"], J.uses === "radio"],
-      ["This tablet", own(g), J.uses === "tablet"], ["A phone", phone(p), J.uses === "phone"]];
+    const r = J.radio, g = J.tablet, p = J.phone, none = tropoUnit.none(), rows = [["The radio", r.live ? ["Connected" + sats(r.sats), "good"] : [RADIO[r.state] || "Connected, no position yet"], J.uses === "radio"],
+      ["This tablet", own(g), J.uses === "tablet"], ["A phone", phone(p), J.uses === "phone"]].slice(none ? 1 : 0);         // (with none attached nothing is said of a radio)
+    hid($("gp-first").closest("label"), none && J.first === "radio" && !p.on);           // (then there is nothing to choose between)
     txt($("gp-v"), J.uses === "tablet" ? "This tablet" + metres(g.acc) : J.uses === "phone" ? "A phone" : J.uses === "radio" ? "The radio" : "None yet");
     const k = JSON.stringify(rows.map(([, a, b]) => [a.slice(0, 3), b])), el = $("gp-rows");
     if (el.dataset.k !== k) { el.dataset.k = k; el.replaceChildren(...rows.map(x => row(...x))); }
@@ -63,6 +64,7 @@
     if (document.activeElement !== $("gp-phat")) $("gp-phat").value = p.at;
   }
   const set = async body => { try { J = await api("/api/tab/position", { body }); draw(); } catch (e) { toast(e.message); look(); } };
+  addEventListener("tropounit", () => { if (J) draw(); });
   $("gp-first").onchange = e => set({ first: e.target.value });
   $("gp-track").onchange = e => set({ track: e.target.checked });
   $("gp-pon").onchange = e => set({ phone: e.target.checked });

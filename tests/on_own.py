@@ -504,6 +504,19 @@ def page(d, radio=None):
     d.until(in_front, lambda w: "settings" in w.lower(), 20, "Android's Wi-Fi settings")
     press("home")
     tropo_in_front(d, "back from them")
+    # The Home button, with Tropo in front: the Summary, from any of its pages and from the 3D map, which is a page of its own, and nothing to go back to then
+    was = g.run("cur")
+    assert was != "s-sum", "Home from Android's settings leaves Tropo as it was"
+    g.run("go('s-gps')")
+    press("home")
+    d.until(lambda: g.run("cur"), lambda c: c == "s-sum", 15, "the Summary, by Home from the GPS page")
+    g.run("location.href = '/3d'")
+    d.until(lambda: g.run("location.pathname + document.readyState"), lambda c: c == "/3dcomplete", 60, "the 3D map")
+    press("home", 4)
+    d.until(lambda: g.run("location.pathname + (typeof cur === 'undefined' ? '' : cur)"), lambda c: c == "/s-sum", 60, "the Summary, by Home from the 3D map")
+    tropo_in_front(d, "still in front")
+    press("back", 2)
+    assert g.run("location.pathname + cur") == "/s-sum", "back from there"
     g.run("go('s-plan')")
     for want in ("s-more", "s-sum", "s-sum"):
         press("back", 1)

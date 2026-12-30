@@ -333,7 +333,7 @@
 +            <li>Press the green button. On the card, open <b>maps</b> and choose the <b>aerial</b> folder.</li>
              <li>The browser asks if you want to upload the files: say yes. They only go to the tablet.</li>
 -            <li>Only their overview comes here (zooms up to 13): all of them would fill the tablet. Leave this page open meanwhile. If it stops, pick the same folder again and it carries on.</li>
-+            <li>Only their overview comes here (zooms up to 13): all of them would fill the tablet. Leave this page open meanwhile. If it stops, choose the same folder again and it carries on.</li>
++            <li>They come as close in as the tablet has room for. Leave this page open meanwhile. If it stops, choose the same folder again and it carries on.</li>
            </ol>
 @@ -1003,22 +994,19 @@
  <section id="s-more" data-title="More">
@@ -1213,7 +1213,7 @@
 -    what: "The aerial photos you made for the T-Deck, as an overview: closer in than about 1 : 20 000 the topo map shows.",
 -    none: "No aerial photos in that folder: on the T-Deck's card, open maps and pick aerial",
 -    remove: "Remove the aerial photos from the tablet? Those on the T-Deck's card stay." },
-+    what: "The aerial photos you made for the T-Deck, as an overview. Closer in you see the topo map.",
++    what: "The aerial photos you made for the T-Deck. Zoomed in further than they go, they stay, but get soft.",
 +    none: "No aerial photos in that folder: on the T-Deck's card, open maps and choose aerial",
 +    remove: "Remove the aerial photos from the tablet? The memory card keeps its copy." },
  };

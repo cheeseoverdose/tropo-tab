@@ -1,28 +1,50 @@
 # cards.py - the T-Deck's maps out of its memory card: the card goes in the tablet's own slot for as long as this takes. The
-# sea floor is taken whole; of the aerial photos, which would fill the tablet, only their overview: the zooms up to PHOTOS_TO,
-# some 15 m to a dot. Everything goes through the Pi's own map_packs.py, so a copy is checked file by file, one that was cut
+# sea floor is taken whole; of the aerial photos, which would fill the tablet, their overview, the zooms up to PHOTOS_TO (some
+# 15 m to a dot), and closer in as far as there is room for: each zoom is some four times the one before. Everything goes through the Pi's own map_packs.py, so a copy is checked file by file, one that was cut
 # short carries on, and a map that is here already is not copied again.
 
 import os
 import re
+import shutil
 import threading
 import time
 
 from . import droid
 
 PHOTOS_TO = 13
+LEAVE = 2560 << 20          # so much of the tablet is left for everything else
 NAME = re.compile(r"^\d+_\d+\.tdp$")
 PIECE = 4 << 20
 
 
-def overview(files):
-    """Of the aerial photos' files ([{"name": "16/1010_622.tdp", ...}]), those that come to the tablet"""
-    out = []
-    for f in files if isinstance(files, list) else []:
-        z = str((f or {}).get("name")).split("/")[0]
-        if not (z.isdigit() and int(z) > PHOTOS_TO):
-            out.append(f)
-    return out
+def closest(sizes, room):
+    """How close in the photos come: every zoom to PHOTOS_TO, and of those after it as many as leave enough of the tablet.
+    sizes: {zoom: bytes}; room: what is free on the tablet, with the photos that are on it already"""
+    far, need = PHOTOS_TO, sum(n for z, n in sizes.items() if z <= PHOTOS_TO)
+    for z in sorted(z for z in sizes if z > PHOTOS_TO):
+        need += sizes[z]
+        if need > room - LEAVE:
+            break
+        far = z
+    return far
+
+
+def room(pack):
+    """What is free on the tablet, and what a map of this kind that is on it takes: it goes as the new one comes"""
+    try:
+        return shutil.disk_usage(pack.folder if os.path.isdir(pack.folder) else os.path.dirname(pack.folder)).free + ((pack._read() or {}).get("bytes") or 0)
+    except OSError:
+        return 0
+
+
+def photos(files, room):
+    """Of the aerial photos' files ([{"name": "16/1010_622.tdp", "size": bytes, ...}]), those that come to the tablet"""
+    files = [f for f in files if isinstance(f, dict)] if isinstance(files, list) else []
+    zoom, sizes = lambda f: int(z) if (z := str(f.get("name")).split("/")[0]).isdigit() else 0, {}
+    for f in files:
+        sizes[zoom(f)] = sizes.get(zoom(f), 0) + (f.get("size") if isinstance(f.get("size"), int) else 0)
+    far = closest(sizes, room)
+    return [f for f in files if zoom(f) <= far]
 
 
 def on_card(root, kind):
@@ -38,12 +60,10 @@ def on_card(root, kind):
     return None
 
 
-def _files(folder, kind):
-    """[(name, path, size)] of the map's files that are wanted"""
+def _files(folder):
+    """[(name, path, size)] of the map's files"""
     out = []
     for z in sorted((d for d in os.listdir(folder) if d.isdigit()), key=int):
-        if kind == "aerial" and int(z) > PHOTOS_TO:
-            continue
         for n in sorted(os.listdir(os.path.join(folder, z))):
             path = os.path.join(folder, z, n)
             if NAME.match(n) and os.path.isfile(path):
@@ -110,8 +130,11 @@ class Loader:
             self.now = dict(self.now, running=False, error=repr(e), finished=time.time())
 
     def _load(self, kind, folder):
-        pack, files, at = self.packs[kind], [], {}
-        for name, path, size in _files(folder, kind):
+        pack, files, at, there = self.packs[kind], [], {}, _files(folder)
+        if kind == "aerial":                # (from a computer's browser panel.py has them go through photos() too)
+            keep = {f["name"] for f in photos([{"name": n, "size": s} for n, _, s in there], room(pack))}
+            there = [f for f in there if f[0] in keep]
+        for name, path, size in there:
             with open(path, "rb") as f:
                 files.append({"name": name, "size": size, "head": f.read(32).hex()})
             at[name] = path

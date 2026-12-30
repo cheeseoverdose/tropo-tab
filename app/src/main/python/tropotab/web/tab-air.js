@@ -22,7 +22,7 @@
       <p class="note">Messages that come while you are out of range wait on the T-Beam, up to 40 of them.</p>
       <p class="note">The tablet stays awake while it is connected, which uses more battery.</p></div></section>`));
   // The way there from the Summary, where the radio is picked
-  const link = make(`<div class="btns" id="ar-link"><button>${NAME}</button></div>`); $("tab-unit").append(link); link.firstChild.onclick = () => go("s-air");
+  const link = make(`<div class="btns" id="ar-link"><button>${NAME}</button></div>`); $("tab-unit-note").after(link); link.firstChild.onclick = () => go("s-air");
   let A = null, pick = null, t = null;
   const api_ = body => api("/api/tab/air", body ? { body } : undefined), act = async body => { try { A = await api_(body); draw(); } catch (e) { toast(e.message); } look(); };
 

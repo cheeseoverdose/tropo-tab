@@ -22,7 +22,7 @@ FIRST = {
     "air_name": "",
     "air_on": True,
     "air_at": 0.0,
-    "unit": "auto",         # which radio the page is for (web/tab-unit.js): auto, all, or a unit: dm32, tbeam, tdeck, p4
+    "radios": "auto",       # a radio's pages and settings (web/tab-unit.js): auto, while one is attached; all, always
 }
 _lock = threading.Lock()
 

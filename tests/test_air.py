@@ -116,7 +116,10 @@ class TestAir(tp.Pages):
         self.lily()
         h = self.tablet(air=[self.about(), self.about(address="7C:DF:A1:12:99:99", name="Tropo T-Beam 9999", away=True)], drop=False)
         pg, bad = self.open_(h)
-        pg.evaluate("go('s-more')")
+        # Its pages and settings: none of them before it is attached, all of them while it is, by Bluetooth as by the cable
+        its = "['s-aprs', 's-tlk', 's-lily', 's-mailset'].filter(p => document.querySelector(`#s-more [data-go=${p}]`).offsetParent !== null || cur !== 's-more' && !document.querySelector(`#s-more [data-go=${p}]`).classList.contains('tab-off')).length"
+        pg.evaluate("go('s-more'); void (tropoUnit.GRACE.air = 6000)")
+        self.assertEqual(pg.evaluate("[tropoUnit.none(), %s]" % its), [True, 0])
         pg.locator('#s-more a[data-go="s-air"]').tap()
         self.state(pg, "Not paired yet")
         self.assertFalse(pg.locator("#ar-go").is_visible())
@@ -138,6 +141,8 @@ class TestAir(tp.Pages):
         pg.locator("#ar-put").tap()
         self.state(pg, NAME + " connected", 40)
         self.until(pg, "document.getElementById('mo-air').textContent === 'Connected'", 20)
+        self.until(pg, "!tropoUnit.none() && %s === 4" % its, 20)
+        self.keep(pg, "its-pages")
         # Away and back
         h.given(air=[self.about(away=True)])
         self.state(pg, "Looking for the " + NAME, 40)
@@ -146,8 +151,10 @@ class TestAir(tp.Pages):
             time.sleep(0.3)
         self.assertEqual((self.told(h)["air"], self.told(h)["drop"], self.told(h)["text"]), (False, True, "Looking for the T-Beam by Bluetooth"))    # (it wakes for that now and then)
         self.until(pg, "document.getElementById('mo-air').textContent === 'Paired'", 20)
+        self.until(pg, "tropoUnit.none() && %s === 0" % its, 30)
         h.given(air=[self.about()])
         self.state(pg, NAME + " connected", 40)
+        self.until(pg, "!tropoUnit.none() && %s === 4" % its, 20)
         # Off, and on again
         pg.locator("#ar-on").tap()
         self.state(pg, "Off")

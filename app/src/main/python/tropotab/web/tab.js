@@ -10,18 +10,17 @@
   const mbs = n => n >= 1e9 ? (n / 1e9).toFixed(1) + " GB" : Math.max(1, Math.round(n / 1e6)) + " MB";
 
   // --- What the app tells the page, and asks of it (MainActivity.java, Web.java) ---
+  // What is open over the pages: the button that closes it
+  const over = () => !$("ask").hidden ? $("ask-no") : !$("place").hidden ? $("pl-x") : $("view").classList.contains("on") ? $("v-close") : document.querySelector(".tmap.tm-full .tm-btns [data-a=full]");
   window.tropoTab = {
     // Back: what is open closes, else back from a page under another, else to the Summary; true when it did something
     back() {
-      if (!$("ask").hidden) { $("ask-no").click(); return true; }
-      if (!$("place").hidden) { $("pl-x").click(); return true; }
-      const full = document.querySelector(".tmap.tm-full .tm-btns [data-a=full]");
-      if ($("view").classList.contains("on")) { $("v-close").click(); return true; }
-      if (full) { full.click(); return true; }
-      if (!$("back").hidden) { $("back").click(); return true; }
+      const x = over() || !$("back").hidden && $("back"); if (x) { x.click(); return true; }
       if (cur !== "s-sum") { go("s-sum"); return true; }
       return false;
     },
+    // The tablet's Home button, with this in front already: the Summary, with nothing open over it
+    home() { for (let x, n = 0; n < 5 && (x = over()); n++) x.click(); go("s-sum"); },
     shown(yes) { if (yes) { poll(); look(true); } },
     // A page that was open over this one has closed. RadioFoundry's editor had the radio's cable: given back
     closed(path) { if (path.startsWith("/editor")) api("/api/link/close?any=1", { body: {} }).catch(() => {}); },
@@ -57,7 +56,7 @@
       <div>Headset jack</div><div id="tab-jack">–</div>
       <div>Model</div><div id="tab-model">–</div></div></div>`),
     make(`<div class="card"><h2>Radio cable</h2><div id="tab-cables"></div>
-      <details class="fold" style="margin-top:6px"><summary><span class="h">How to plug a radio in</span></summary>
+      <details class="fold" id="tab-plug" style="margin-top:6px"><summary><span class="h">How to plug a radio in</span></summary>
       <h3 class="sub">DM-32UV</h3><p class="note">Use its programming cable with a USB-C to USB-A adapter (an "OTG" adapter). When you unplug it, take the radio's end out first: a cable left in the radio without power can make it transmit.</p>
       <h3 class="sub">T-Beam, T-Deck and T-Display P4</h3><p class="note">Use an ordinary USB-C cable that carries data. The T-Beam runs from the tablet, but only charges from it if you turn that on in its settings.</p></details></div>`),
     make(`<div class="card" id="tab-may-card"><h2>Permissions</h2><div id="tab-may"></div></div>`),
@@ -141,6 +140,7 @@
     txt($("tab-free"), n.free_mb > 2048 ? (n.free_mb / 1024).toFixed(1) + " GB" : n.free_mb + " MB"); cls($("tab-free"), n.free_mb < 700 ? "warn" : "");
     txt($("tab-jack"), n.jack ? (n.jack === "Headset jack" ? "In use" : n.jack) + (n.listen ? "" : ", sound out only") : "Nothing plugged in");
     txt($("tab-model"), (a.model || "") + ", Android " + (a.android || ""));
+    $("tab-cables").parentNode.classList.toggle("tab-bare", !j.cables.length);          // (with no radio attached it goes then)
     rows($("tab-cables"), JSON.stringify(j.cables), () => j.cables.length ? j.cables.map(c => row(c.vid === LILYGO ? "T-Beam, T-Deck or P4" : "DM-32UV's programming cable", c.vid === LILYGO ? "" : c.chip + " chip",
       c.allowed ? "In use" : "", "good", c.allowed || !APP ? "" : "Allow", () => APP.askCable())) :
       [row("No radio cable is plugged in", a.has_usb_host === false ? "This tablet's USB port can't run a radio" : "", "", "")]);
@@ -233,13 +233,6 @@
       packCards().catch(() => {});
     }
   }
-  // The photos end at some 15 m to a dot. Enlarged more than three times they hide the topo map under them for nothing: closer
-  // in, that shows instead
-  const drawPack = TropoMap.prototype.drawPack, AERIAL = TropoMap.lib.AERIAL;
-  TropoMap.prototype.drawPack = function () {
-    if (this.pack === AERIAL && AERIAL.info && this.view.r < 40075016.686 / 256 * 0.79 / Math.pow(2, AERIAL.info.zmax) / 3) { this.close = true; AERIAL.want(this, []); return; }
-    drawPack.call(this);
-  };
 
   // --- The Kestrel: why the tablet can't look for it, where that is so ---
   const ble = make("<div class='portal' id='tab-ble' hidden><span></span><div class='btns' style='margin-top:10px'><button class='primary'></button></div></div>");

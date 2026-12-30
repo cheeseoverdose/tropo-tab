@@ -221,7 +221,7 @@ def works(d, radio):
     d.ask("/api/rx/stop", {})
     step("the SSTV receiver in its own process: " + rx["state"])
 
-    # The T-Deck's card in the tablet's slot (a small one, made here): the sea floor, and of the aerial photos the overview
+    # The T-Deck's card in the tablet's slot (a small one, made here): the sea floor, and the aerial photos as close in as this one has room for
     slot = [v for v in sh("ls /storage").split() if re.match(r"^[0-9A-F]{4}-[0-9A-F]{4}$", v)]
     if slot:
         with tempfile.TemporaryDirectory() as tmp:
@@ -233,9 +233,9 @@ def works(d, radio):
             v = d.until(lambda: d.ask("/api/tab")["maps"]["load"], lambda v: not v["running"], 60, "the map from the card")
             assert v["error"] is None and v["done"] == v["total"], v
         m = d.ask("/api/maps")
-        assert (m["sea"]["zmax"], m["aerial"]["zmax"], m["aerial"]["files"]) == (12, 13, 2), m
+        assert m["sea"]["zmax"] == 12 and (m["aerial"]["zmax"], m["aerial"]["files"]) in ((13, 2), (16, 4)), m
         assert d.ask("/maps/aerial/%s/12/4042/2487" % m["aerial"]["v"], raw=True)[:2] == b"\xff\xd8"
-        step("the T-Deck's card read in the slot: the sea floor, and the photos up to zoom 13")
+        step("the T-Deck's card read in the slot: the sea floor, and the photos up to zoom %d" % m["aerial"]["zmax"])
     else:
         step("no memory card here")
 

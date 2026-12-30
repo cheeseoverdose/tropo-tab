@@ -224,6 +224,8 @@ body.pc #s-wx.on { columns:auto; max-width:1000px; }
 #s-disp input[type=range] { height:36px; margin:0; }
 /* Which radio the page is for (tab-unit.js): a button for each, with the radio inside it; a dot on the one on the cable */
 .tab-off { display:none !important; }
+/* With none attached: the card is a row that opens; and what would stand empty or speak of a cable that isn't there */
+body:not(.no-radio) #tab-unit-f > summary, body.no-radio #tab-unit > h2, body:not(.no-radio) #tab-unit-how, body.no-radio .tab-bare { display:none; } body.no-radio .card:has(> #rx-grid:empty) { display:none; } body.no-radio #tab-unit-f > .tab-units { margin-top:12px; }
 .tab-units { display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:8px; }
 .tab-units button { position:relative; flex-direction:column; justify-content:center; gap:2px; padding:9px 6px; min-height:66px; background:#222a31; text-align:center; }
 .tab-units b { font-weight:600; font-size:16px; line-height:1.2; } .tab-units small { color:var(--dim); font-weight:400; font-size:13px; line-height:1.25; }

@@ -278,8 +278,7 @@ class TestPage(Pages):
         self.until(pg, "[...document.querySelectorAll('#u-new a')].some(a => a.innerText.includes('Tropo Chat · Kia ora'))", 15)
         self.assertEqual(pg.evaluate("document.getElementById('n-msg').textContent"), "1")
         self.assertEqual(pg.evaluate("document.querySelector('#tab-unit [aria-checked=true] b').textContent"), "Auto")     # (and nothing on the cable)
-        pg.locator("nav button[data-s=s-msg]").tap()
-        pg.locator("#m-seg [data-m=chat]").tap()
+        pg.locator("nav button[data-s=s-msg]").tap()                                      # (all there is there, with no radio)
         self.until(pg, "document.querySelectorAll('#ct-list .bub').length === 1")
         said = pg.locator("#m-chat .card").first.inner_text()
         self.assertIn("A message board for every Tropo device on the same Wi-Fi", said)
@@ -1585,11 +1584,11 @@ class TestPage(Pages):
         h = self.tablet(gps={"has": False}, addresses=["192.168.1.40"])
         pg, bad = self.page(h, "/")
         self.until(pg, "typeof tropoTab !== 'undefined' && !!S")
-        own = "document.querySelectorAll('#gp-rows small')[1].textContent"
+        own = "document.querySelectorAll('#gp-rows small')[0].textContent"                    # (with no radio attached there is no row for one)
         pg.locator("nav button[data-s=s-gps]").tap()
         pg.locator("#gp > summary").tap()
         self.until(pg, own + " === 'No GPS in this tablet'", 10)
-        self.assertEqual(pg.evaluate("document.getElementById('gp-v').textContent"), "None yet")
+        self.assertEqual(pg.evaluate("[document.getElementById('gp-v').textContent, document.getElementById('gp-first').offsetParent === null]"), ["None yet", True])
         h.given(gps={"has": True, "may": False})
         self.until(pg, own + " === 'Needs your permission'", 10)
         pg.locator("#gp-rows button").tap()
@@ -1631,7 +1630,7 @@ class TestPage(Pages):
         while pg.evaluate("document.getElementById('gp-v').textContent") != "A phone" and time.monotonic() < end:
             s.sendto(b"$GPGGA,031520.00,3700.00000,S,17600.00000,E,1,10,0.8,3.4,M,29.1,M,,\r\n$GPRMC,031520.00,A,3700.00000,S,17600.00000,E,0.0,,291226,,,A\r\n", ("127.0.0.1", 10110))
             time.sleep(0.4)
-        self.assertEqual(pg.evaluate("[document.getElementById('gp-v').textContent, document.querySelectorAll('#gp-rows small')[2].textContent]"), ["A phone", "From 127.0.0.1, 10 satellites"])
+        self.assertEqual(pg.evaluate("[document.getElementById('gp-v').textContent, document.querySelectorAll('#gp-rows small')[1].textContent]"), ["A phone", "From 127.0.0.1, 10 satellites"])
         self.until(pg, "gfix && gfix.lat === -37 && gfix.lon === 176", 5)
         pg.locator("#gp-phat").fill("not an address!")
         pg.locator("#gp-phat").blur()
@@ -1725,9 +1724,14 @@ class TestPage(Pages):
                 if share > (0.02 if kind == "sea" else 0.3):
                     break
             self.assertGreater(share, 0.02 if kind == "sea" else 0.3, "%s isn't on the map: %.3f of it" % (kind, share))
-        # Closer in than the photos go, the topo map shows and not a smear of them
-        pg.evaluate("gmap.view.r = 2; gmap.dirty = true; gmap.kick()")
-        time.sleep(1)
+        # Closer in than the photos go they stay on the map, enlarged: the closest there is
+        at = pg.evaluate("(b => TropoMap.lib.grid((b[1] + b[3]) / 2, (b[0] + b[2]) / 2))(TropoMap.lib.AERIAL.info.box)")
+        for r in (4, 1, 0.5):
+            pg.evaluate("([x, y, r]) => { Object.assign(gmap.view, { x, y, r }); gmap.dirty = true; gmap.kick(); }", [*at, r])
+            time.sleep(1)
+            im = np.asarray(Image.open(io.BytesIO(pg.locator("#g-mapbox").screenshot())).convert("RGB")).astype(int)
+            share = (np.abs(im - np.array((200, 40, 160))).max(axis=2) < 40).mean()
+            self.assertGreater(share, 0.8, "%s m to a dot: %.3f of it is photo" % (r, share))
         self.assertEqual(bad, [])
 
     @unittest.skipUnless(shutil.which("node"), "needs node")

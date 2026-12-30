@@ -71,7 +71,6 @@ SAYS = {
         ("The link needs the DM-32UV on the programming cable: the radio is the modem.", "The link needs the radio on the cable: it is the modem."),
     ],
     "map.js": [
-        ("The land from the air", "An overview from the air"),
         # The contour lines from further out than on the Pi, closer together there, and stronger than its brown on near black
         ("const contourEvery = r => r <= 8 ? 20 : r <= 16 ? 50 : r <= 32 ? 100 : r <= 64 ? 200 : 0;",
          "const contourEvery = r => r <= 8 ? 20 : r <= 16 ? 40 : r <= 64 ? 100 : r <= 128 ? 200 : r <= 256 ? 500 : 0;\n"
