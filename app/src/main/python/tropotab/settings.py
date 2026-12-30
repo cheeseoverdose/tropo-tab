@@ -13,7 +13,9 @@ FIRST = {
     "stay": False,          # running on with nothing plugged in and nobody looking
     "screen": True,         # the screen stays on while the page is in front and the radio is on the cable, or the map follows another GPS
     "camera": "back",       # or "front"
-    "ducting": False,       # William Hepburn's ducting maps fetched, twice a day (weather.py)
+    "solar": False,         # the Weather tab's page of the sun's storms (they are looked for whether it shows or not)
+    "ducts": False,         # its page of William Hepburn's ducting maps, which are fetched twice a day while it shows (weather.py)
+    "storm": "",            # the storm whose warning was closed: its grade, and when it was to begin and to end
     "position": "radio",    # where you are, when more than one knows (position.py): radio, tablet or phone goes first
     "track": False,         # ... a track kept of it, when it isn't the radio's
     "phone": False,         # a phone's GPS, or whatever sends NMEA over the Wi-Fi, listened to

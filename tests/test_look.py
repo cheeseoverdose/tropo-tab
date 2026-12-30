@@ -28,7 +28,7 @@ MEASURE = r"""() => {
   const ground = e => { const l = []; let pic = false; for (let x = e; x; x = x.parentElement) { const s = getComputedStyle(x), c = rgb(s.backgroundColor); if (s.backgroundImage !== "none" && x.tagName !== "SELECT") pic = true; if (c && c[3] > 0) { l.push(c); if (c[3] === 1) break; } } let g = [11, 16, 20]; for (const c of l.reverse()) g = over(c, g); return [g, pic]; };
   const fade = e => { let o = 1; for (let x = e; x; x = x.parentElement) o *= Number(getComputedStyle(x).opacity); return o; };
   const seen = e => { const r = e.getBoundingClientRect(); return e.offsetParent !== null && r.width > 0 && r.height > 0 && getComputedStyle(e).visibility !== "hidden"; }, text = [], taps = [];
-  for (const root of document.querySelectorAll("main > section.on, nav, header")) {
+  for (const root of document.querySelectorAll("main > section.on, nav, header, #storm:not([hidden])")) {
     const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
     for (let n; (n = w.nextNode());) {
       const t = n.data.trim(), e = n.parentElement; if (!t || !seen(e)) continue; const s = getComputedStyle(e), c = rgb(e.namespaceURI.endsWith("svg") ? s.fill : s.color), [g, pic] = ground(e); if (!c || pic) continue;
@@ -94,8 +94,16 @@ class TestLook(test_page.Pages):
             self.until(pg, "typeof tropoFront !== 'undefined' && !!S && !!gfix && !!tropoFront.state().D.air", 40)
             got = {"none": pg.evaluate(MEASURE)}
             pg.evaluate("tropoUnit.pick('all')")
+            # (a storm that GPS may feel, with all that is said of it)
+            pg.evaluate("""n => { const is = solar => tropoWx.tab({ app: true, set: { solar }, net: { online: true }, sun: { level: 4, from: n + 90000, to: n + 130000, now: false } });
+                is(false); document.querySelector("#wx-warn button").click(); is(true); }""", int(time.time()))
+            got["storm"] = pg.evaluate(MEASURE)
+            pg.evaluate("document.getElementById('st-ok').click()")
+            h.ask("/api/tab/set", {"solar": True})
+            h.ask("/api/tab/weather/ducting", {"on": True})
+            self.until(pg, "tropoWx.shown().sun && tropoWx.shown().duct", 15)
             ids = [i for i in pg.evaluate("[...document.querySelectorAll('main > section[id]')].map(s => s.id)") if i != "s-wx"]
-            shown = [("go", i, 0.5) for i in ids] + [("wx", p, 2.5) for p in ("today", "next", "wind", "rad", "sat", "kes", "tide", "sea", "fish", "sun", "duct")]
+            shown = [("go", i, 0.5) for i in ids] + [("wx", p, 2.5) for p in ("today", "next", "wind", "rad", "sat", "kes", "tide", "sea", "sun", "duct")]
             for how, name, wait in shown:
                 pg.evaluate("([how, name]) => { if (how === 'wx') { tropoWx.pick(name); name = 's-wx'; } go(name); }", [how, name])
                 time.sleep(wait)

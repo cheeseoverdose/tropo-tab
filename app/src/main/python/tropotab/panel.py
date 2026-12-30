@@ -375,16 +375,18 @@ class Panel:
 
         @app.route("/api/tab/weather/<part>", methods=["GET", "POST"])
         def api_tab_weather(part):
-            """What the Weather tab shows from the internet: sun, radar, rainbow (POST {"key"}), satellite (?kind=ir or day), ducting (POST {"on"});
+            """What the Weather tab shows from the internet: sun (POST {"closed": true}: its warning was read), radar, rainbow (POST {"key"}), satellite (?kind=ir or day), ducting (POST {"on"});
             wind, sea and algae (?map=n, i or z: which of their maps are here, and that one looked at); place (?kind=air or sea&lat=&lon=);
             and, from no internet at all, kestrel: what the DROP by itself says of the weather to come, and its last day's readings"""
             w = self.weather
             if part == "kestrel":
                 now = time.time()
                 return ok(now=now, judge=self.drop.judge(now), rows=[[t, p, a, d] for t, p, a, _, d in self.drop.rows(now - 86400)])
-            if part == "sun":
-                return ok(**w.sun_view())
             own = self.door.known() == "app"
+            if part == "sun":
+                if request.method == "POST" and own and (request.get_json(force=True) or {}).get("closed") is True:
+                    w.storm_closed()
+                return ok(**w.sun_view())
             if part == "radar":
                 return ok(ahead=w.rain_ahead(), rainbow=w.bow_view(own), **w.radar())
             if part == "rainbow":                   # the key of Rainbow Weather's: POST {"key"}, "" to take it out
@@ -438,7 +440,7 @@ class Panel:
         @app.route("/tab/ducting/<name>.png")
         def tab_ducting(name):
             path = self.weather.duct_file(name)
-            if self.door.known() != "app" or not re.fullmatch(r"f\d{3}|p[1-7]", name) or not settings.get("ducting") or \
+            if self.door.known() != "app" or not re.fullmatch(r"f\d{3}|p[1-7]", name) or not settings.get("ducts") or \
                     not os.path.exists(path):
                 abort(404)
             return send_file(path, mimetype="image/png", max_age=86400)
@@ -489,7 +491,7 @@ class Panel:
             "battery", "charging", "battery_c", "free_mb", "may", "bluetooth", "jack", "listen", "uptime")},
             "cables": [{k: c[k] for k in ("name", "chip", "product", "allowed")} for c in n["cables"]],
             "maps": self.loader.view(), "set": settings.all(), "boot": droid.at_boot(), "update": self.updates.view(),
-            "net": {k: self.tablet.network()[k] for k in ("online", "free")}, "own": self.tablet.own(), "kestrel": self.kestrel(), "sun": self.weather.warning(),
+            "net": {k: self.tablet.network()[k] for k in ("online", "free")}, "own": self.tablet.own(), "kestrel": self.kestrel(), "sun": self.weather.told(),
             "gps": dict(self.position.own_state, live=self.position.tablet(), acc=(self.position.own or {}).get("acc")),
             "others": {"on": others, "addresses": ["http://%s:%d" % (a, OTHERS) for a in n["addresses"]] if others else []}}
         if by == "app":

@@ -152,8 +152,8 @@ class TestFetched(unittest.TestCase):
         p = mock.patch.object(droid, "network", lambda: self.net)
         p.start()
         self.addCleanup(p.stop)
-        settings.put(ducting=False)
-        self.addCleanup(lambda: settings.put(ducting=False))
+        settings.put(ducts=False, storm="")
+        self.addCleanup(lambda: settings.put(ducts=False, storm=""))
 
     def test_the_sun(self):
         w = weather.Weather()
@@ -323,6 +323,54 @@ class TestFetched(unittest.TestCase):
         self.assertEqual(os.listdir(os.path.join(self.tmp.name, "ducting")), [])
         self.assertFalse(w.duct_view()["on"])
 
+    def test_a_storm_is_told_until_it_is_closed(self):
+        """Looked for every few hours though its page doesn't show; told as new until its warning is closed, and then again only when it is worse, hours sooner, or another storm"""
+        self.assertFalse(settings.get("solar"))
+        self.sky.storm = (5.67, 6.67, 7.0, 6.67, 5.0)
+        w = weather.Weather()
+        w.due()
+        self.assertTrue(until(lambda: w.sun and "sun" not in w.going))
+        self.assertLessEqual(weather.SUN_S, 86400)
+        # (kept for hours, then asked for again, with nobody looking)
+        self.sky.asked.clear()
+        w.sun_tried -= 3600
+        w.due()
+        self.assertEqual(self.sky.asked, [])
+        w.sun["at"] -= weather.SUN_S + 1
+        w.due()
+        self.assertTrue(until(lambda: self.sky.asked and "sun" not in w.going))
+        first = w.told()
+        self.assertEqual((first["level"], first["now"], first["new"]), (3, False, True))
+        self.assertTrue(0 < first["from"] - time.time() < 72 * 3600)
+        w.storm_closed()
+        self.assertFalse(w.told()["new"])
+        self.assertFalse(weather.Weather().told()["new"])                                  # (after a start too)
+        # The same storm an hour or two sooner or later, longer, or here at last: closed is closed
+        closed, now = settings.get("storm"), time.time()
+        same = lambda **k: weather.another(dict({"level": 3, "from": first["from"], "to": first["to"], "now": False}, **k), closed, now)     # noqa: E731
+        self.assertFalse(same(**{"from": first["from"] - 3 * 3600}) or same(to=first["to"] + 86400) or weather.another({"level": 3, "from": None, "to": None, "now": True}, closed, first["from"] + 60))
+        self.assertTrue(same(level=4) and same(**{"from": first["from"] - 7 * 3600}) and same(**{"from": first["to"] + 7 * 3600, "to": first["to"] + 86400}))
+        self.assertTrue(weather.another({"level": 3, "from": None, "to": None, "now": True}, closed, first["from"] - 7 * 3600))              # (on now, long before it was to be)
+        self.assertTrue(same() is False and weather.another(first, "", now) and weather.another(first, "what?", now))
+        self.sky.storm = ()
+        w.sun_look()
+        self.assertIsNone(w.told())
+        w.storm_closed()                        # (none to close)
+        self.assertEqual(settings.get("storm"), closed)
+
+    def test_ducting_hidden(self):
+        """Its page switched off: nothing of his is fetched, and what an older version left goes"""
+        w = weather.Weather()
+        w.duct_set(True)
+        self.assertTrue(until(lambda: w.duct_view()["looked"]))
+        settings.put(ducts=False)
+        self.sky.asked.clear()
+        w = weather.Weather()
+        self.assertEqual((w.duct_view(), os.listdir(os.path.join(self.tmp.name, "ducting"))), ({"on": False}, []))
+        w.due()
+        self.assertTrue(until(lambda: not w.going))
+        self.assertEqual([a for a in self.sky.asked if a.startswith("/dx/")], [])
+
     def test_ducting_switched_off_on_the_way(self):
         w = weather.Weather()
         w.duct_set(True)
@@ -334,7 +382,7 @@ class TestFetched(unittest.TestCase):
     def test_ducting_from_a_page_that_is_another(self):
         """His page says nothing of its maps: the ones that are known are looked for, and nothing but a map is taken for one"""
         w, was = weather.Weather(), weather.fetch
-        settings.put(ducting=True)
+        settings.put(ducts=True)
         with mock.patch.object(weather, "fetch", lambda url, *a, **k: (b"<html>new and better</html>", {}) if url.endswith(".html") else was(url, *a, **k)):
             w.duct_look()
             self.assertEqual((len(w.duct_view()["maps"]), w.duct_view()["error"]), (29, None))

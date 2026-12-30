@@ -47,15 +47,15 @@ html, body { font-size:16.5px; }
 /* What the camera sees, upright: as much of the screen as leaves the buttons under it on it */
 @media (min-width: 580px) and (max-width: 999px) and (orientation: portrait) { .live canvas { max-height:56vh; } }
 /* A sixth on the bar, the weather; and on the tablet itself a seventh, the web */
-@media (max-width: 999px) { nav { grid-template-columns:repeat(6, minmax(0, 1fr)); } .tab-has-web nav { grid-template-columns:repeat(7, minmax(0, 1fr)); } }
+@media (max-width: 999px) { nav { grid-template-columns:repeat(7, minmax(0, 1fr)); } .tab-has-web nav { grid-template-columns:repeat(8, minmax(0, 1fr)); } }
 nav .badge#n-wx { background:var(--warn); }
 @media (max-width: 999px) { nav .badge#n-wx { position:absolute; top:5px; left:calc(50% + 6px); } }
 /* The Weather tab (tab-weather.js): its parts, five to a row with their pictures; on its side all in one row, by their words alone */
-#wx-seg { grid-auto-flow:row; grid-template-columns:repeat(5, minmax(0, 1fr)); gap:4px; } #wx-seg button { display:flex; align-items:center; justify-content:center; gap:6px; padding:0 2px; min-height:46px; font-size:15.5px; white-space:nowrap; }
-#wx-seg .ic { flex:none; width:19px; height:19px; } #wx-seg button.on .ic { stroke:var(--accent); }
-@media (min-width: 900px) { #wx-seg { display:flex; gap:2px; } #wx-seg button { flex:1 1 auto; padding:0 8px; } #wx-seg .ic { display:none; } } @media (min-width: 1200px) { #wx-seg .ic { display:block; } }
-#wx-seg .badge { background:var(--warn); margin-left:5px; } #wx-sub { margin-top:-6px; background:none; padding:0 0 2px; } #wx-sub button { background:var(--tile); min-height:46px; } #wx-sub button.on { background:var(--sel); }
-@media (max-width: 520px) { #wx-seg { gap:2px; } #wx-seg button { flex-direction:column; gap:1px; font-size:13.5px; min-height:50px; } #wx-seg .badge { position:absolute; } }
+#wx-seg { display:flex; gap:2px; } #wx-seg button { position:relative; flex:1 1 auto; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:3px; padding:2px 5px 0; min-height:58px; font-size:14.5px; white-space:nowrap; } #wx-seg button[hidden] { display:none; }
+#wx-seg .ic { flex:none; width:21px; height:21px; } #wx-seg button.on .ic { stroke:var(--accent); }
+@media (min-width: 900px) { #wx-seg button { flex-direction:row; gap:7px; min-height:46px; padding:0 8px; font-size:15.5px; } #wx-seg .ic { width:19px; height:19px; } } @media (min-width: 900px) and (max-width: 1199px) { #wx-seg.full .ic { display:none; } }
+#wx-seg .badge { position:absolute; top:4px; left:calc(50% + 9px); background:var(--warn); } @media (min-width: 900px) { #wx-seg .badge { position:static; } } #wx-sub { margin-top:-6px; background:none; padding:0 0 2px; } #wx-sub button { background:var(--tile); min-height:46px; } #wx-sub button.on { background:var(--sel); }
+@media (max-width: 520px) { #wx-seg { flex-wrap:wrap; } #wx-seg button { flex-basis:22%; } }
 /* The fishing almanac (tab-fish.js) */
 .fs-top .hd { align-items:center; } #fs-name { flex:1; font-size:20px; } #fs-other { min-height:46px; padding:6px 12px; font-size:15px; flex:none; } #fs-where { margin:2px 0 0; }
 .fs-day { display:flex; align-items:center; gap:8px; margin:12px 0 0; } .fs-day > div { flex:1; min-width:0; text-align:center; } .fs-day b { display:block; font-size:18px; } .fs-day > button, .fs-cal .hd button { flex:none; width:48px; min-height:46px; padding:0; font-size:26px; line-height:1; }
@@ -91,6 +91,10 @@ nav .badge#n-wx { background:var(--warn); }
 @media (min-width: 1300px) { .fs-list { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:0 26px; align-items:start; } .fs-list h3 + .fs-f + .fs-f { border-top:0; } }
 @media (min-width: 900px) { .fs-days button { min-height:58px; padding:5px 5px 7px 6px; } .fs-days .moon { right:4px; width:13px; height:13px; } #wx-fish { display:grid; grid-template-columns:minmax(0, 1fr) minmax(0, 1fr); gap:0 14px; align-items:start; } #wx-fish > * { grid-column:1 / -1; } #wx-fish > .fs-top { grid-column:1; } #wx-fish > .fs-cal { grid-column:2; } .fs-two { gap:0 46px; } }
 body.pc #s-wx.on { columns:auto; max-width:1000px; }
+/* A storm that GPS may feel: over everything, until it is closed */
+#storm { position:fixed; inset:0; z-index:75; display:flex; align-items:center; justify-content:center; padding:14px; background:#000000a8; } #storm .ask-box { width:100%; max-width:500px; max-height:100%; overflow:auto; padding:18px 18px 20px; border:2px solid var(--warn); border-radius:var(--radius); background:var(--card); box-shadow:0 10px 40px #000a; }
+#storm .hd { align-items:center; justify-content:flex-start; gap:10px; margin:0 0 9px; } #storm .hd b { font-size:21px; } #storm .hd .ic { flex:none; width:28px; height:28px; stroke:var(--warn); } #storm p { margin:0 0 13px; font-size:17px; line-height:1.42; } #storm p.note { font-size:15.5px; } #storm .btns { margin:0; } #storm .btns button { flex:1; }
+.st-in { margin:0 0 13px; padding:12px 14px 13px; border-radius:12px; background:var(--well); text-align:center; } .st-in b { display:block; margin:1px 0 3px; font-size:29px; font-weight:700; color:var(--warn); font-variant-numeric:tabular-nums; } .st-in small { display:block; margin:0; font-size:15.5px; color:var(--dim2); }
 #wx-warn { border-color:var(--warn); background:var(--lit-warn); font-size:15.5px; }
 #td-name { font-size:20px; } #td-where { margin:2px 0 12px; }
 .td-next { display:grid; grid-template-columns:1fr 1fr; gap:8px; }

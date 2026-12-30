@@ -200,14 +200,14 @@ class Pages(unittest.TestCase):
 
 class TestPage(Pages):
     def test_the_bar(self):
-        """The weather and the web browser are on the bar with the pages, upright and sideways; in another device's browser the web isn't"""
+        """The weather, the fishing and the web browser are on the bar with the pages, upright and sideways; in another device's browser the web isn't"""
         h = self.tablet()
         for name, size, app in (("upright", (601, 893), True), ("sideways", (962, 532), True), ("elsewhere", (601, 893), False)):
             pg, bad = self.page(h, "/", size=size, app=app)
             self.until(pg, "typeof tropoTab !== 'undefined'")
             b = pg.evaluate("[...document.querySelectorAll('nav > button')].map(b => { const r = b.getBoundingClientRect(); "
                             "return [b.lastChild.nodeType === 3 ? b.lastChild.data : b.childNodes[1].data, Math.round(r.x), Math.round(r.y), Math.round(r.width), b.scrollWidth <= b.clientWidth]; })")
-            self.assertEqual([x[0] for x in b], ["Summary", "Messages", "Pictures", "GPS", "Weather"] + ["Web"] * app + ["More"], name)
+            self.assertEqual([x[0] for x in b], ["Summary", "Messages", "Pictures", "GPS", "Weather", "Fishing"] + ["Web"] * app + ["More"], name)
             self.assertTrue(all(x[4] for x in b), (name, b))
             self.assertEqual(len({x[1 if name == "sideways" else 2] for x in b}), 1, (name, b))     # one column of them, or one row
             self.assertLessEqual(max(x[3] for x in b) - min(x[3] for x in b), 1, (name, b))
@@ -365,7 +365,10 @@ class TestPage(Pages):
 
     @staticmethod
     def weather(pg, part):
-        """One of the Weather tab's parts, as a finger gets there"""
+        """One of the Weather tab's parts, as a finger gets there; or the fishing, beside it on the bar"""
+        if part == "fish":
+            pg.locator("#tab-fs").tap()
+            return
         if pg.evaluate("cur") != "s-wx":
             pg.locator("#tab-wx").tap()
         group = {"rad": "rain", "sat": "rain"}.get(part)
@@ -942,6 +945,21 @@ class TestPage(Pages):
             self.assertGreater(r["wide"], 0.8)                                                      # (all of the row, not a third of it)
             if abs(wind - 20) > 2 and abs(swell - 2) > 0.2 and not m[2]:
                 self.assertEqual(r["rough"], wind > 20 or swell > 2, r)
+        # Another place for it, on Weather's map: and when that is shut the fishing is there again, for that place
+        pg.locator("#fs-other").tap()
+        pg.locator("#wx-fish .td-places .hd button").tap()
+        self.assertEqual(pg.evaluate("[cur, tropoWx.part(), document.querySelector('.ty-map').hidden, document.getElementById('ty-shut').textContent]"), ["s-wx", "today", False, "Done"])
+        pg.evaluate("tabWeather.Place.pick('Tauranga')")
+        pg.locator("#ty-shut").tap()
+        self.assertEqual((pg.evaluate("[cur, tabWeather.live()]"), text("name")), (["s-fish", "fish"], "Tauranga"))
+        pg.evaluate("tabWeather.Place.pick(null)")
+        self.assertEqual(text("name"), "Where you are")
+        self.weather(pg, "today")
+        pg.locator("#ty-pick").tap()
+        self.assertEqual(pg.locator("#ty-shut").inner_text(), "Close the map")
+        pg.locator("#ty-shut").tap()
+        self.assertEqual(pg.evaluate("cur"), "s-wx")
+        self.weather(pg, "fish")
         # The month: a day of it is tapped; the one after it
         k = pg.evaluate("tabWeather.keyPlus(tropoFish.state().key.slice(0, 7) + '-28', 7).slice(0, 7)")
         pg.evaluate("void document.getElementById('fs-mn').click()")
@@ -1045,9 +1063,10 @@ class TestPage(Pages):
         self.assertRegex(" ".join(tile("fish")), r"^Fishing (Slow|Fair|Good|Very good|Excellent) day (best (now, until )?\d+:\d\d.*[ap]m|no more good times today)$")
         self.assertEqual(pg.locator("#fp .fs-n .on").count(), pg.evaluate("tropoFish.of(tropoFront.state().at, tabWeather.keyOf(Date.now() / 1000)).rate"))
         # What one taps is where one gets
-        for k, part in (("wind", "wind"), ("swell", "sea"), ("rain", ("rad", "sat")), ("tide", "tide"), ("fish", "fish"), ("sun", "tide")):
+        for k, part in (("wind", "wind"), ("swell", "sea"), ("rain", ("rad", "sat")), ("tide", "tide"), ("fish", None), ("sun", "tide")):
             pg.locator("#fp .ty[data-t=%s]" % k).tap()
-            self.assertEqual((pg.evaluate("cur"), pg.evaluate("tropoWx.part()") in ([part] if isinstance(part, str) else part)), ("s-wx", True), k)
+            self.assertEqual(pg.evaluate("[cur, tabWeather.live()]"), ["s-fish", "fish"] if part is None else ["s-wx", mock.ANY], k)
+            self.assertTrue(part is None or pg.evaluate("tropoWx.part()") in ([part] if isinstance(part, str) else part), k)
             pg.locator("nav [data-s=s-sum]").tap()
         pg.locator("#fp-all").tap()
         self.assertEqual(pg.evaluate("[cur, tropoWx.part()]"), ["s-wx", "today"])
@@ -1078,8 +1097,8 @@ class TestPage(Pages):
         self.weather(pg, "next")
         come = "tropoToday.state().day === 1 && tropoToday.state().D.air && tropoToday.state().D.sea && tropoToday.state().green && !tropoToday.state().busy"
         self.until(pg, come, 30)
-        self.assertEqual(pg.evaluate("[...document.querySelectorAll('#wx-seg button')].map(b => [...b.childNodes].filter(n => n.nodeType === 3).map(n => n.data).join())"),
-                         ["Today", "Tomorrow", "Wind", "Rain", "Kestrel", "Tides", "Sea", "Fishing", "Solar", "Ducting"])
+        names = lambda: pg.evaluate("[...document.querySelectorAll('#wx-seg button')].filter(b => b.offsetParent).map(b => [...b.childNodes].filter(n => n.nodeType === 3).map(n => n.data).join())")      # noqa: E731
+        self.assertEqual(names(), ["Today", "Tomorrow", "Wind", "Rain", "Kestrel", "Tides", "Sea"])
         self.assertTrue(pg.evaluate("(s => s.scrollWidth <= s.clientWidth && [...s.children].every(b => b.scrollWidth <= b.clientWidth))(document.getElementById('wx-seg'))"))
         tile = lambda k: pg.locator(".ty-top .ty[data-t=%s]" % k).inner_text().replace("\u00a0", " ").replace("\u2060", "").split("\n")                 # noqa: E731
         q = pg.evaluate("(Q => ({ key: Q.key, noon: Q.noon, hs: Q.hs, dawn: Q.s.dawn, dusk: Q.s.dusk }))(tropoToday.state().Q)")
@@ -1592,12 +1611,18 @@ class TestPage(Pages):
         q = [a for a in sky.asked if "wms.cgi" in a]
         self.assertTrue(len(q) == 7 and all("srs=EPSG:4326&bbox=174.4,-38.65,178.8,-35.95&" in a for a in q), q[:1])
         keep("satellite")
-        # The ducting maps: only once they are switched on; a tap for the next one
+        # The ducting maps and the sun's storms have their pages only once those are switched on, under More; the storms were asked for all the same
+        self.assertEqual(pg.evaluate("[...document.querySelectorAll('#wx-seg [data-p=duct], #wx-seg [data-p=sun]')].map(b => b.offsetParent === null)"), [True, True])
+        self.assertEqual((any(a.startswith("/dx/") for a in sky.asked), any(a.startswith("/swpc/") for a in sky.asked)), (False, True))
+        pg.evaluate("go('s-more')")
+        pg.locator("#s-more a[data-go=s-wxset]").tap()
+        self.assertIn("personal hobby use only", pg.locator("#wp-duct-card").inner_text())
+        self.assertEqual(pg.evaluate("['wp-sun', 'wp-duct'].map(k => document.getElementById(k).checked)"), [False, False])
+        pg.locator("#wp-sun").tap()
+        pg.locator("#wp-duct").tap()
+        self.until(pg, "tropoWx.shown().sun && tropoWx.shown().duct", 5)
+        # A tap for the next map
         part("duct")
-        self.until(pg, "!document.getElementById('dk-off').hidden", 5)
-        self.assertFalse([a for a in sky.asked if a.startswith("/dx/")])
-        self.assertIn("personal hobby use only", pg.locator("#dk-off").inner_text())
-        pg.locator("#dk-on").tap()
         self.until(pg, "document.getElementById('dk-n').textContent === '1 of 29 · hour 6' && document.getElementById('dk-say').hidden && document.getElementById('dk-im').naturalWidth === 466", 40)
         pg.locator("#dk-im").tap()
         self.assertEqual(pg.locator("#dk-n").inner_text(), "2 of 29 · hour 9")
@@ -1619,7 +1644,7 @@ class TestPage(Pages):
         self.assertEqual(h.ask("/tab/ducting/f006.png", raw=True)[0], 200)
         self.assertEqual(h.ask("/tab/ducting/..%2fducting.png", raw=True)[0], 404)
         self.assertEqual(bad, [])
-        # A storm: said on the Summary, and a mark on the bar; its button opens the forecast
+        # A storm: said on the Summary, and a mark on the bar; its button opens the forecast (test_a_storm_that_gps_may_feel has the warning)
         part("sun")
         self.until(pg, "document.getElementById('sn-big').textContent === 'Quiet'", 10)
         keep("solar-quiet")
@@ -1631,6 +1656,8 @@ class TestPage(Pages):
         pg, bad = self.page(h, "/")
         self.until(pg, "typeof tropoTab !== 'undefined' && !document.getElementById('wx-warn').hidden && !document.getElementById('n-wx').hidden", 30)
         self.assertRegex(pg.locator("#wx-warn").inner_text(), r"^Solar storm coming\. A severe solar storm is forecast from .+\. GPS may be poor for hours\.")
+        self.assertTrue(pg.locator("#st-see").is_visible())
+        pg.locator("#st-ok").tap()
         keep("storm-summary")
         pg.locator("#wx-warn button").tap()
         self.until(pg, "cur === 's-wx' && document.getElementById('sn-big').textContent === 'Storm coming'", 10)
@@ -1646,7 +1673,92 @@ class TestPage(Pages):
         self.until(pg, "document.getElementById('sn-big').textContent === 'Storm coming'", 5)
         part("tide")
         self.until(pg, "document.getElementById('td-name').textContent !== '–'", 5)
+        # Switched off again, while one of the two is looked at in another window: Weather goes on with Today, and his maps are gone
+        part("duct")
+        self.until(pg, "document.getElementById('dk-im').complete && document.getElementById('dk-im').naturalWidth === 466", 20)
+        time.sleep(1)
+        self.assertEqual(h.ask("/api/tab/weather/ducting", {"on": False})[1]["on"], False)
+        self.assertEqual(h.ask("/api/tab/set", {"solar": False})[0], 200)
+        self.until(pg, "tropoWx.part() === 'today' && !tropoWx.shown().sun && !tropoWx.shown().duct && document.getElementById('n-wx').hidden", 15)
+        self.assertEqual(h.ask("/tab/ducting/f006.png", raw=True)[0], 404)
         self.assertEqual(bad, [])
+
+    def test_a_storm_that_gps_may_feel(self):
+        """Its page hidden, a storm within three days is told over whichever page is open: when, and how long is left. Only its button closes it, and then it is told no more, but for a
+        worse one. What the Summary says stays. With the sun's page switched on it is a tap away"""
+        from datetime import datetime
+        from zoneinfo import ZoneInfo
+        sky = pretend_weather.Sky()
+        self.addCleanup(sky.__exit__)
+        sky.storm = (5.67, 6.67, 7.0, 6.67, 5.0)
+        up = "typeof tropoWx !== 'undefined' && !document.getElementById('storm').hidden"
+
+        def told():
+            return " ".join(pg.locator("#storm").inner_text().split())
+
+        def when(t):
+            d = datetime.fromtimestamp(t, ZoneInfo("Pacific/Auckland"))
+            return "%s %d %s, %d %s" % (d.strftime("%a"), d.day, d.strftime("%b"), d.hour % 12 or 12, "am" if d.hour < 12 else "pm")
+        with mock.patch.dict(os.environ, sky.env):
+            h = self.tablet(online=True, free=False)
+        pg, bad = self.page(h, "/#msg")
+        self.until(pg, up, 40)
+        w = h.ask("/api/tab")[1]["sun"]
+        m = re.match(r"^GPS could be disrupted A strong solar storm is forecast, grade 3 of 5\. GPS may drop out or wander at times\. .*It could start in (?:(\d+) h )?(\d+) min from (.+? [ap]m) to (.+? [ap]m) Take a paper map", told())
+        self.assertTrue(m, told())
+        self.assertAlmostEqual(int(m[1] or 0) * 60 + int(m[2]), (w["from"] - time.time()) / 60, delta=1.6)
+        self.assertEqual(m[3], when(w["from"]))
+        self.assertTrue(m[4] in (when(w["to"]), when(w["to"]).split(", ")[1]), m[4])
+        # Over every page; a tap beside it and Escape leave it there
+        for page in ("s-msg", "s-gps", "s-wx", "s-fish"):
+            pg.evaluate("p => go(p)", page)
+            pg.touchscreen.tap(4, 4)
+            pg.keyboard.press("Escape")
+            self.assertTrue(pg.locator("#storm").is_visible(), page)
+        self.assertEqual((pg.evaluate("(e => e.scrollWidth - e.clientWidth)(document.querySelector('#storm .ask-box'))"), pg.locator("#st-see").is_visible()), (0, False))
+        pg.locator("#st-ok").tap()
+        pg.evaluate("go('s-msg')")                      # (the page asks every three seconds there)
+        time.sleep(7)
+        self.assertEqual((pg.locator("#storm").is_visible(), h.ask("/api/tab")[1]["sun"]["new"], pg.evaluate("document.getElementById('n-wx').hidden")), (False, False, True))
+        # The Summary has it still, with all of it a tap away
+        pg.evaluate("go('s-sum')")
+        self.assertRegex(pg.locator("#wx-warn").inner_text(), r"^Solar storm coming\. A strong solar storm is forecast from .+\n+Details$")
+        pg.locator("#wx-warn button").tap()
+        self.assertIn("It could start in", told())
+        pg.locator("#st-ok").tap()
+        # (one that is on; and none any more)
+        pg.evaluate("(n => tropoWx.tab({ app: true, set: {}, net: { online: true }, sun: { level: 5, from: n - 7200, to: n + 9000, now: true, new: true } }))(Math.round(Date.now() / 1000))")
+        self.assertRegex(told(), r"^GPS could be disrupted now An extreme solar storm is on, grade 5 of 5\. GPS may be poor for days\. .*It has started up to 2 h (29|30) min to go until about .+ [ap]m Take a paper map")
+        pg.evaluate("tropoWx.tab({ app: true, set: {}, net: { online: true }, sun: null })")
+        self.assertEqual(pg.evaluate("['storm', 'wx-warn'].map(k => document.getElementById(k).hidden)"), [True, True])
+        self.assertEqual(bad, [])
+        # The page anew: the storm is the same
+        pg, bad = self.page(h, "/")
+        self.until(pg, "typeof tropoWx !== 'undefined' && !!S && !document.getElementById('wx-warn').hidden", 30)
+        time.sleep(1)
+        self.assertFalse(pg.locator("#storm").is_visible())
+        # A worse one
+        h.close()
+        os.remove(os.path.join(self.tmp.name, "data", "weather", "sun.json"))
+        sky.storm = (5.67, 7.67, 8.0, 6.67, 5.0)
+        with mock.patch.dict(os.environ, sky.env):
+            h = self.tablet(online=True, free=False)
+        self.assertEqual(h.ask("/api/tab/set", {"solar": True})[0], 200)
+        pg, bad = self.page(h, "/")
+        self.until(pg, up, 40)
+        self.assertIn("A severe solar storm is forecast, grade 4 of 5. GPS may be poor for hours.", told())
+        self.until(pg, "document.getElementById('st-see').offsetParent !== null", 5)
+        pg.locator("#st-see").tap()
+        self.until(pg, "document.getElementById('sn-big').textContent === 'Storm coming'", 10)
+        self.assertEqual((pg.evaluate("[cur, tropoWx.part()]"), pg.locator("#storm").is_visible()), (["s-wx", "sun"], False))
+        self.until(pg, "true", 1)
+        self.assertFalse(h.ask("/api/tab")[1]["sun"]["new"])
+        self.assertEqual(bad, [])
+        # In another device's browser it is a line on the Summary, and closes nothing here
+        pg, bad = self.page(h, "/", app=False)
+        self.until(pg, "typeof tropoWx !== 'undefined' && !!S && !document.getElementById('wx-warn').hidden", 30)
+        time.sleep(1)
+        self.assertFalse(pg.locator("#storm").is_visible())
 
     def test_your_position(self):
         """Where you are with no radio: said on the GPS page, the Summary and The tablet, as the tablet's own GPS hears more and more;

@@ -2,10 +2,12 @@
 #
 #   the sun      NOAA's Space Weather Prediction Center (public domain): how stormy it is now, and for three days the forecast of
 #                the Kp index, which says how much the Earth's field is shaken. GPS begins to feel a storm of grade 3 of 5. Asked
-#                every 3 hours, every 10 minutes while its page is looked at, and kept: away from the internet the last one stands
+#                every 3 hours, whether its page is one of those that show or not (More > Weather pages), every 10 minutes while
+#                it is looked at, and kept: away from the internet the last one stands. One that GPS may feel is told over every
+#                page until it is closed (told, storm_closed)
 #   ducting      William R. Hepburn's maps of tropospheric ducting for Australia and New Zealand (dxinfocentre.com). They are for
-#                personal hobby use, and his licence wants them reposted nowhere: so it is off until whoever has the tablet
-#                switches it on, they are fetched straight from his site, twice a day, and shown in the app's own window alone,
+#                personal hobby use, and his licence wants them reposted nowhere: so its page is off until whoever has the tablet
+#                switches it on (More > Weather pages), they are fetched straight from his site, twice a day, and shown in the app's own window alone,
 #                with his name and a way to his page. What is kept is what his page shows now: the forecast and the past week
 #   the radar,   which pictures there are to be had (RainViewer; NASA's GIBS, of Japan's Himawari). The page fetches those by
 #   the satellite   itself; the radar's come through here where RainViewer's own aren't for a page to look into
@@ -39,6 +41,7 @@ FOLDER = os.path.join(paths.DATA, "weather")
 
 SUN_S, SUN_SEEN_S, SUN_AGAIN_S = 3 * 3600, 600, 900         # asked so often; while it is looked at; after it went wrong
 SUN_KEEPS_S = 3 * 86400                                     # a forecast is for three days
+SOONER_S = 6 * 3600                                         # a storm so much sooner, or so long after, is another than the one whose warning was closed
 RADAR_S, SATELLITE_S = 90, 240
 LAYERS = {"ir": ("Himawari_AHI_Band13_Clean_Infrared", "2km"), "day": ("Himawari_AHI_Band3_Red_Visible_1km", "1km")}
 BEHIND_S = 50 * 60                      # how old NASA's newest picture is taken to be when it doesn't say
@@ -162,6 +165,18 @@ def warning(sun, now):
             "to": ahead[-1][0] + 10800 if ahead else None, "now": bool(here or ahead[0][0] <= now)}
 
 
+def another(w, closed, now):
+    """Whether a warning is to be shown again after one was closed ("grade begin end", settings.py): this one is worse, hours sooner, or a storm after that one"""
+    if not w:
+        return False
+    try:
+        level, start, end = (int(x) for x in closed.split())
+    except ValueError:
+        return True
+    begins = now if w["now"] else w["from"]
+    return w["level"] > level or begins < start - SOONER_S or begins > end + SOONER_S
+
+
 # --- The satellite: when its newest picture is from -------------------------------------------------------------------------------
 
 def _iso(t):
@@ -184,6 +199,9 @@ class Weather:
         self.sun_error, self.sun_tried, self.sun_seen = None, 0.0, -1e9
         self.duct = _kept(os.path.join(FOLDER, "ducting.json"), {})
         self.duct_busy, self.duct_tried = None, -1e9
+        if self.duct.get("maps") and not settings.get("ducts"):         # (nothing of his stays while his page isn't one that shows)
+            self.duct = {"off": self.duct.get("off", 0)}
+            self._duct_save()
         self.bow = _kept(os.path.join(FOLDER, "rainbow.json"), {})     # {"key", "used": {month: calls}, "at", "say", "rest"}
         self.bow_asked, self.bow_lock = -1e9, threading.Lock()
         self.going = set()                      # what is being fetched now
@@ -227,7 +245,7 @@ class Weather:
         every = SUN_SEEN_S if time.monotonic() - self.sun_seen < 120 else SUN_S
         if not self.sun_tried or since > (SUN_AGAIN_S if self.sun_error else 60) and not 0 <= old < every:
             self._go("sun", self.sun_look)
-        if settings.get("ducting") and self.duct_due(now) and time.monotonic() - self.duct_tried > AGAIN_S:
+        if settings.get("ducts") and self.duct_due(now) and time.monotonic() - self.duct_tried > AGAIN_S:
             self._go("ducting", self.duct_look)
 
     # --- The sun ---
@@ -252,13 +270,23 @@ class Weather:
         self.sun_seen = time.monotonic()
         if self.online():
             self.due()
-        return {"sun": self.sun, "warning": self.warning(), "error": self.sun_error, "busy": "sun" in self.going}
+        return {"sun": self.sun, "warning": self.told(), "error": self.sun_error, "busy": "sun" in self.going}
 
     def warning(self):
         try:
             return warning(self.sun, time.time())
         except (KeyError, TypeError, IndexError):
             return None
+
+    def told(self):
+        """The warning, and whether it is new: not closed yet, or another than the one that was"""
+        w = self.warning()
+        return dict(w, new=another(w, settings.get("storm"), time.time())) if w else None
+
+    def storm_closed(self):
+        w, now = self.warning(), int(time.time())
+        if w:
+            settings.put(storm="%d %d %d" % (w["level"], now if w["now"] else w["from"], max(w["to"] or 0, now)))
 
     # --- The radar and the satellite: which pictures there are ---
 
@@ -477,7 +505,7 @@ class Weather:
                 os.remove(os.path.join(folder, n))
 
     def duct_set(self, on):
-        settings.put(ducting=bool(on))
+        settings.put(ducts=bool(on))
         if on:
             self.duct_tried = -1e9
             if self.online():
@@ -487,7 +515,7 @@ class Weather:
             self._duct_save()
 
     def duct_view(self):
-        on, now = settings.get("ducting"), time.time()
+        on, now = settings.get("ducts"), time.time()
         if not on:
             return {"on": False}
 

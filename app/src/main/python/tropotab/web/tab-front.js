@@ -28,7 +28,7 @@
     // (none of the forecast, and none to be had now: then the three that need none, and a line that says so)
     const got = [["wind", "Wind", "air", open("wind")], ["swell", "Swell", "sea", open("sea", () => window.tropoSea.choose("swell"))], ["rain", "Rain", "air", open("rain")]].map(([k, name, kind, does]) => { const q = NOW[k](D, n); put(k, name, q || ["–", [J[kind] && !J[kind].busy ? "" : "Loading…"]], does); return !!q; }), none = !got.some(Boolean) && ["air", "sea"].every(k => J[k] && !J[k].busy);
     for (const e of [...tiles.children].slice(0, 3)) hid(e, none); hid(note, !none); txt(note, none ? "Wind, swell and rain show here once the tablet has had internet." : "");
-    put("tide", "Tide", NOW.tide(at.i, n), open("tide")); const [q, under] = fishing(n); put("fish", "Fishing", q, open("fish"), under); put("sun", "Sun", sun(n), open("tide")); hid(card, false);
+    put("tide", "Tide", NOW.tide(at.i, n), open("tide")); const [q, under] = fishing(n); put("fish", "Fishing", q, () => go("s-fish"), under); put("sun", "Sun", sun(n), open("tide")); hid(card, false);
   }
   async function ask() {
     if (asking || !at || now() - asked < FRESH) return; asking = true; const was = id;

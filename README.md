@@ -114,7 +114,7 @@ is different here:
 | Maps loaded from the T-Deck's card in a reader | The T-Deck's card in the tablet's slot: the sea-floor map whole, and the aerial photos as close in as the tablet has room for: always to zoom 13 (some 15 m to a dot), and each zoom after it, four times the one before, while 2.5 GB stay free. On the map they stay however close one goes, soft beyond what there is |
 | The 3D sea floor | The same map, fetched once over Wi-Fi (278 MB) and kept, opening at Whitianga. It is drawn in a way the tablet's chip can keep up with: each square of the ground painted once, and only shown while the map moves (`web/sea3d-light.js`). The foot of **Layers** says how fast that goes. It has fewer numbers on it than the Pi's: a depth over 50 m, and a pinnacle or a reef whose top is deeper than 60, only when it is zoomed right in, to about a kilometre across |
 | The Summary: the radio, GPS and what is new | It begins with what one wants to know before going out: the wind, the swell and the rain now, the tide, the day's fishing and the sun, for the place that Weather is set to. Each leads to its page. With no internet it has the last forecast for as long as that reaches, and what the tablet works out by itself |
-| **More > Weather station** | **Weather**, on the bar: the Kestrel and more, [below](#the-weather) |
+| **More > Weather station** | **Weather**, on the bar: the Kestrel and more, [below](#the-weather); and beside it **Fishing**, [an almanac](#the-fishing-almanac) |
 | | **Web**, on the bar: the tablet's own web browser. It opens over Tropo, with what was open in it; the tablet's Home button brings Tropo back where it has the tablet to itself. (With Tropo in front it goes to the Summary, from the 3D map too) |
 | Updates itself from GitHub | The same, through Android's installer |
 | A home station for mail | Works while the app runs. A Pi that is always on is the better home station |
@@ -144,7 +144,7 @@ None of this leaves the tablet, but for what you send by radio yourself.
 
 ## The weather
 
-**Weather**, on the bar beside GPS, has ten buttons:
+**Weather**, on the bar beside GPS, has seven buttons, and two more, Solar and Ducting, for whoever switches them on under **More > Weather pages**:
 
 | | What it shows | From |
 |---|---|---|
@@ -154,21 +154,21 @@ None of this leaves the tablet, but for what you send by radio yourself.
 | **Sea** | a map of the swell (its height, where it comes from, the interval), of the chop, of the current and where it goes, of the water's temperature: five days of each; and of how much algae is in the water, with how clear it is | Météo-France's and others' forecasts by way of [Open-Meteo](https://open-meteo.com/); the algae from [NOAA CoastWatch](https://coastwatch.noaa.gov/)'s satellites |
 | **Tides** | the next high and low, the sea's height now and through the day ahead (a finger on the curve reads it off), springs or neaps; dawn, sunrise, sunset and dusk, the moon, and the highs and lows of any day | worked out on the tablet with no internet, for 269 places round New Zealand, from LINZ's tide tables (87 of them, 1.4 minutes and 3.3 cm off those on the whole) and its Nautical Almanac of 2026-27; sun and moon to a minute or two. Not for navigation |
 | **Rain** | **Radar**: rain over Coromandel and the Bay of Plenty, the North Island or New Zealand, over a simple map: the last two hours and an hour ahead, moving smoothly. **Satellite**: cloud over the same, the last three hours, every half hour, by day and by night | MetService's radars, by way of [RainViewer](https://www.rainviewer.com/), and the way on from there worked out on the tablet; Japan's Himawari, by NASA's [GIBS](https://www.earthdata.nasa.gov/gibs) |
-| **Fishing** | an almanac: how good a day is, one fish to five, and its best times, each with the wind and the swell then; a month at a time to pick a day from; what is caught in that month on eight stretches of the Coromandel's and the Bay of Plenty's coast, each fish with a photo, its size and daily limits, where and how, how many come in along the coast, and how heavy; and where nobody may fish: [more](#the-fishing-almanac) | worked out on the tablet with no internet, but for the wind and the swell |
-| **Solar** | storms of the sun's, now and for three days ahead, with what they do to GPS and to HF radio | [NOAA's Space Weather Prediction Center](https://www.swpc.noaa.gov/) |
-| **Ducting** | how far VHF and UHF may carry, in forecast maps for six days and the past week's; a tap on the map is the next one | William R. Hepburn's [DX Info Centre](https://www.dxinfocentre.com/tropo_aus.html), only once it is switched on |
+| **Solar** | storms of the sun's, now and for three days ahead, with what they do to GPS and to HF radio. Not shown until it is switched on | [NOAA's Space Weather Prediction Center](https://www.swpc.noaa.gov/) |
+| **Ducting** | how far VHF and UHF may carry, in forecast maps for six days and the past week's; a tap on the map is the next one. Not shown, and not fetched, until it is switched on | William R. Hepburn's [DX Info Centre](https://www.dxinfocentre.com/tropo_aus.html) |
 | **Kestrel** | what the DROP by itself says of the weather to come: a headline, rain, wind, how sure it is and why; its readings now and of the last 24 hours; and the connection to it, to stop for the Kestrel's own app | the DROP, by the tablet's Bluetooth: no internet |
 
-All of it is for one place. That is where you are; or one that you pick, for before you are there: from the list of places, on Today, Tomorrow, Tides or Fishing,
+All of it is for one place. That is where you are; or one that you pick, for before you are there: from the list of places, on Today, Tomorrow, Tides or the Fishing page, which goes by the same one,
 or **any spot on a map**. In the list are the places with tides that are nearest, and Hamilton; any other of them, and the towns that the map knows, are
 found by name. *Choose on the map*, on Today and Tomorrow, opens the GPS page's map there, with its layers and your own points, and with the South Island,
 which the GPS page hasn't got. A tap on it is the place: the wind and the swell there stand at the pin, all the rest in the tiles, and another tap is
 another place. The air is taken right there, and so is the sea, where that isn't land; the tides are those of the nearest place that has some, and Today says
 which, and how far off it is.
 
-A solar storm that GPS may feel, grade 3 of 5 and up, is also said at the top of the Summary, with a mark on the bar, from the time it is
-forecast until it is over. The tablet asks for the forecast every three hours while it is on the internet, and away from it the last
-one stands. It says when that is from.
+**A solar storm that GPS may feel**, grade 3 of 5 and up, comes up as a warning over whichever page is open, as soon as it is forecast, up to three days before: when it is to be
+from and to, and how long is left until then. It stays there until it is closed. After that it comes again only for a storm that is worse, six hours sooner or more, or another one; the
+Summary has a line on it until it is over. The tablet looks for storms every three hours while it is on the internet, whether Solar shows or not, and away from it the last forecast stands,
+for three days. It says when that is from. Another device's browser has the line on the Summary, not the warning.
 
 The radar and the satellite are fetched while they are looked at, and again every few minutes for as long as they are.
 
@@ -210,11 +210,15 @@ The key is pasted in on that page. It stays on the tablet, which fetches the pre
 
 **The ducting maps are Mr Hepburn's, and free for personal hobby use only.** His
 [licence](https://www.dxinfocentre.com/licence.htm) doesn't want them put up anywhere else, apps included. So Tropo Tab has none of them
-in it, and this part is off until you switch it on. Then your own tablet fetches them from his site for you, twice a day at the
+in it, and this part is off until you switch it on, under **More > Weather pages**. Then your own tablet fetches them from his site for you, twice a day at the
 most, as you would by opening his page; keeps what his page shows that day and nothing older; and shows them in its own window
 alone, not to a phone or a computer that it lets in. If you make something of this app that others use, ask him first.
 
 ### The fishing almanac
+
+**Fishing**, on the bar beside Weather, has how good a day is, one fish to five, and its best times, each with the wind and the swell then; a month at a time to pick a day from; what is
+caught in that month on eight stretches of the Coromandel's and the Bay of Plenty's coast, each fish with a photo, its size and daily limits, where and how, how many come in along the
+coast, and how heavy; and where nobody may fish. It is worked out on the tablet with no internet, but for the wind and the swell.
 
 A time to fish is one when several of these fall together: first and last light, the moon overhead or underfoot, moonrise and moonset, and high or
 low tide. Each counts for so much, most for the moon overhead and for the light, and fades out within an hour or two (`web/bites.js` has the numbers,

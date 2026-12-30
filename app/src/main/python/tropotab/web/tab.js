@@ -172,7 +172,7 @@
     try { draw(await api("/api/tab" + (cur === "s-wx" && tropoWx.part() === "kes" && !document.hidden ? "?on=wx" : ""))); } catch (e) { /* the status line says so */ }
     loading = false;
     const l = T && T.maps.load, fast = l && l.running || T && T.update.get.running;
-    tabT = setTimeout(look, document.hidden ? 15000 : fast ? 700 : ["s-pi", "s-gps", "s-wx", "s-cam", "s-msg"].includes(cur) ? 3000 : 10000);
+    tabT = setTimeout(look, document.hidden ? 15000 : fast ? 700 : ["s-pi", "s-gps", "s-wx", "s-fish", "s-cam", "s-msg"].includes(cur) ? 3000 : 10000);
   }
 
   // --- From the page's own status, each second: the cable, the battery, the screen ---

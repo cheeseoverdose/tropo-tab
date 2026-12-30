@@ -1,6 +1,8 @@
 // tab-weather.js - the Weather tab, on the bar beside GPS, and what is under its row of buttons: Today and Tomorrow, all of it at a glance
 // (web/tab-today.js); the wind and the sea (web/tab-wind.js, web/tab-sea.js); the tides, with the sun and the moon; the rain, by radar (web/tab-rain.js)
-// and from the satellite; what is of use to a radio, William Hepburn's ducting maps and the sun's storms; and the Kestrel as it was under More. It comes after
+// and from the satellite; what is of use to a radio, William Hepburn's ducting maps and the sun's storms, each only once it is switched on under More > Weather
+// pages; and the Kestrel as it was under More. The fishing almanac (web/tab-fish.js) goes by the same place and has a page of its own, beside it on the bar.
+// A storm that GPS may feel is told over every page until it is closed. It comes after
 // the page's script, tab.js, tides.js and sunmoon.js, and uses their functions. The tides, the sun and the moon are worked out here; the rest is
 // asked of the panel (weather.py, fields.py) while it is looked at, and the radar's and the satellite's pictures straight of who makes them.
 "use strict";
@@ -13,7 +15,8 @@
   const kept = k => { try { return localStorage.getItem(k); } catch (e) { return null; } };
   const keep = (k, v) => { try { if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch (e) { /* no storage */ } };
   // The buttons, in two rows upright; and under one with several parts, those. What the weather does first, then the sea, then what is of use to a radio
-  const GROUPS = [["today", "Today"], ["next", "Tomorrow"], ["wind", "Wind"], ["rain", "Rain", ["rad", "Radar"], ["sat", "Satellite"]], ["kes", "Kestrel"], ["tide", "Tides"], ["sea", "Sea"], ["fish", "Fishing"], ["sun", "Solar"], ["duct", "Ducting"]];
+  const GROUPS = [["today", "Today"], ["next", "Tomorrow"], ["wind", "Wind"], ["rain", "Rain", ["rad", "Radar"], ["sat", "Satellite"]], ["kes", "Kestrel"], ["tide", "Tides"], ["sea", "Sea"], ["sun", "Solar"], ["duct", "Ducting"]];
+  const MAYBE = { sun: false, duct: false };        // those that aren't there until they are switched on
   const ICONS = { today: '<circle cx="12" cy="12" r="4"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.600 5.600l1.500 1.500M16.900 16.900l1.500 1.500M18.400 5.600l-1.500 1.500M7.100 16.900l-1.500 1.500"/>', next: '<rect x="4" y="5.500" width="16" height="14.500" rx="2"/><path d="M4 10h16M8.500 3v4M15.500 3v4M10 15h5M13 13l2 2-2 2"/>',
     wind: '<path d="M3 9h10.500a2.700 2.700 0 1 0-2.600-3.500M3 13h15a2.700 2.700 0 1 1-2.600 3.500M3 17h7"/>', rain: '<path d="M7.200 14.500h9.300a3.700 3.700 0 0 0 .6-7.350 5.400 5.400 0 0 0-10.300-1.250A4.350 4.350 0 0 0 7.200 14.500zM8.500 18l-1 2.500M12.500 18l-1 2.500M16.500 18l-1 2.500"/>',
     kes: '<path d="M10 14V5a2 2 0 0 1 4 0v9a4 4 0 1 1-4 0z"/><path d="M12 9v7"/>', tide: '<path d="M3 15c2 0 2-1.500 4.500-1.500S10 15 12 15s2.500-1.500 4.500-1.500S19 15 21 15M3 19.500c2 0 2-1.500 4.500-1.500s2.500 1.500 4.500 1.500 2.500-1.500 4.500-1.500 2.500 1.500 4.500 1.500M12 10.500V3M9 6l3-3 3 3"/>',
@@ -57,6 +60,9 @@
     <path d="M12.500 5.200a4 4 0 0 1 6.900 3.900M16 2v.9M21.300 4.300l-.7.6M22 9.300h-.9"/></svg>Weather<span class="badge" id="n-wx" hidden>!</span></button>`);
   button.onclick = () => go("s-wx");
   document.querySelector('nav button[data-s="s-gps"]').after(button);
+  // ... and beside it the fishing almanac's
+  const fish = make(`<button data-s="s-fish" id="tab-fs"><svg viewBox="0 0 24 24">${ICONS.fish}</svg>Fishing</button>`); fish.onclick = () => go("s-fish"); button.after(fish);
+  sec.after(make("<section id='s-fish' data-title='Fishing'><div class='wx-part' id='wx-fish'></div></section>"));
   document.querySelector('#s-more a[data-go="s-wx"]').classList.add("tab-gone");       // (the page still writes in it)
   document.querySelector('#nav-more [data-s="s-wx"]').remove();
   delete sec.dataset.tab; sec.dataset.title = "Weather";
@@ -72,6 +78,7 @@
   P.kes = {};
   // One of the parts; or a button with several, and then the one of them that was open last
   function pick(id) {
+    if (id === "fish") { go("s-fish"); return; }
     const g = groupOf(id), more = g.slice(2).map(p => p[0]);
     if (more.length && !more.includes(id)) id = more.includes(kept("wx.last." + g[0])) ? kept("wx.last." + g[0]) : more[0];
     part = id; since = keyOf(now()); keep("wx.part", id === "next" ? "today" : id); if (more.length) keep("wx.last." + g[0], id);
@@ -81,7 +88,7 @@
     turn();
   }
   function turn() {
-    const on = cur === "s-wx" && !document.hidden ? part : null;
+    const on = document.hidden ? null : cur === "s-wx" ? part : cur === "s-fish" ? "fish" : null;
     if (on === "next" && since !== keyOf(now())) { pick("today"); return; }           // (left at that last night: what was tomorrow then is today)
     if (on === live) return;
     if (live && P[live].stop) P[live].stop();
@@ -118,7 +125,7 @@
     function picker(button, opens) {
       const card = make("<div class='card td-places' hidden><div class='hd'><h2>Choose a place</h2><button>Choose on the map</button></div><input type='search' placeholder='Search' autocomplete='off' aria-label='Search for a place'><div class='list'></div></div>"), [top, find, list] = card.children;
       card.show = yes => { hid(card, !yes); button.classList.toggle("on", yes); button.setAttribute("aria-expanded", yes); if (!yes) find.value = ""; };
-      card.show(false); top.lastChild.onclick = () => { card.show(false); window.tropoToday.map(true); };
+      card.show(false); top.lastChild.onclick = () => { card.show(false); window.tropoToday.map(true, cur === "s-wx" ? null : cur); };
       const b = (name, small, does, on) => { const e = make("<button><span><b></b><small></small></span></button>"); e.querySelector("b").textContent = name; e.querySelector("small").textContent = small; if (on) e.classList.add("sel"); e.onclick = () => { card.show(false); does(); }; return e; };
       const plain = s => s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, ""), away = (p, lat, lon) => Math.hypot((p.lat - lat) * 111.2, (p.lon - lon) * 111.2 * Math.cos(lat * Math.PI / 180));
       // Those to choose from, the nearest first: { name, km, key: what is kept of it, more }
@@ -476,26 +483,19 @@
   // --- William Hepburn's ducting maps ----------------------------------------------------------------------------------------------
   P.duct = (() => {
     const box = $("wx-duct"), SITE = "https://www.dxinfocentre.com/tropo_aus.html";
-    box.append(make(`<div class="card" id="dk-off"><h2>Tropospheric ducting</h2>
-        <p style="margin:0">Maps of where VHF and UHF signals may carry far beyond the horizon, up to six days ahead. They are made by William R. Hepburn.</p>
-        <p class="note" id="dk-terms">They are free for personal hobby use only, so please don't share them. The tablet gets them straight from his site, the DX Info Centre, twice a day.</p>
-        <div class="btns"><button class="primary" id="dk-on">Turn on</button><button class="dk-site">Open his site</button></div></div>`),
-      make(`<div class="card" id="dk-card" hidden><div class="hd"><h2 id="dk-t">–</h2><span class="val" id="dk-n"></span></div>
+    box.append(make(`<div class="card" id="dk-card"><div class="hd"><h2 id="dk-t">–</h2><span class="val" id="dk-n"></span></div>
         <img id="dk-im" alt="The ducting forecast" draggable="false"><div class="dk-by"><p class="note" id="dk-say" hidden></p>
         <div class="sky-bar"><button id="dk-prev" aria-label="Back"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><input type="range" id="dk-slide" min="0" max="0" value="0" aria-label="Which map">
           <button id="dk-next" aria-label="On"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button></div>
         <div class="dk-days"><small>The past week</small><div id="dk-past"></div></div></div></div>`),
-      make(`<div id="dk-notes" hidden><p class="note">Tap the map for the next one. The time on it is in UTC; New Zealand is <span id="dk-utc"></span> hours ahead. The scale runs from 0 (normal) to 10 and over. From about 5, signals carry far over most of that area. U means unsettled.</p>
+      make(`<div id="dk-notes"><p class="note">Tap the map for the next one. The time on it is in UTC; New Zealand is <span id="dk-utc"></span> hours ahead. The scale runs from 0 (normal) to 10 and over. From about 5, signals carry far over most of that area. U means unsettled.</p>
         <p class="note" id="dk-when"></p><p class="note">© William R. Hepburn, DX Info Centre. For personal hobby use only.</p>
-        <div class="btns" style="margin-bottom:14px"><button class="dk-site">Open his site</button><button id="dk-stop">Turn off</button></div></div>`));
+        <div class="btns" style="margin-bottom:14px"><button class="dk-site">Open his site</button></div></div>`));
     let J = null, at = -1, t = null, was = "";
     const all = () => J ? [...(J.past || []), ...(J.maps || [])] : [], src = m => "/tab/ducting/" + m.id + ".png?" + encodeURIComponent(J.made || J.looked || "");
     const ahead = [new Image(), new Image()];
     function draw() {
-      const on = !!(J && J.on), list = all(), n = list.length, away = !!(J && J.elsewhere);
-      hid($("dk-off"), !J || on); hid($("dk-card"), !on); hid($("dk-notes"), !on); hid($("dk-on"), away);
-      if (away) txt($("dk-terms"), "They are free for personal hobby use only, so Tropo shows them on the tablet's own screen and nowhere else.");
-      if (!on) return;
+      const list = all(), n = list.length; if (!J || !J.on) return;
       const mark = list.map(m => m.id).join() + J.made; if (mark !== was) { was = mark; at = -1; }
       if (at < 0 || at >= n) at = Math.min(n - 1, (J.past || []).length);              // the first of the forecast
       const b = J.busy, say = b ? b[1] ? "Loading " + b[0] + " of " + b[1] + " maps…" : "Checking for new maps…" : J.error ? J.error + ". Trying again later." : n ? "" : online ? "Loading…" : offline("The maps need the internet.");
@@ -517,9 +517,6 @@
     $("dk-slide").oninput = e => { at = Number(e.target.value); draw(); };
     document.addEventListener("keydown", e => { if (live === "duct" && !e.target.closest("input, textarea") && (e.key === "ArrowRight" || e.key === "ArrowLeft")) step(e.key === "ArrowRight" ? 1 : -1); });
     for (const b of box.querySelectorAll(".dk-site")) b.onclick = () => window.open(SITE, "_blank", "noreferrer");
-    const set = async on => { try { J = await api("/api/tab/weather/ducting", { body: { on } }); was = ""; draw(); look(); } catch (e) { toast(e.message); } };
-    $("dk-on").onclick = () => set(true);
-    $("dk-stop").onclick = async () => await ask("Turn the ducting maps off? The saved maps are deleted.", "Turn off") && set(false);
     async function look() {
       clearTimeout(t); if (live !== "duct") return;
       try { J = await api("/api/tab/weather/ducting"); draw(); } catch (e) { /* the status line says so */ }
@@ -585,12 +582,55 @@
   })();
 
   // A storm that GPS may feel: at the top of the Summary, and a mark on the bar, wherever the page is
-  const band = make("<div class='portal' id='wx-warn' hidden><b></b><span></span><div class='btns' style='margin-top:10px'><button>See the forecast</button></div></div>");
+  const band = make("<div class='portal' id='wx-warn' hidden><b></b><span></span><div class='btns' style='margin-top:10px'><button></button></div></div>");
   $("s-sum").prepend(band);
-  band.querySelector("button").onclick = () => { pick("sun"); go("s-wx"); };
+  const forecast = () => { pick("sun"); go("s-wx"); };
+  band.querySelector("button").onclick = () => MAYBE.sun ? forecast() : alarm(W);
+  // ... and over whichever page is open, on the tablet itself, until it is closed: once for a storm, and again for one that is worse, hours sooner or another (weather.py)
+  const box = make(`<div id="storm" hidden role="alertdialog" aria-modal="true" aria-labelledby="st-t"><div class="ask-box"><div class="hd"><b id="st-t"></b></div><p id="st-p"></p>
+    <div class="st-in"><small id="st-k"></small><b id="st-left"></b><small id="st-when"></small></div><p class="note"></p><div class="btns"><button id="st-see">See the forecast</button><button class="primary" id="st-ok">OK, I've read it</button></div></div></div>`);
+  box.querySelector(".hd").prepend(icon("sun")); document.body.append(box);
+  let W = null, closed = "", tick = null;
+  const fLong = new Intl.DateTimeFormat("en-NZ", { timeZone: NZ, weekday: "short", day: "numeric", month: "short" }), dated = t => fLong.format(t * 1000).replace(/^(\w+),? /, "$1 ") + ", " + hourAt(t), stormOf = w => [w.level, w.from, w.to, w.now].join();
+  // "from Thu 31 Dec, 10 am to Fri 1 Jan, 7 am", "from Thu 31 Dec, 10 am to 7 pm"
+  const dates = (a, b) => "from " + dated(a) + " to " + (keyOf(a) === keyOf(b - 1) ? keyOf(a) === keyOf(b) ? hourAt(b) : "midnight" : dated(b));
+  // (from two days on in days and hours, then "31 h 20 min", at last "20 min")
+  const toGo = s => { const m = Math.max(1, Math.round(s / 60)), h = Math.floor(m / 60), d = Math.floor(h / 24); return d > 1 ? d + " days" + (h % 24 ? " " + h % 24 + " h" : "") : (h ? h + " h " : "") + m % 60 + " min"; };
+  function alarm(w) {
+    W = w; const n = now(), on = w.now || w.from <= n;
+    txt($("st-t"), on ? "GPS could be disrupted now" : "GPS could be disrupted");
+    txt($("st-p"), (w.level === 5 ? "An " : "A ") + STORM[w.level] + " solar storm " + (on ? "is on" : "is forecast") + ", grade " + w.level + " of 5. " + FOR_GPS[w.level] + " That goes for the tablet, the radios and phones alike.");
+    txt($("st-k"), on ? "It has started" : "It could start in"); txt($("st-left"), on ? w.to && w.to > n ? "up to " + toGo(w.to - n) + " to go" : "on now" : toGo(w.from - n)); txt($("st-when"), on ? w.to && w.to > n ? "until about " + dated(w.to) : "" : dates(w.from, w.to)); hid($("st-when"), !$("st-when").textContent);
+    txt(box.querySelector(".note"), "Take a paper map and a compass, and don't rely on GPS alone. Forecasts change: this one is checked every 3 hours while the tablet is online.");
+    hid($("st-see"), !MAYBE.sun); if (box.hidden) { hid(box, false); $("st-ok").focus(); } clearTimeout(tick); tick = setTimeout(() => { if (!box.hidden) alarm(W); }, 5000);
+  }
+  function read() { hid(box, true); clearTimeout(tick); if (!W) return; closed = stormOf(W); if (APP) api("/api/tab/weather/sun", { body: { closed: true } }).catch(() => { /* it comes up again another time */ }); }
+  $("st-ok").onclick = read; $("st-see").onclick = () => { read(); forecast(); };
   function warn(w) {
-    hid(band, !w); hid($("n-wx"), !w); hid($("wx-sunb"), !w);
-    if (w) { txt(band.children[0], w.now ? "Solar storm now. " : "Solar storm coming. "); txt(band.children[1], stormy(w)); }
+    const mark = w && MAYBE.sun; hid(band, !w); hid($("n-wx"), !mark); hid($("wx-sunb"), !mark); if (!w) { if (!box.hidden) { hid(box, true); clearTimeout(tick); } W = null; return; }
+    txt(band.children[0], w.now ? "Solar storm now. " : "Solar storm coming. "); txt(band.children[1], stormy(w)); txt(band.querySelector("button"), MAYBE.sun ? "See the forecast" : "Details");
+    if (!box.hidden) alarm(w); else { W = w; if (APP && w.new && closed !== stormOf(w)) alarm(w); }
+  }
+
+  // --- Which of its pages there are: under More > Settings --------------------------------------------------------------------------
+  // (the ducting maps only in the tablet's own window: his licence has them passed on to nobody)
+  const last = document.querySelector('#s-more a[data-go="s-pi"]');
+  last.before(make(`<a href="#" data-go="s-wxset"><svg class="ic" viewBox="0 0 24 24">${MORE.sunset}</svg><span class="grow">Weather pages<small>Show Solar and Ducting</small></span><span class="val" id="mo-wxset"></span><svg class="chev" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></a>`));
+  { const side = document.querySelector('#nav-more [data-s="s-pi"]'); if (side) { const b = side.cloneNode(true); b.dataset.s = "s-wxset"; b.classList.remove("on"); b.lastChild.data = "Weather pages"; b.onclick = () => go("s-wxset"); side.before(b); } }
+  sec.after(make(`<section id="s-wxset" data-tab="s-more" data-title="Weather pages">
+    <div class="card"><div class="check first"><span>Solar<small>Solar storms, three days ahead</small></span><input type="checkbox" id="wp-sun"></div>
+      <p class="note">Tropo looks for solar storms every 3 hours whether this is on or not. If one could disrupt GPS within three days, a warning comes up that you have to close.</p></div>
+    <div class="card" id="wp-duct-card"><div class="check first"><span>Ducting<small>Where VHF and UHF may carry far beyond the horizon</small></span><input type="checkbox" id="wp-duct"></div>
+      <p class="note">The maps are William R. Hepburn's. They are free for personal hobby use only, so please don't share them. While this is on, the tablet gets them from his site twice a day.</p></div></section>`));
+  // (what was just tapped stands for a moment, whatever an answer says that was on its way by then)
+  let tapped = -1e9;
+  const wanted = (k, tell) => { $("wp-" + k).onchange = async e => { const on = e.target.checked, was = MAYBE[k]; tapped = performance.now(); allow(k === "sun" ? on : MAYBE.sun, k === "duct" ? on : MAYBE.duct);
+    try { await tell(on); } catch (x) { allow(k === "sun" ? was : MAYBE.sun, k === "duct" ? was : MAYBE.duct); toast(x.message); } }; };
+  wanted("sun", on => api("/api/tab/set", { body: { solar: on } })); wanted("duct", on => api("/api/tab/weather/ducting", { body: { on } }));
+  function allow(sun, duct) {
+    MAYBE.sun = sun; MAYBE.duct = duct; for (const k in MAYBE) hid(seg.querySelector(`[data-p=${k}]`), !MAYBE[k]); seg.classList.toggle("full", sun || duct);
+    $("wp-sun").checked = sun; $("wp-duct").checked = duct;
+    if (part in MAYBE && !MAYBE[part]) pick("today");
   }
 
   // --- From the page and from tab.js ---
@@ -599,9 +639,9 @@
   window.drawGpsLink = L => { linked(L); spot(); };                    // where you are is remembered on whichever page
   document.addEventListener("visibilitychange", turn);
   window.tropoWx = {
-    part: () => part, pick,
+    part: () => part, pick, shown: () => ({ ...MAYBE }),
     // How the tablet is, each time tab.js has asked
-    tab(j) { online = !!(j.net && j.net.online) || !APP; warn(j.sun || null); },
+    tab(j) { online = !!(j.net && j.net.online) || !APP; const s = j.set || {}; if (performance.now() - tapped > 3000) allow(!!s.solar, !!s.ducts && !!j.app); hid($("wp-duct-card"), !j.app); warn(j.sun || null); },
   };
   pick(part);
 })();

@@ -14,7 +14,7 @@
   const page = (id, title, html) => make(`<section id="s-${id}" data-tab="s-more" data-title="${title}">${html}</section>`);
 
   // --- Their places: rows in More above "The tablet", and a page each ---
-  const last = document.querySelector('#s-more a[data-go="s-pi"]'), pi = $("s-pi");
+  const last = document.querySelector('#s-more a[data-go="s-wxset"]'), pi = $("s-pi");
   const rows = [row("wifi", "Wi-Fi", "Networks, Bluetooth"), row("disp", "Screen and sound", "Brightness, rotation and volume"), row("clk", "Clock", "Time and time zone")];
   pi.before(
     page("wifi", "Wi-Fi", `

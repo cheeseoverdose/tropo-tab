@@ -146,10 +146,11 @@
   // --- Any spot, on a map ---------------------------------------------------------------------------------------------------------------------
   // The GPS page's map once more (TropoMap), with its layers and your own points: a finger moves it, two zoom it. A tap is the place, for the whole tab: what
   // it is like there stands at the pin, and all of it in the tiles; and another tap is another place
-  let M = null, opened = false, touched = null, tapT = null, pinAt = null, mapKey = "", Q = null;
+  let M = null, back = null, opened = false, touched = null, tapT = null, pinAt = null, mapKey = "", Q = null;
   const pin = make("<div class='ty-pin' hidden><i></i><span><b></b><small></small></span></div>"), { grid } = TropoMap.lib;
-  function map(yes) {
-    if (!ours()) T.pick("today");
+  // (from: the page that asked for it, and has it back once the map is shut)
+  function map(yes, from) {
+    if (yes && from) go("s-wx"); if (!ours()) T.pick("today"); back = yes ? from || null : null; txt($("ty-shut"), back ? "Done" : "Close the map");
     opened = yes; if (yes) places.show(false); hid(chart, !yes); cls(top, yes ? "card ty-top with-map" : "card ty-top"); cls($("ty-pick"), yes ? "on" : ""); $("ty-pick").setAttribute("aria-expanded", yes); if (!yes) return;
     if (!M) {
       M = new TropoMap($("ty-mapbox"), { key: "tmap.wx", bounds: [-800000, -1150000, 450000, 450000], onPick: () => tapped(touched), onHold: p => tapped(p, "", true), onPlace: id => { const p = PL.list.find(q => q.id === id); if (p) tapped({ lat: p.lat * 1e-7, lon: p.lon * 1e-7 }, p.name); },
@@ -283,8 +284,8 @@
     paint(); look();
   }
   Place.heard(() => { if (ours()) { paint(); look(); } });
-  $("ty-pick").onclick = () => map(!opened); $("ty-shut").onclick = () => map(false); $("ty-here").onclick = () => Place.pick(null);
+  $("ty-pick").onclick = () => map(!opened); $("ty-shut").onclick = () => { const to = back; map(false); if (to) go(to); }; $("ty-here").onclick = () => Place.pick(null);
   addEventListener("resize", () => { if (ours() && at) { days.dataset.k = ""; paint(); } });
-  PARTS.forEach((p, d) => T.put(p, { start: () => begin(d), stop() { clearTimeout(t); spot = null; } }));
+  PARTS.forEach((p, d) => T.put(p, { start: () => begin(d), stop() { clearTimeout(t); spot = null; back = null; } }));
   window.tropoToday = { state: () => ({ day, at, D, J, Q, green: at && greenAt(at.sea), busy: asking, map: M }), paint, map, lib: { tile, NOW } };
 })();

@@ -1,6 +1,6 @@
-// tab-fish.js - Weather > Fishing: an almanac. A day's best times to fish and how good the day is (web/bites.js, by the light, the moon and the tide), with the wind
+// tab-fish.js - Fishing, on the bar beside Weather: an almanac. A day's best times to fish and how good the day is (web/bites.js, by the light, the moon and the tide), with the wind
 // and the swell then once the forecast reaches it; a month at a time to pick a day from; what is caught round there in that month, on the Coromandel and in the Bay of
-// Plenty, each with a photograph (web/fish/), by its most common name, what of it one may keep and how heavy it is (web/fish.json); all the limits; and where nobody may fish. The place is the whole tab's. But for the wind and the swell all of it is worked out here, with no internet.
+// Plenty, each with a photograph (web/fish/), by its most common name, what of it one may keep and how heavy it is (web/fish.json); all the limits; and where nobody may fish. The place is the Weather tab's. But for the wind and the swell all of it is worked out here, with no internet.
 "use strict";
 (() => {
   const T = window.tabWeather, X = window.tropoField, { make, note, link, now, clockAt, sunAt, hourAt, keyOf, keyPlus, dayText, Place } = T, { point, knots } = X, H = 3600;
