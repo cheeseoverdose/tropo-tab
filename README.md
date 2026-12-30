@@ -211,23 +211,44 @@ alone, not to a phone or a computer that it lets in. If you make something of th
 
 A time to fish is one when several of these fall together: first and last light, the moon overhead or underfoot, moonrise and moonset, and high or
 low tide. Each counts for so much, most for the moon overhead and for the light, and fades out within an hour or two (`web/bites.js` has the numbers,
-all of them); where they add up to enough the page has a time, and calls it fair, good or best. A day has its one to five fish by the light and the moon
-in its daylight and by how big the tides are, so that a day is as good on one coast as on the other. Over 2027 at Whitianga that makes 33 days of
-five fish and 29 of one.
+all of them); where they add up to enough the page has a time, and calls it fair, good or best.
+
+A day has its one to five fish by where the moon is in its month first, which is what most calendars here go by: the three or four days either side of the new moon are the
+best, and the two weeks round the full moon the slowest ([Geoff Thomas](https://nzherald.co.nz/lifestyle/igeoff-thomasi-fish-come-when-moons-line-up/BRWYJUAWUD6KJEIRQ2QDMDWMRI) in
+the Herald, [Boating New Zealand](https://www.pressreader.com/new-zealand/boating-nz/20150701/283807147336837) of the calendars there are). Then by how its best hours fall in with first and last
+light, and by how big its tides are, so that a day is as good on one coast as on the other. Over 2027 at Whitianga that makes 40 days of five fish and 38 of one. Calendars
+from overseas often have the full moon among the best days too.
 
 **How much to make of it:** the moon does make a difference, and a small one. In a University of Auckland study of 5,032 snapper trips
 ([the Herald's account](https://nzherald.co.nz/nz/oudoors-study-throws-light-on-moon-factor/W5XOTDS5DJB2G6SYPSUAMLH764)) it was real and very small, and in
-[one of 1997](https://int-res.com/abstracts/meps/v151/p219-224) it told no more than 2 % of what made one catch better than another. So each time has the wind and the
+[one of 1997](https://int-res.com/abstracts/meps/v151/p219-224) it told no more than 2 % of what made one catch better than another. The time of the year did more: late March and late November were best, August and
+September worst, and the months of the snapper here go by that. So each time has the wind and the
 swell beside it, in another colour from 20 knots or 2 m on.
+
+**The sums were checked** in December 2026. Sunrise, sunset, first and last light, moonrise, moonset and the moon overhead and underfoot, for 2026 to
+2029 at Whitianga, Tauranga and Waihau Bay, are all within 7 seconds of what NASA's planetary ephemeris (DE421) gives. The tides at Tauranga are within 2½ minutes and
+8 cm of the tables that LINZ prints, for 2027 and for a month of 2028 that had no part in fitting them. Two days of fishing times that others have published
+come out alike to a few minutes. What nobody can check that way is how much a fish cares.
+
+**What one may keep** is MPI's: the [Fisheries (Recreational Management Controls) Notice (No. 2) 2026](https://www.mpi.govt.nz/dmsdocument/72810-Fisheries-Recreational-Management-Controls-Notice-No.2-2026),
+in force since 1 November 2026, for the coast as far as Cape Runaway, and what is another past it. All fish count in the 20 a day but
+[baitfish and eels](https://www.mpi.govt.nz/dmsdocument/7275/direct). The law goes by length and by number; it has no weights. `tests/test_fish.py` has the notice's numbers a second time, and compares. When a new
+notice comes, both are to be changed, and the date that the page shows.
+
+**How heavy a fish is**: what people kept in 2022-23 weighed on the whole, and what a fish of a given length weighs, are from
+[Fisheries New Zealand's survey](https://www.mpi.govt.nz/dmsdocument/64284-FAR-202428-Mean-weight-estimates-for-recreational-fisheries-in-2022-23) (kingfish by length: their
+[stock report](https://fs.fish.govt.nz/Doc/25202/39%20KIN%202022.pdf.ashx)); the heaviest are the [records](https://mbgfc.co.nz/records/) of Whitianga's club. The names are from
+the same reports, Fisheries New Zealand's [field guide](https://fs.fish.govt.nz/Doc/22896/AEBR_69.pdf.ashx) and Te Ara. There are no pictures of them yet: they are to be photographs, and free ones.
 
 **What is caught where, and when** (`web/fish.json`) is put together by hand, from the Mercury Bay Game Fishing Club's
 [catch of 2024-25](https://mbgfc.co.nz/wp-content/uploads/2026/03/LOWRES-MBGFC-2025-COMPLETE.pdf), Fisheries New Zealand's gamefish tagging
 reports ([to June 2025](https://fs.fish.govt.nz/Doc/26186/FAR-2025-53-New-Zealand-billfish-and-gamefish-tagging-2022-23-to-2024-25.pdf.ashx),
 [1975 to 2014](https://fs.fish.govt.nz/Doc/24040/FAR-2016-24-Gamefish-tagging-synthesis.pdf.ashx)) and what charter boats there go for. It is a guide, not a count: no public data
-has catches by the spot. The places **closed to fishing** are those that were found for that coast in December 2026, among them the High Protection Areas at the Aldermen
+has catches by the spot. The places **closed to fishing** are those that were found for that coast in December 2026, among them the High Protection Areas at Cape Colville, the Aldermen
 Islands and Slipper Island ([the Act](https://legislation.govt.nz/act/public/2025/54/en/latest/), in force since 25 October 2025). It is not every rule, and rules change: the page has a
 button to MPI's. The nights of the moon are Ngāti Kahungunu's, from Elsdon Best (1922), as on
-[Te Ara](https://teara.govt.nz/en/maramataka-the-lunar-calendar/page-2); other iwi have their own.
+[Te Ara](https://teara.govt.nz/en/maramataka-the-lunar-calendar/page-2); other iwi have their own. The first of them is always the new moon's day and the sixteenth, Rākau-nui, the full
+moon's; the rest are told evenly between those.
 
 ## The tablet to itself
 

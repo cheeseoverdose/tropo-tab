@@ -22,7 +22,7 @@
       <p class="note" data-for="p4">The P4 charges from the tablet. If it keeps dropping off the cable, charge it first, or switch its battery off.</p>
       <p class="note" data-for="p4">It is for the P4 with the TFT screen and the SX1262 radio.</p>
       <p class="note">Updating keeps your callsign, settings, tracks and messages. Other firmware, such as <span id="bd-eg">Meshtastic</span>, is erased with everything on it.</p>
-      <p class="note">It takes about two minutes. If the cable comes out, plug it back in and install again.</p>
+      <p class="note">It takes a few minutes. If the cable comes out, plug it back in and install again.</p>
       <p class="note" data-for="s3">If the radio isn't found: hold BOOT (on a T-Deck, press the trackball), press RST, let go of BOOT, and install. Press RST again afterwards if the screen stays dark.</p>
       <p class="note" data-for="p4">If the P4 isn't found: on the side with the Ethernet socket, use the lower pair of buttons. Hold BOOT, press Reset, let go of BOOT, and install.</p>
       <p class="note" data-for="p4">If its screen stays dark afterwards: unplug it, switch its battery off, press Reset, wait a few seconds and switch it on.</p></div></section>`);

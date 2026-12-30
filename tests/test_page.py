@@ -911,7 +911,7 @@ class TestPage(Pages):
 
     def test_fishing(self):
         """The almanac: a day's times by the light, the moon and the tide, each with the wind and the swell that are forecast for it; a month to pick a day from; what is
-        caught there then; where nobody may fish. And without a forecast all but the wind and the swell"""
+        caught there then, what of it one may keep and how heavy it is; where nobody may fish. And without a forecast all but the wind and the swell"""
         sky = pretend_weather.Sky()
         self.addCleanup(sky.__exit__)
         h, pg, bad, keep = self.sea_and_sky(sky, gps=(-36.80, 175.80))
@@ -959,9 +959,30 @@ class TestPage(Pages):
         fish = lambda: pg.evaluate("[...document.querySelectorAll('.fs-what .fs-list')][0].innerText")                       # noqa: E731
         first = (fish(), pg.locator("#fs-area").evaluate("e => e.selectedOptions[0].textContent"))
         self.assertIn("Whitianga", first[1])
-        self.assertTrue(pg.locator(".fs-shut li").count() >= 1 and pg.locator(".fs-shut a", has_text="Fishing rules (MPI)").is_visible())
+        self.assertTrue(pg.locator(".fs-shut li").count() >= 1 and pg.locator(".fs-lims a", has_text="Fishing rules (MPI)").is_visible() and pg.locator(".fs-shut a", has_text="Closed areas (MPI)").is_visible())
+        # A fish of it: its names, its limits, and at a tap how heavy it is; it stays open as the page is drawn anew, and for another month
+        plain = lambda e: [q for q in e.inner_text().replace("\u00a0", " ").split("\n") if q]                                # noqa: E731
+        one = pg.locator(".fs-f", has=pg.locator("b", has_text=re.compile("^Snapper$")))
+        pg.evaluate("document.querySelector('.fs-what > .fold').open = true")                                                    # (in winter it is out of season)
+        self.assertEqual([plain(one)[0], plain(one)[-3:]], ["Snapper", ["tāmure, Chrysophrys auratus", "30 cm or longer", "7 a day"]])
+        one.locator("summary").tap()
+        said = " ".join(plain(one))
+        self.assertIn("30 cm 600 g 40 cm 1.3 kg 50 cm 2.5 kg 60 cm 4.1 kg 70 cm 6.4 kg Usually about 1.2 kg. The biggest at Mercury Bay Game Fishing Club: 14.1 kg, in 2001.", said)
+        self.assertEqual(plain(pg.locator(".fs-f", has=pg.locator("b", has_text=re.compile("^Kahawai$"))))[-1], "No limit of its own, counts in the 20 a day")
+        pg.evaluate("tropoFish.pick(tropoFish.state().key.slice(0, 8) + '16')")
+        self.assertTrue(pg.evaluate("[...document.querySelectorAll('.fs-f')].filter(e => e.open).length === 1"))
+        pg.evaluate("tropoFish.pick(tabWeather.keyPlus(tropoFish.state().key, 31))")
+        self.assertEqual((pg.locator(".fs-what h2").inner_text() == "What's about in " + months[n], pg.evaluate("[...document.querySelectorAll('.fs-f')].filter(e => e.open).map(e => e.querySelector('b').textContent)")), (False, ["Snapper"]))
+        # All the limits, whole on the screen; on the stretch that goes on past Cape Runaway, what is another there
+        table = pg.evaluate("[...document.querySelectorAll('.fs-two tbody tr')].map(r => [...r.children].map(c => c.textContent.replace(/\\u00a0/g, ' ')))")
+        self.assertEqual((len(table), table[8], table[7], table[12]), (17, ["Kingfish", "75 cm", "3"], ["Hāpuku and bass", "–", "2"], ["Snapper", "30 cm", "7"]))
+        self.assertEqual(pg.evaluate("[...document.querySelectorAll('.fs-two table, .fs-two td')].filter(e => e.scrollWidth > e.clientWidth + 1).length"), 0)
+        self.assertNotIn("Runaway", pg.locator("#fs-more").inner_text())
         pg.locator("#fs-area").select_option(index=pg.evaluate("document.getElementById('fs-area').options.length - 1"))
         self.assertNotEqual(fish(), first[0])
+        self.assertIn("Past Cape Runaway: snapper 27 cm and 10 a day, blue cod 33 cm.", " ".join(plain(pg.locator("#fs-more"))))
+        self.assertIn("past Cape Runaway 27 cm, 10 a day", " ".join(plain(one)))
+        self.assertEqual(pg.evaluate("(e => e.scrollWidth - e.clientWidth)(document.documentElement)"), 0)
         self.assertEqual(bad, [])
         # Away from the internet, with no forecast here: the times, without the wind
         h.close()
@@ -973,6 +994,8 @@ class TestPage(Pages):
         self.weather(pg, "fish")
         self.until(pg, "document.querySelectorAll('#fs-times .fs-t').length === (tropoFish.state().day || { times: [] }).times.length && !!document.querySelector('#fs-curve svg')", 20)
         self.assertEqual((pg.locator("#fs-where").inner_text(), pg.locator("#fs-times .fs-wx").count()), ("No GPS position yet, so this is for Whitianga.", 0))
+        pg.evaluate("document.querySelectorAll('.fs-what details').forEach(e => { e.open = true; })")                                                          # (sideways, with all of it open)
+        self.assertEqual(pg.evaluate("[...document.querySelectorAll('.fs-two table, .fs-two td, .fs-by, .fs-by > div, .fs-names')].filter(e => e.scrollWidth > e.clientWidth + 1).length"), 0)
         self.assertEqual(pg.evaluate("(e => e.scrollWidth - e.clientWidth)(document.documentElement)"), 0)
         self.assertEqual(bad, [])
 

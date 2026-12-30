@@ -38,7 +38,7 @@ class Here:
         for n in ("ready.json",):
             if os.path.exists(os.path.join(self.files, n)):
                 os.remove(os.path.join(self.files, n))
-        env = dict({} if asks else {n: "http://127.0.0.1:9" for n in ASKED}, **os.environ)
+        env = dict({} if asks else {n: "http://127.0.0.1:9/nobody" for n in ASKED}, **os.environ)
         env.update(TROPOTAB_FAKE="fake_tablet", TROPOTAB_FILES=self.files, TROPOTAB_PI=PI,
                    PYTHONPATH=os.pathsep.join([HERE, os.path.join(TOP, "app", "src", "main", "python")]), PYTHONUNBUFFERED="1")
         self.p = subprocess.Popen([python, "-c", "from tropotab import panel; panel.main()"], env=env, start_new_session=True)
