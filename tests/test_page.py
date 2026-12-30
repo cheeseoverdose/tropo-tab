@@ -2130,6 +2130,42 @@ class StarFix(Pages):
         self.assertEqual(h.ask("/api/tab/star")[1]["fixes"], [])
         self.assertEqual([b for b in bad if "400" not in b], [])           # (400: there is no clock to ask, and half a second was too long)
 
+    def test_settings(self):
+        """All of it by hand: how long each look is, how sensitive, for how long in all, and by how much the clock is ahead, which moves the place a quarter of
+        a degree of longitude to the minute. They are there again the next time"""
+        h = self.tablet(own=True, os=True, online=False, stars=self.night("low", "front"))
+        pg, bad = self.page(h, "/", lambda c: c.add_init_script(STAR_STUB), size=(601, 914))
+        self.until(pg, "typeof tropoStar !== 'undefined' && !!S", 30)
+        pg.evaluate("go('s-star')")
+        self.until(pg, "!!tropoStar.state().S", 10)
+        pg.locator("#sf-adv summary").tap()
+        self.assertEqual(pg.evaluate("[...document.getElementById('sf-o-exp').options].map(o => o.textContent)"), ["Automatic", "1/2 s", "1/4 s", "1/8 s", "1/16 s", "1/30 s"])
+        for k, v in (("exp", "0.25"), ("iso", "800"), ("long", "4")):
+            pg.locator("#sf-o-" + k).select_option(v)
+        pg.locator("#sf-o-ahead").fill("60")
+        pg.locator("#sf-o-ahead").blur()
+        pg.locator("#sf-o-beep").tap()
+        pg.locator("#sf-level [data-v=low]").tap()
+        self.assertIn("Looks for 1/4 s at a time, and adds 16 looks up", pg.locator("#sf-cam").inner_text())
+        self.assertIn("Your own correction of 60 s is used", pg.locator("#sf-clock").inner_text())
+        self.assertEqual(pg.locator("#sf-adv-v").inner_text(), "Changed")
+        if os.environ.get("KEEP"):
+            pg.screenshot(path=os.path.join(os.environ["KEEP"], "star-settings.png"), full_page=True)
+        pg.locator("#sf-start").tap()
+        self.until(pg, "tropoStar.busy", 5)
+        self.until(pg, "!tropoStar.busy && !!tropoStar.state().shown", 90)
+        self.assertIn("set 250000000 800 0", self.did(h))
+        self.assertIn("look 0 of 16", self.did(h))
+        r = pg.evaluate("tropoStar.state().shown.f.result")
+        self.assertAlmostEqual(r["lon"], self.HERE_[1] + 60 * 360.9856 / 86400, delta=0.1)
+        self.assertAlmostEqual(r["lat"], self.HERE_[0], delta=0.1)
+        self.assertIn("corrected by the 60 s you gave", pg.locator("#sf-card").inner_text())
+        pg, bad = self.page(h, "/", lambda c: c.add_init_script(STAR_STUB), size=(601, 914))
+        self.until(pg, "typeof tropoStar !== 'undefined' && !!S", 30)
+        pg.evaluate("go('s-star')")
+        self.until(pg, "!!tropoStar.state().S", 10)
+        self.assertEqual(pg.evaluate("['exp', 'iso', 'long', 'ahead'].map(k => document.getElementById('sf-o-' + k).value).concat(document.getElementById('sf-o-beep').checked)"), ["0.25", "800", "4", "60", False])
+
     def test_practice(self):
         """Indoors: the camera's rows are longer than Android says, which is put right; the made-up sky's place comes out; and nothing of it is kept"""
         night = self.night("medium", "back", size=[2592, 1944], written=2624)

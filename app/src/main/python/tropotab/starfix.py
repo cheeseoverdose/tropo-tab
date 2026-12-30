@@ -383,7 +383,7 @@ def routes(app, ok, door, star):
             elif op == "clock":
                 return ok(clock=star.check())
             elif op == "choose":
-                star._keep(set={k: str(v)[:12] for k, v in dict(j["set"]).items() if k in ("side", "level", "sound", "near")})
+                star._keep(set={k: str(v)[:12] for k, v in dict(j["set"]).items() if k in ("side", "level", "exp", "iso", "long", "ahead", "beep")})
             else:
                 raise ValueError("op: open, close, now, set, look, keep, delete, learn, clock or choose")
         except (OSError, KeyError, TypeError) as e:

@@ -156,6 +156,8 @@ The fix is kept with its photos, and goes on the GPS page's map with a circle th
 - **The time**: each second it is out moves the place 370 m to the east or west. Android's own clock may be two seconds out, so it is compared with the internet's (NTP) whenever there is
   a network, and carried on from there by the clock that never jumps. Where it was never compared, the fix says so.
 - **The front camera** is the one to use: the tablet lies on its back, and you read the screen. The back one sees more stars, but the tablet then lies on its screen, and beeps say what to do.
+- **Settings**, for who wants to do it by hand: how long each look is, how sensitive, for how long each photo is looked at in all, beeps or none, and by how much the clock is ahead, for a tablet that
+  hasn't been on the internet since it was started and is held against a time signal instead.
 - **Practice indoors** goes through all of it with the real camera and tilt chip, and a made-up sky over Whitianga in place of the ceiling.
 
 | | Photos | Half of them within | 19 of 20 within |

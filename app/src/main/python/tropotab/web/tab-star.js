@@ -30,6 +30,11 @@
       <h3 class="sf-h">Camera</h3><div class="seg" id="sf-side" role="group" aria-label="Camera"><button data-v="front">Front (best)</button><button data-v="back">Back</button></div><p class="note" id="sf-sees"></p>
       <div class="btns sf-go"><button class="primary" id="sf-start">Start</button><button id="sf-try">Practice indoors</button></div></div>
     <div class="card"><h2>Before you start</h2><ul class="sf-checks"><li id="sf-clock"><i></i><span><b>Clock</b><small></small></span><button>Check now</button></li><li id="sf-cam"><i></i><span><b>Camera</b><small></small></span></li><li id="sf-chip"><i></i><span><b>Tilt sensor</b><small></small></span></li></ul></div>
+    <div class="card"><details class="fold" id="sf-adv"><summary><span class="h">Settings</span><span class="v" id="sf-adv-v"></span></summary>
+      <label class="field"><span>Length of each look</span><select id="sf-o-exp"></select></label><label class="field"><span>Sensitivity (ISO)</span><select id="sf-o-iso"></select></label><label class="field"><span>Looking time for each photo</span><select id="sf-o-long"></select></label>
+      <p class="note">Automatic takes the longest look the camera has, up to 2 seconds, at the most its chip gives by itself. A longer time for each photo finds fainter stars and reads the tilt sensor for longer.</p>
+      <label class="field"><span>Clock is ahead by, in seconds</span><input id="sf-o-ahead" type="text" inputmode="decimal" autocomplete="off" placeholder="0"></label><p class="note">Only used when the tablet hasn't been online since it was started. Hold its clock against a time signal, and type the difference here. If it is behind, put a minus in front.</p>
+      <div class="check"><span>Beeps<small>The back camera needs them: the screen is face down</small></span><input type="checkbox" id="sf-o-beep"></div></details></div>
     <div class="card"><h2>How to get a good fix</h2><ol class="sf-how">
       <li><b>Wait for a clear, dark sky.</b> About an hour and a half after sunset. Keep away from lights and trees, and away from a bright Moon if you can.</li>
       <li><b>Find something solid.</b> A table, a deck, a wall or hard ground. Not a boat, and not a car.</li>
@@ -47,6 +52,16 @@
   document.body.append(run_, big);
 
   let S = null, level = "medium", side = "front", busy = null, shown = null, poll = null, loaded = null;
+  // The settings: "" is automatic
+  const O = { exp: "", iso: "", long: "", ahead: "", beep: "1" }, LOOKS = [4, 2, 1, 0.5, 0.25, 0.125, 0.0625, 0.033], ahead = () => { const v = parseFloat(String(O.ahead).replace(",", ".")); return Number.isFinite(v) && Math.abs(v) < 86400 ? v : 0; };
+  function options() {
+    const cam = S && S.cams[side] || {}, fill = (id, list, v) => { const el = $(id), key = JSON.stringify(list); if (el.dataset.k !== key) { el.dataset.k = key; el.replaceChildren(...list.map(([k, w]) => { const o = document.createElement("option"); o.value = k; o.textContent = w; return o; })); } if (document.activeElement !== el) { el.value = v; if (el.selectedIndex < 0) el.value = ""; } };
+    fill("sf-o-exp", [["", "Automatic"], ...(cam.manual && cam.exp ? LOOKS.filter(v => v * 1e9 <= cam.exp[1] * 1.02 && v * 1e9 >= cam.exp[0]) : []).map(v => [String(v), seconds(v * 1e9)])], O.exp);
+    fill("sf-o-iso", [["", "Automatic"], ...(cam.manual && cam.iso ? [200, 400, 800, 1600, 3200, 6400].filter(v => v >= cam.iso[0] && v <= cam.iso[1]) : []).map(v => [String(v), String(v)])], O.iso);
+    fill("sf-o-long", [["", "Automatic"], ...[4, 8, 12, 20, 30].map(v => [String(v), v + " seconds"])], O.long); if (document.activeElement !== $("sf-o-ahead")) $("sf-o-ahead").value = O.ahead; $("sf-o-beep").checked = O.beep !== "0";
+    txt($("sf-adv-v"), O.exp || O.iso || O.long || ahead() || O.beep === "0" ? "Changed" : "Automatic");
+  }
+  const chosen = () => { pickers(); if (S) { options(); checks(); } op("choose", { set: { level, side, ...O } }).catch(() => {}); };
   const pad = (v, n) => String(v).padStart(n, "0"), km = v => v < 0.95 ? Math.round(v * 20) * 50 + " m" : v < 9.95 ? v.toFixed(1) + " km" : Math.round(v) + " km";
   const dm = (v, pos, neg) => { const a = Math.abs(v), d = Math.floor(a + 1e-9), m = (a - d) * 60; return `${d}° ${m.toFixed(1)}' ${v < 0 ? neg : pos}`; }, spot = r => dm(r.lat, "N", "S") + ", " + dm(r.lon, "E", "W");
   const at = s => new Date(s * 1000).toLocaleString("en-NZ", { weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
@@ -60,10 +75,10 @@
   const seconds = ns => { const s = ns / 1e9; return s >= 0.95 ? s.toFixed(s < 9.95 && Math.abs(s - Math.round(s)) > 0.04 ? 1 : 0) + " s" : "1/" + Math.round(1 / s) + " s"; };
   function checks() {
     const set = (id, how, words) => { $(id).className = how; txt($(id).querySelector("small"), words); }, c = S.clock, cam = S.cams[side], g = S.gain[side];
-    if (c.checked === null) set("sf-clock", "sf-no", "Not compared with the internet's clock since the tablet was started. Join Wi-Fi once before you go: a second out moves you 370 m.");
+    if (c.checked === null) set("sf-clock", "sf-no", "Not compared with the internet's clock since the tablet was started. " + (ahead() ? `Your own correction of ${ahead()} s is used.` : "Join Wi-Fi once before you go: a second out moves you 370 m."));
     else set("sf-clock", c.within_ms < 1500 ? "sf-ok" : "sf-no", `Compared with the internet's clock ${ago(c.checked)}. Right to about ${c.within_ms < 950 ? Math.max(0.01, c.within_ms / 1000).toFixed(c.within_ms < 95 ? 2 : 1) : Math.round(c.within_ms / 1000)} s.`);
     if (!cam) set("sf-cam", "sf-no", S.why || "This tablet has no such camera.");
-    else set("sf-cam", "sf-ok", cam.manual && cam.exp ? `Looks for up to ${seconds(Math.min(cam.exp[1], 2e9))} at a time, and adds ${settings(cam, LEVELS[level]).frames} looks up into each photo.` : "It can't be set by hand, so it adds many short looks up into each photo.");
+    else set("sf-cam", "sf-ok", cam.manual && cam.exp ? (e => `Looks for ${seconds(e.ns)} at a time, and adds ${e.frames} looks up into each photo.`)(settings(cam, LEVELS[level])) : "It can't be set by hand, so it adds many short looks up into each photo.");
     if (g) set("sf-chip", "sf-ok", `Measured against the stars on ${new Date(g.at * 1000).toLocaleDateString("en-NZ", { day: "numeric", month: "long" })}. Every fix uses that.`);
     else set("sf-chip", "", "Not measured yet. A High or Super high fix does that, and every fix after it is better for it.");
     hid($("sf-start"), !cam); hid($("sf-try"), !cam);
@@ -73,10 +88,11 @@
       txt(a.querySelector(".grow span"), r ? spot(r) : "No fix"); txt(a.querySelector("small"), `${at(f.at)} · ${(LEVELS[f.level] || LEVELS.low).name}, ${f.photos} photos`); txt(a.querySelector(".val"), r ? "± " + km(r.within) : ""); a.onclick = e => { e.preventDefault(); open(f.id); }; return a; });
     $("sf-list").replaceChildren(...rows); hid($("sf-none"), rows.length > 0); txt($("mo-star"), rows.length ? String(rows.length) : "");
   }
-  async function load() { S = await api("/api/tab/star"); if (S.set.level in LEVELS && !loaded) level = S.set.level; if (S.set.side in S.cams && !loaded) side = S.set.side; if (!(side in S.cams)) side = Object.keys(S.cams)[0] || side; loaded = true; pickers(); checks(); list(); return S; }
+  async function load() { S = await api("/api/tab/star"); if (S.set.level in LEVELS && !loaded) level = S.set.level; if (S.set.side in S.cams && !loaded) side = S.set.side; if (!(side in S.cams)) side = Object.keys(S.cams)[0] || side; if (!loaded) for (const k in O) if (k in S.set) O[k] = S.set[k]; loaded = true; pickers(); options(); checks(); list(); return S; }
   function look() { clearTimeout(poll); if (cur !== "s-star" || busy || document.hidden) return; load().catch(e => { if (!S) toast(e.message); }).finally(() => { clearTimeout(poll); if (cur === "s-star" && !busy) poll = setTimeout(look, 15000); }); }
-  $("sf-level").onclick = e => { const b = e.target.closest("button"); if (!b) return; level = b.dataset.v; pickers(); if (S) checks(); op("choose", { set: { level, side } }).catch(() => {}); };
-  $("sf-side").onclick = e => { const b = e.target.closest("button"); if (!b) return; if (S && !S.cams[b.dataset.v]) return toast("This tablet has no such camera"); side = b.dataset.v; pickers(); if (S) checks(); op("choose", { set: { level, side } }).catch(() => {}); };
+  $("sf-level").onclick = e => { const b = e.target.closest("button"); if (!b) return; level = b.dataset.v; chosen(); };
+  $("sf-side").onclick = e => { const b = e.target.closest("button"); if (!b) return; if (S && !S.cams[b.dataset.v]) return toast("This tablet has no such camera"); side = b.dataset.v; chosen(); };
+  for (const k of ["exp", "iso", "long", "ahead"]) $("sf-o-" + k).onchange = e => { O[k] = e.target.value.trim(); chosen(); }; $("sf-o-beep").onchange = e => { O.beep = e.target.checked ? "1" : "0"; chosen(); };
   $("sf-clock").lastElementChild.onclick = async e => { const b = e.target; b.disabled = true; try { S.clock = (await op("clock")).clock; checks(); } catch (x) { toast(x.message); } b.disabled = false; };
 
   // --- The stars, found and named beside the page -----------------------------------------------------------------------------------------------------------------
@@ -97,6 +113,7 @@
 
   let ear = null;
   function tones(notes) {                                     // [[pitch, from, for so long], ...]
+    if (O.beep === "0") return;
     try {
       ear = ear || new (window.AudioContext || window.webkitAudioContext)(); if (ear.state === "suspended") ear.resume(); const t = ear.currentTime + 0.05;
       for (const [f, from, long] of notes) { const o = ear.createOscillator(), g = ear.createGain(); o.frequency.value = f; g.gain.setValueAtTime(0, t + from); g.gain.linearRampToValueAtTime(0.5, t + from + 0.01); g.gain.setValueAtTime(0.5, t + from + long - 0.03); g.gain.linearRampToValueAtTime(0, t + from + long); o.connect(g).connect(ear.destination); o.start(t + from); o.stop(t + from + long + 0.02); }
@@ -126,8 +143,8 @@
   const alive = b => { if (busy !== b || b.stop) throw new Stop(); };
   /* How to set a camera: as long a look as it has up to two seconds (the sky turns a third of a dot in that), as sensitive as its chip is by itself, and as many looks as fill the level's time */
   function settings(cam, lv, dim) {
-    if (!cam.manual || !cam.exp) return { ns: 0, iso: 0, frames: 250, most: lv.long * 1300 };
-    const ns = Math.max(cam.exp[0], Math.min(cam.exp[1], 2e9) / (dim || 1)), iso = Math.max(cam.iso[0], Math.min(cam.analog || 1600, cam.iso[1])), frames = Math.max(1, Math.min(200, Math.round(lv.long * 1e9 / Math.max(ns, 6.7e7))));
+    const long = +O.long || lv.long; if (!cam.manual || !cam.exp) return { ns: 0, iso: 0, frames: 250, most: long * 1300 };
+    const ns = Math.max(cam.exp[0], Math.min(cam.exp[1], O.exp ? O.exp * 1e9 : 2e9) / (dim || 1)), iso = Math.max(cam.iso[0], Math.min(+O.iso || cam.analog || 1600, cam.iso[1])), frames = Math.max(1, Math.min(200, Math.round(long * 1e9 / Math.max(ns, 6.7e7))));
     return { ns, iso, frames, most: Math.round(frames * Math.max(ns / 1e6, 70) * 2.5 + 9000) };
   }
   // The likely focal length in dots: from what the camera says of itself, then about a phone camera's
@@ -184,7 +201,7 @@
     const n = b.next++, e = b.exposure; let r;
     try { r = await op("look", { frames: e.frames, most: e.most, id: b.practice ? null : b.id, n }); } finally { run_.classList.remove("dark"); if (APP && APP.dim) APP.dim(false); }
     alive(b); tones(BEEP.taken); if (!r.felt) throw new Error("The tilt sensor said nothing while the camera looked");
-    const s = { n, ms: r.utc, up: r.up, felt: r.felt, jump: r.jump, readings: r.n, exp: r.exp, iso: r.iso, frames: r.frames, took: r.took, w: r.w, h: r.h, mean: r.mean, stride: r.stride, rows: r.rows, checked: r.checked, lift: p.lift || null };
+    const s = { n, ms: r.utc, sys: r.ms, up: r.up, felt: r.felt, jump: r.jump, readings: r.n, exp: r.exp, iso: r.iso, frames: r.frames, took: r.took, w: r.w, h: r.h, mean: r.mean, stride: r.stride, rows: r.rows, checked: r.checked, lift: p.lift || null };
     b.last = r.felt; b.round += p.turn || 0; let m = { url: `/star/${r.turn}.raw`, W: r.w, H: r.h, frames: r.frames, ms: r.utc, guess: guesses(b.cam, b.f), sure: !!b.f, faults: b.faulty ? faults(b) : [] };
     if (b.practice) {                                          // (the camera's own picture is of a ceiling)
       const f = guesses(b.cam)[0], q = F.pretend({ ms: r.utc, ...PRETEND, round: b.round + (Math.random() - 0.5) * 16, lift: p.lift === "top" ? [5, 0] : p.lift ? [0, 5] : [0, 0], slope: [0.5, -0.3], front: b.side === "front", by: b.cam.turn, W: r.w, H: r.h, f });
@@ -209,7 +226,7 @@
   /* The place from the photos there are. Lifted, they show whether the camera's picture lies as Android says: another way round fits far better where it doesn't */
   const lies = b => { const g = S.gain[b.side]; return g && Number.isFinite(g.by) && !b.practice ? g.by : b.cam.turn; };
   function solve(b) {
-    const use = good(b), g = S.gain[b.side], c = S.clock; if (!b.practice && c.checked !== null) for (const s of use) { s.ms = s.up + c.base; s.checked = c.checked; }
+    const use = good(b), g = S.gain[b.side], c = S.clock; if (!b.practice) for (const s of use) { s.ms = c.checked !== null ? s.up + c.base : s.sys - ahead() * 1000; s.checked = c.checked; }
     const known = g && !b.practice ? { gain: g.gain, sd: g.sd.map(v => Math.hypot(v, 0.0008)) } : null; if (!use.length) return null;
     const with_ = by => F.solvePlace(use.map(s => ({ sol: s.sol, axes: F.axesOf(b.side === "front", by), felt: s.felt, ms: s.ms, frame: F.frameAt(s.ms), n: s.n })), known);
     let r = with_(lies(b)); r.by = lies(b);
@@ -217,7 +234,7 @@
     return r;
   }
   const short = r => r && { lat: r.lat, lon: r.lon, within: r.within, photos: r.photos, off: r.off, gain: r.gain, gainSd: r.gainSd, drift: r.drift, grain: r.grainDeg, turned: r.turned, by: r.by, slope: r.each.map(e => e.slope.map(v => +v.toFixed(3))), left: r.each.map(e => +e.left.toFixed(3)) };
-  const record = b => ({ id: b.id, at: b.at, level: b.level, side: b.side, version: 1, cam: b.cam, set: b.exposure, clock: b.clock, light: b.light, faulty: !!b.faulty, result: b.result || null, said: b.said,
+  const record = b => ({ id: b.id, at: b.at, level: b.level, side: b.side, version: 1, cam: b.cam, set: b.exposure, clock: b.clock, ahead: ahead(), light: b.light, faulty: !!b.faulty, result: b.result || null, said: b.said,
     shots: (b.said ? b.shots.concat(b.lost.slice(-4)).sort((p, q) => p.n - q.n) : b.shots).filter(s => s.sol).map(s => ({ ...s, done: undefined, sol: undefined, all: undefined, found: undefined, seen: s.all ? s.all.length : 0, ok: s.sol.ok, why: s.sol.why, named: s.sol.ok ? s.sol.pairs.map(p => [p.i, p.k]) : [], R: s.sol.ok ? s.sol.R : null, lens: s.sol.ok ? s.sol.lens : null })) });
   const keep = b => op("keep", { fix: record(b) });
 
@@ -285,7 +302,7 @@
     const few = f.shots.filter(s => s.ok).map(s => s.named.length), notes = [];
     if (practice) { const a = f.shots[0], reads = Math.round(a.readings / Math.max(0.1, a.took / 1000)); notes.push(`The made-up sky was the one over ${PRETEND.name}. The answer came out ${km(Math.max(0.05, F.kmBetween(r, PRETEND)))} from it.`, `The camera took ${a.frames} looks of ${seconds(a.exp)} for each photo, and the tilt sensor was read ${reads} times a second. Below is what the camera saw in this light: it should be a plain picture, with no stripes.`); }
     else if (r) { const lean = Math.hypot(r.off[0], r.off[1]) * 57.3, slope = Math.max(...r.slope.filter((_, i) => !f.shots.filter(s => s.ok)[i].lift).map(s => Math.hypot(...s)), 0); notes.push(`${r.photos} photos, ${Math.min(...few)} to ${Math.max(...few)} stars named in each. The tilt sensor was ${lean.toFixed(2)}° out, and the turning cancelled that.`);
-      if (slope > 0.8 && !f.shots.some(s => s.lift) && r.gainSd[0] > 0.006) notes.push(`What it lay on slopes by ${slope.toFixed(1)}°. Something more level gives a better fix, and so does High.`); if (f.shots.some(s => s.checked === null)) notes.push("The clock hadn't been compared with the internet's, so it may be further out to the east or west."); }
+      if (slope > 0.8 && !f.shots.some(s => s.lift) && r.gainSd[0] > 0.006) notes.push(`What it lay on slopes by ${slope.toFixed(1)}°. Something more level gives a better fix, and so does High.`); if (f.shots.some(s => s.checked === null)) notes.push(f.ahead ? `The clock was corrected by the ${f.ahead} s you gave.` : "The clock hadn't been compared with the internet's, so it may be further out to the east or west."); }
     else notes.push(/[.?!]$/.test(f.said || "") ? f.said : (f.said || "It was stopped") + ".", "Its photos are below, and Copy readings has all that was measured.");
     txt($("sf-why"), notes.join(" ")); beside(); hid($("sf-end"), practice); hid($("sf-map"), !r);
     if (practice) { const p = make(`<img class="sf-lit" alt="What the camera saw">`); p.src = "/star/practice/0.jpg?" + f.id; $("sf-photos").replaceChildren(p); return; }

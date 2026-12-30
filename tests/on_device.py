@@ -267,9 +267,10 @@ def works(d, radio):
         step(camera(d, side))
     if not d.ask("/api/camera")["camera"]["kind"]:
         step("no camera here: " + d.ask("/api/camera")["camera"]["why"])
-    for side in d.ask("/api/tab/star")["cams"]:
+    cams = list(d.ask("/api/tab/star")["cams"])
+    for what in [lambda side=side: stars(d, side) for side in cams] + [lambda: practice(d)] * ("front" in cams):
         try:
-            step(stars(d, side))
+            step(what())
         except Exception:
             try:
                 alive = sh("getprop sys.boot_completed", timeout=30).strip() == "1"
@@ -340,6 +341,46 @@ def stars(d, side):
     finally:
         d.ask("/api/tab/star", {"op": "close"})
     return "for the stars, the %s camera (%s, up to %s s, ISO to %s): open in %.1f s; %s" % (side, "set by hand" if cam["manual"] else "sets itself", cam.get("exp") and cam["exp"][1] / 1e9, cam.get("iso") and cam["iso"][1], opened, "; ".join(said))
+
+
+def practice(d):
+    """Star fix's practice from end to end, in Android's own browser part: the emulator's tilt chip is told that the tablet lies on its back, is turned and is lifted, as the page asks"""
+    def felt(x, y, z=9.78):
+        adb("emu", "sensor", "set", "acceleration", "%.3f:%.3f:%.3f" % (x, y, z))
+
+    d.ask("/api/tab/star", {"op": "open", "side": "front"})
+    felt(0.1, -0.05)
+    try:
+        d.until(lambda: d.ask("/api/tab/star", {"op": "now", "ms": 200}), lambda v: v.get("felt") and v["felt"][2] > 9, 15, "the tilt chip as it was told")
+    except AssertionError as e:
+        return "the practice of a star fix wasn't tried: this emulator's tilt chip can't be told how it lies (%s)" % str(e)[:120]
+    finally:
+        d.ask("/api/tab/star", {"op": "close"})
+    p, t0, last, said = Page("/"), time.monotonic(), "", []
+    p.run("go('s-star'); new Promise(r => setTimeout(r, 2500))")
+    p.run("(() => { const o = document.getElementById('sf-o-long'); o.value = '4'; o.onchange({ target: o }); for (const q of ['#sf-level [data-v=high]', '#sf-side [data-v=front]', '#sf-try']) document.querySelector(q).click(); })()")
+    p.run("new Promise(r => setTimeout(r, 1000))")
+    while True:
+        busy, say, n, dots = p.run("[tropoStar.busy, ...['sr-say', 'sr-n', 'sr-dots'].map(i => document.getElementById(i).textContent)]")
+        if not busy:
+            break
+        assert not say.startswith("No fix") and time.monotonic() - t0 < 300, (p.run("document.getElementById('star-run').innerText"), said, p.said[-5:])
+        if n != last and re.match("Turn it|Put the book|Take the book", say):
+            last = n
+            said.append(say)
+            felt(1.3, -0.9, 9.4)                    # hands
+            time.sleep(0.8)
+            felt(0.1 + 0.85 * ("long side" in say), -0.05 + 0.85 * ("camera end" in say))
+        time.sleep(0.4)
+    r = json.loads(p.run("JSON.stringify(tropoStar.state().shown.f)"))
+    km = p.run("StarFix.kmBetween(tropoStar.state().shown.f.result, { lat: -36.8333, lon: 175.7 })")
+    text = p.run("document.getElementById('sf-card').innerText")
+    d.shot("star")
+    p.run("go('s-sum')")
+    assert km < 4 and r["result"]["photos"] >= 6 and "Practice done" in text, (km, text)
+    assert not [x for x in p.said if re.search(r"starfix|tab-star", x)], p.said
+    return "a star fix practised in %.0f s, turned and lifted as it asked: %.1f km from where the made-up sky was, within %.1f; the stars of a photo named in %s ms; %s" % (
+        time.monotonic() - t0, km, r["result"]["within"], "/".join(str(x["worked"]) for x in r["shots"]), re.search(r"The camera took .*? a second", text).group())
 
 
 def way_round(live, photo):
