@@ -5,6 +5,7 @@
 
 import json
 import os
+import re
 import shutil
 import subprocess
 import unittest
@@ -45,7 +46,7 @@ console.log(JSON.stringify({ out, first: moons.slice(0, 1).map(m => B.night(m.da
 # What one person may keep between North Cape and Cape Runaway since 1 November 2026: the least length (cm) and how many a day, 0 where there is no such limit.
 # From the Fisheries (Recreational Management Controls) Notice (No. 2) 2026: clauses 4.1, 8, 10 and 11, and what it has for southern bluefin
 LAW = {"Blue cod": (30, 0), "Blue moki": (40, 0), "Bluenose": (0, 5), "Butterfish": (35, 0), "Flatfish": (25, 0), "Grey mullet": (0, 20), "Gurnard": (25, 0), "H\u0101puku and bass": (0, 2), "Kingfish": (75, 3), "Red cod": (25, 0),
-       "Red moki": (40, 0), "Sand flounder": (23, 0), "Snapper": (30, 7), "Southern bluefin": (0, 1), "Tarakihi": (25, 10), "Trevally": (25, 0), "Trumpeter": (35, 0)}
+       "Red moki": (40, 0), "Sand flounder": (23, 0), "Snapper": (30, 7), "Southern bluefin tuna": (0, 1), "Tarakihi": (25, 10), "Trevally": (25, 0), "Trumpeter": (35, 0)}
 
 
 class TestBites(unittest.TestCase):
@@ -106,9 +107,12 @@ class TestBook(unittest.TestCase):
             self.assertGreaterEqual(max(x["months"]), "2", x["name"])
             for k in ("where", "how"):
                 self.assertTrue(x[k].endswith(".") and len(x[k]) < 90, (x["name"], x[k]))
-        # What it is called is what it is called here, never its scientific name
+        # What it is called is its most common name, never its scientific one, nor one that few would know
+        self.assertEqual([x["name"] for x in b["fish"]], ["Snapper", "Kingfish", "Kahawai", "Trevally", "Tarakihi", "Gurnard", "John Dory", "Hāpuku and bass", "Bluenose", "Striped marlin", "Blue marlin", "Spearfish", "Swordfish",
+                                                          "Yellowfin tuna", "Bigeye tuna", "Southern bluefin tuna", "Albacore tuna", "Skipjack tuna", "Mahimahi"])
+        self.assertEqual({x["name"]: x["also"] for x in b["fish"] if x.get("also")}, {"Swordfish": "broadbill", "Hāpuku and bass": "groper"})
         science = "chrysophrys pagrus seriola arripis pseudocaranx nemadactylus chelidonichthys zeus polyprion hyperoglyphe kajikia makaira tetrapturus xiphias thunnus katsuwonus coryphaena".split()
-        said = json.dumps([{k: v for k, v in x.items() if k != "photo"} for x in b["fish"]] + [b["areas"], b["limits"], b["club"], b["nights"]]).lower()
+        said = json.dumps([{k: v for k, v in x.items() if k != "photo"} for x in b["fish"]] + [b["areas"], b["limits"], b["clubs"], b["nights"]]).lower()
         self.assertEqual([s for s in science if s in said], [])
         for a in b["areas"]:
             self.assertTrue(set(a["fish"]) <= set(fish) and set(a["fish"].values()) <= {1, 2, 3}, a["name"])
@@ -120,8 +124,38 @@ class TestBook(unittest.TestCase):
             self.assertIn(name, shut[k])
         self.assertIn("Cape Colville", shut["mercury"])
         self.assertTrue(all(len(s) == 3 and s[2].startswith("https://www.mpi.govt.nz/") for a in b["areas"] for s in a["shut"] if not isinstance(s, str)))
-        self.assertEqual(sum(n for _, n, _ in b["club"]["catch"]), 943)
+        # (one that has months of its own for a fish has the fish)
+        for a in b["areas"]:
+            self.assertTrue(set(a.get("months", {})) <= set(a["fish"]) and all(re.fullmatch("[0-3]{12}", m) for m in a.get("months", {}).values()), a["name"])
+        # The Bay's boats bring home these five all year, and 40 in 100 of its snapper between May and September: never out of season
+        self.assertEqual([k for k in ("snapper", "kahawai", "trevally", "tarakihi", "gurnard") if min(fish[k]["months"]) < "2"], [])
         self.assertEqual([n[0] for n in b["nights"]][::15] + [b["nights"][-1][0]], ["Whiro", "Rākau-nui", "Mutuwhenua"])
+
+    def test_what_was_caught(self):
+        """The clubs' catches season by season, where Tauranga's club had its fish from, and what people brought home at the ramps: whole, and saying what the words about each stretch say"""
+        with open(os.path.join(WEB, "fish.json"), encoding="utf-8") as f:
+            b = json.load(f)
+        fish, areas, clubs = {x["id"] for x in b["fish"]}, {a["id"]: a for a in b["areas"]}, {c["at"]: c for c in b["clubs"]["list"]}
+        self.assertEqual(sorted([a for c in clubs.values() for a in c["areas"]] + ["mayor", "tauranga"]), sorted(areas))
+        sums = {}
+        for at, c in clubs.items():
+            self.assertTrue(set(c["catch"]) <= fish | {"black"}, at)
+            self.assertEqual({tuple(v is None for v in l) for l in c["catch"].values()}, {tuple(v is None for v in c["catch"]["striped"])}, at)  # (a season that isn't there isn't for any of its fish)
+            self.assertTrue(all(len(l) == len(b["clubs"]["seasons"]) == 5 and max(v or 0 for v in l) > 0 for l in c["catch"].values()), at)
+            sums[at] = {k: sum(v or 0 for v in l) for k, l in c["catch"].items()}
+        # (as added up from the yearbooks)
+        self.assertEqual((sums["Whitianga"]["striped"], sums["Tauranga"]["striped"], sums["Waihau Bay"]["bluefin"], sums["Whakatāne"]["yellowfin"], sums["Tairua"]["snapper"], sums["Whangamatā"]["kingfish"]), (531, 473, 565, 279, 1003, 45))
+        self.assertEqual({at: sum(v is None for v in c["catch"]["striped"]) for at, c in clubs.items()}, {"Whitianga": 0, "Tairua": 1, "Whangamatā": 1, "Tauranga": 0, "Whakatāne": 1, "Waihau Bay": 0})
+        # "more marlin, yellowfin tuna and swordfish to its name than any other", "most of the southern bluefin tuna"
+        for kinds in (("striped", "blue", "black"), ("yellowfin",), ("broadbill",)):
+            self.assertEqual(max(sums, key=lambda at: sum(sums[at].get(k, 0) for k in kinds)), "Whitianga", kinds)
+        self.assertEqual(max(sums, key=lambda at: sums[at]["bluefin"]), "Waihau Bay")
+        self.assertTrue(set(b["spots"]["from"]) <= set(areas) and all(set(l) <= fish and all(0 < n <= b["spots"]["of"][k] for k, n in l.items()) for l in b["spots"]["from"].values()))
+        self.assertEqual([(a, k) for a, l in b["spots"]["from"].items() for k in l if k not in areas[a]["fish"]] + [(a, k) for c in clubs.values() for a in c["areas"] for k in c["catch"] if k != "black" and k not in areas[a]["fish"]], [])
+        # "more snapper, kahawai, gurnard and tarakihi each than at any other ramp"
+        ramps = {at: {k: v / n for k, v in c.items()} for at, _, n, c in b["ramps"]}
+        self.assertEqual(({a for _, a, _, _ in b["ramps"]} <= set(areas), [max(ramps, key=lambda at: ramps[at][k]) for k in ("snapper", "kahawai", "gurnard", "tarakihi")]), (True, ["Whakatāne"] * 4))
+        self.assertTrue(all(1.0 < r["snapper"] < 2.7 for r in ramps.values()), ramps)
 
     def test_photographs(self):
         """Each fish has one, a free one, with whose it is, its licence and where it is from; all of one size, and there are no others"""

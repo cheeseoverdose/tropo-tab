@@ -51,10 +51,10 @@ ground was carried on to either side. Those under a "SA" licence may be passed o
 | Striped marlin | [Stripe marlin right off the coast of Carrillo.jpg](https://commons.wikimedia.org/wiki/File:Stripe_marlin_right_off_the_coast_of_Carrillo.jpg) | Jackiemora01 | [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/) |
 | Blue marlin | [Atlantic blue marlin.jpg](https://commons.wikimedia.org/wiki/File:Atlantic_blue_marlin.jpg) | NOAA | public domain |
 | Spearfish | [Spearfish.jpg](https://commons.wikimedia.org/wiki/File:Spearfish.jpg) | Nholtzha | [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/) |
-| Broadbill | [Swordfish natural environment.jpg](https://commons.wikimedia.org/wiki/File:Swordfish_natural_environment.jpg) | NOAA | public domain |
+| Swordfish | [Swordfish natural environment.jpg](https://commons.wikimedia.org/wiki/File:Swordfish_natural_environment.jpg) | NOAA | public domain |
 | Yellowfin tuna | [Al mcglashan tuna.jpg](https://commons.wikimedia.org/wiki/File:Al_mcglashan_tuna.jpg) | Almcglashan | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) |
 | Bigeye tuna | [Thunnus obesus (bigeye tuna).jpg](https://commons.wikimedia.org/wiki/File:Thunnus_obesus_%28bigeye_tuna%29.jpg) | Allen Shimada, NOAA | public domain |
-| Southern bluefin | [CSIRO ScienceImage 2323 Tagging Bluefin Tuna.jpg](https://commons.wikimedia.org/wiki/File:CSIRO_ScienceImage_2323_Tagging_Bluefin_Tuna.jpg) | CSIRO | [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/) |
-| Albacore | [Hooked albacore tuna.jpg](https://commons.wikimedia.org/wiki/File:Hooked_albacore_tuna.jpg) | NOAA FishWatch | public domain |
+| Southern bluefin tuna | [CSIRO ScienceImage 2323 Tagging Bluefin Tuna.jpg](https://commons.wikimedia.org/wiki/File:CSIRO_ScienceImage_2323_Tagging_Bluefin_Tuna.jpg) | CSIRO | [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/) |
+| Albacore tuna | [Hooked albacore tuna.jpg](https://commons.wikimedia.org/wiki/File:Hooked_albacore_tuna.jpg) | NOAA FishWatch | public domain |
 | Skipjack tuna | [Listao.jpg](https://commons.wikimedia.org/wiki/File:Listao.jpg) | Karg se | [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/) |
 | Mahimahi | [Dolphinfish (Coryphaena hippurus).jpg](https://commons.wikimedia.org/wiki/File:Dolphinfish_%28Coryphaena_hippurus%29.jpg) | Brandi Noble, NOAA | public domain |

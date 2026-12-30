@@ -251,13 +251,16 @@ def itself_updated(d, apk):
 
 def rescued(d):
     """Three starts that come to nothing: the tablet's own home screen is there again, and Tropo has it back once it works"""
-    for _ in range(6):
-        if not held() and o.APP not in in_front():
-            break
-        pid = sh("pidof " + o.APP, check=False).split()
-        if pid:
-            sh("run-as %s kill -9 %s" % (o.APP, pid[0]), check=False)
-        time.sleep(4)
+    ended, away, end = "", 0, time.time() + 90
+    while time.time() < end and away < 6:
+        away = 0 if held() or o.APP in in_front() else away + 1
+        # (as soon as it is there: on a fast computer its page has come within four seconds, and then it is a start that worked)
+        pid = (sh("pidof " + o.APP, check=False).split() or [""])[0]
+        if pid and pid != ended and not away:
+            ended = pid
+            time.sleep(0.4)
+            sh("run-as %s kill -9 %s" % (o.APP, pid), check=False)
+        time.sleep(0.3)
     assert not held() and o.APP not in in_front(), in_front()
     d.shot("rescued")
     step("ended over and over as it started: the tablet's own home screen is there (%s)" % in_front().split(" u0 ")[-1].split(" ")[0])

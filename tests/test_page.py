@@ -961,11 +961,10 @@ class TestPage(Pages):
         first = (fish(), pg.locator("#fs-area").evaluate("e => e.selectedOptions[0].textContent"))
         self.assertIn("Whitianga", first[1])
         self.assertTrue(pg.locator(".fs-shut li").count() >= 1 and pg.locator(".fs-lims a", has_text="Fishing rules (MPI)").is_visible() and pg.locator(".fs-shut a", has_text="Closed areas (MPI)").is_visible())
-        # A fish of it: its photograph, its names as they are said here, its limits, and at a tap a larger one with whose it is, and how heavy it is; it stays open as the page is drawn anew, and for another month
+        # A fish of it: its photograph, its most common name, its limits, and at a tap a larger one with whose it is, and how heavy it is; it stays open as the page is drawn anew, and for another month
         plain = lambda e: [q for q in e.inner_text().replace("\u00a0", " ").split("\n") if q]                                # noqa: E731
         one = pg.locator(".fs-f", has=pg.locator("b", has_text=re.compile("^Snapper$")))
-        pg.evaluate("document.querySelector('.fs-what > .fold').open = true")                                                    # (in winter it is out of season)
-        self.assertEqual([plain(one)[0], plain(one)[-2:]], ["Snapper tāmure", ["30 cm or longer", "7 a day"]])
+        self.assertEqual([plain(one)[0], plain(one)[-2:]], ["Snapper", ["30 cm or longer", "7 a day"]])
         one.scroll_into_view_if_needed()
         whole = "e => new Promise(done => { const is = () => done([e.naturalWidth, e.naturalHeight, Math.round(e.clientWidth / e.clientHeight * 100) / 100]); if (e.complete) is(); else { e.onload = is; e.onerror = () => done(null); } })"
         self.assertEqual(one.locator(".fs-pic").evaluate(whole), [720, 360, 2])
@@ -977,6 +976,16 @@ class TestPage(Pages):
         said = " ".join(plain(one))
         self.assertIn("30 cm 600 g 40 cm 1.3 kg 50 cm 2.5 kg 60 cm 4.1 kg 70 cm 6.4 kg Usually about 1.2 kg. The biggest at Mercury Bay Game Fishing Club: 14.1 kg, in 2001.", said)
         self.assertEqual(plain(pg.locator(".fs-f", has=pg.locator("b", has_text=re.compile("^Kahawai$"))))[-1], "No limit of its own, counts in the 20 a day")
+        # How many come in along the coast: what a hundred people had at each ramp, and for the fish that aren't counted at them what the clubs of each place weigh in a season; the stretch's own is lit
+        self.assertIn("Brought home by every 100 people, at the ramps: Whitianga 117 Whangamatā 109 Bowentown 138 Tauranga 140 Whakatāne 257 Ōhope 186 ", said)
+        self.assertEqual(one.locator(".fs-at .on small").all_inner_texts(), ["Whitianga"])
+        king = pg.locator(".fs-f", has=pg.locator("b", has_text=re.compile("^Kingfish$")))
+        king.evaluate("e => { e.open = true }")
+        self.assertIn("Weighed or tagged in an average season, by the clubs at: Whitianga 41 Tairua 13 Whangamatā 11 Tauranga 46 Whakatāne 22 Waihau Bay 9 ", " ".join(plain(king)))
+        king.evaluate("e => { e.open = false }")
+        pg.evaluate("document.getElementById('fs-club').open = true")
+        club = lambda: " ".join(plain(pg.locator("#fs-club")))                                                                     # noqa: E731
+        self.assertTrue(all(t in club() for t in ("Mercury Bay Game Fishing Club, in Whitianga, weighed or tagged in an average season", "best of five between 2020 and 2026", "Striped marlin 106 31 to 180 ", "Swordfish 33 20 to 61 ")), club())
         pg.evaluate("tropoFish.pick(tropoFish.state().key.slice(0, 8) + '16')")
         self.assertTrue(pg.evaluate("[...document.querySelectorAll('.fs-f')].filter(e => e.open).length === 1"))
         pg.evaluate("tropoFish.pick(tabWeather.keyPlus(tropoFish.state().key, 31))")
@@ -990,6 +999,10 @@ class TestPage(Pages):
         self.assertNotEqual(fish(), first[0])
         self.assertIn("Past Cape Runaway: snapper 27 cm and 10 a day, blue cod 33 cm.", " ".join(plain(pg.locator("#fs-more"))))
         self.assertIn("past Cape Runaway 27 cm, 10 a day", " ".join(plain(one)))
+        self.assertTrue(all(t in club() for t in ("the clubs at Waihau Bay and Te Kaha", "Southern bluefin tuna 113 56 to 231 ", "Tauranga's club wrote down as from here, in four seasons: 108 southern bluefin tuna, 24 striped marlin")), club())
+        pg.locator("#fs-area").select_option("mayor")
+        self.assertTrue(all(t in club() for t in ("Tauranga Sport Fishing Club writes down where each fish came from", "Yellowfin tuna 86 of 201 ", "Swordfish 16 of 24 ")) and "wrote down as from here" not in club(), club())
+        pg.locator("#fs-area").select_option("eastcape")
         self.assertEqual(pg.evaluate("(e => e.scrollWidth - e.clientWidth)(document.documentElement)"), 0)
         self.assertEqual(bad, [])
         # Away from the internet, with no forecast here: the times, without the wind
@@ -1003,7 +1016,7 @@ class TestPage(Pages):
         self.until(pg, "document.querySelectorAll('#fs-times .fs-t').length === (tropoFish.state().day || { times: [] }).times.length && !!document.querySelector('#fs-curve svg')", 20)
         self.assertEqual((pg.locator("#fs-where").inner_text(), pg.locator("#fs-times .fs-wx").count()), ("No GPS position yet, so this is for Whitianga.", 0))
         pg.evaluate("document.querySelectorAll('.fs-what details').forEach(e => { e.open = true; })")                                                          # (sideways, with all of it open)
-        self.assertEqual(pg.evaluate("[...document.querySelectorAll('.fs-two table, .fs-two td, .fs-by, .fs-by > div, .fs-f > summary > div')].filter(e => e.scrollWidth > e.clientWidth + 1).length"), 0)
+        self.assertEqual(pg.evaluate("[...document.querySelectorAll('.fs-two table, .fs-two td, .fs-by, .fs-by > div, .fs-at, .fs-at > div, .fs-bars > div, .fs-f > summary > div')].filter(e => e.scrollWidth > e.clientWidth + 1).length"), 0)
         self.assertEqual(pg.evaluate("(e => e.scrollWidth - e.clientWidth)(document.documentElement)"), 0)
         self.assertEqual(bad, [])
 

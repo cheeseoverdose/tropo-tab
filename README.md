@@ -154,7 +154,7 @@ None of this leaves the tablet, but for what you send by radio yourself.
 | **Sea** | a map of the swell (its height, where it comes from, the interval), of the chop, of the current and where it goes, of the water's temperature: five days of each; and of how much algae is in the water, with how clear it is | Météo-France's and others' forecasts by way of [Open-Meteo](https://open-meteo.com/); the algae from [NOAA CoastWatch](https://coastwatch.noaa.gov/)'s satellites |
 | **Tides** | the next high and low, the sea's height now and through the day ahead (a finger on the curve reads it off), springs or neaps; dawn, sunrise, sunset and dusk, the moon, and the highs and lows of any day | worked out on the tablet with no internet, for 269 places round New Zealand, from LINZ's tide tables (87 of them, 1.4 minutes and 3.3 cm off those on the whole) and its Nautical Almanac of 2026-27; sun and moon to a minute or two. Not for navigation |
 | **Rain** | **Radar**: rain over Coromandel and the Bay of Plenty, the North Island or New Zealand, over a simple map: the last two hours and an hour ahead, moving smoothly. **Satellite**: cloud over the same, the last three hours, every half hour, by day and by night | MetService's radars, by way of [RainViewer](https://www.rainviewer.com/), and the way on from there worked out on the tablet; Japan's Himawari, by NASA's [GIBS](https://www.earthdata.nasa.gov/gibs) |
-| **Fishing** | an almanac: how good a day is, one fish to five, and its best times, each with the wind and the swell then; a month at a time to pick a day from; what is caught in that month on eight stretches of the Coromandel's and the Bay of Plenty's coast, each fish with a photo, its size and daily limits, where and how, and how heavy; and where nobody may fish: [more](#the-fishing-almanac) | worked out on the tablet with no internet, but for the wind and the swell |
+| **Fishing** | an almanac: how good a day is, one fish to five, and its best times, each with the wind and the swell then; a month at a time to pick a day from; what is caught in that month on eight stretches of the Coromandel's and the Bay of Plenty's coast, each fish with a photo, its size and daily limits, where and how, how many come in along the coast, and how heavy; and where nobody may fish: [more](#the-fishing-almanac) | worked out on the tablet with no internet, but for the wind and the swell |
 | **Solar** | storms of the sun's, now and for three days ahead, with what they do to GPS and to HF radio | [NOAA's Space Weather Prediction Center](https://www.swpc.noaa.gov/) |
 | **Ducting** | how far VHF and UHF may carry, in forecast maps for six days and the past week's; a tap on the map is the next one | William R. Hepburn's [DX Info Centre](https://www.dxinfocentre.com/tropo_aus.html), only once it is switched on |
 | **Kestrel** | what the DROP by itself says of the weather to come: a headline, rain, wind, how sure it is and why; its readings now and of the last 24 hours; and the connection to it, to stop for the Kestrel's own app | the DROP, by the tablet's Bluetooth: no internet |
@@ -229,7 +229,8 @@ from overseas often have the full moon among the best days too.
 **How much to make of it:** the moon does make a difference, and a small one. In a University of Auckland study of 5,032 snapper trips
 ([the Herald's account](https://nzherald.co.nz/nz/oudoors-study-throws-light-on-moon-factor/W5XOTDS5DJB2G6SYPSUAMLH764)) it was real and very small, and in
 [one of 1997](https://int-res.com/abstracts/meps/v151/p219-224) it told no more than 2 % of what made one catch better than another. The time of the year did more: late March and late November were best, August and
-September worst, and the months of the snapper here go by that. So each time has the wind and the
+September worst, and the months of the snapper here go by that, but that it is never out of season: two fifths of what boats take in the Bay of Plenty come home between May and
+September. So each time has the wind and the
 swell beside it, in another colour from 20 knots or 2 m on.
 
 **The sums were checked** in December 2026. Sunrise, sunset, first and last light, moonrise, moonset and the moon overhead and underfoot, for 2026 to
@@ -246,15 +247,30 @@ notice comes, both are to be changed, and the date that the page shows.
 [Fisheries New Zealand's survey](https://www.mpi.govt.nz/dmsdocument/64284-FAR-202428-Mean-weight-estimates-for-recreational-fisheries-in-2022-23) (kingfish by length: their
 [stock report](https://fs.fish.govt.nz/Doc/25202/39%20KIN%202022.pdf.ashx)); the heaviest are the [records](https://mbgfc.co.nz/records/) of Whitianga's club.
 
-**The fish go by what they are called here**, as the club at Whitianga writes them in its list, with the Māori name and others beside it (Fisheries New Zealand's
-[field guide](https://fs.fish.govt.nz/Doc/22896/AEBR_69.pdf.ashx), Te Ara). Each has a photograph, never a drawing: free ones of Wikimedia Commons, cut to the fish, and under the large one whose it is
+**Each fish goes by its most common name**, one that anybody fishing here would use; swordfish and hāpuku have a second beside it (broadbill, groper) because people say both. Each has a photograph, never a drawing: free ones of Wikimedia Commons, cut to the fish, and under the large one whose it is
 and its licence. [THIRD-PARTY.md](THIRD-PARTY.md#the-photographs-of-the-fish) lists them all.
 
-**What is caught where, and when** (`web/fish.json`) is put together by hand, from the Mercury Bay Game Fishing Club's
-[catch of 2024-25](https://mbgfc.co.nz/wp-content/uploads/2026/03/LOWRES-MBGFC-2025-COMPLETE.pdf), Fisheries New Zealand's gamefish tagging
-reports ([to June 2025](https://fs.fish.govt.nz/Doc/26186/FAR-2025-53-New-Zealand-billfish-and-gamefish-tagging-2022-23-to-2024-25.pdf.ashx),
-[1975 to 2014](https://fs.fish.govt.nz/Doc/24040/FAR-2016-24-Gamefish-tagging-synthesis.pdf.ashx)) and what charter boats there go for. It is a guide, not a count: no public data
-has catches by the spot. The places **closed to fishing** are those that were found for that coast in December 2026, among them the High Protection Areas at Cape Colville, the Aldermen
+**What is caught where, and when** (`web/fish.json`) is put together by hand, and was gone through again on 30 December 2026. It is from
+
+- the New Zealand Sport Fishing Council's [yearbooks](https://www.nzsportfishing.co.nz/nzsfc-yearbooks-previous-years/): what each club weighed and tagged in 2020-21 and from 2022-23 to 2025-26. The page
+  has it by place: an average season, the leanest and the best. A club's boats go far: most southern bluefin tuna are from off Waihau Bay, whoever weighs them;
+- Tauranga Sport Fishing Club's lists of all its catches, with the day and the place of each ([2025-26](https://www.tsfc.co.nz/wp-content/uploads/2026/07/Full-Catch-25-26.pdf),
+  [2024-25](https://www.tsfc.co.nz/wp-content/uploads/2025/06/full-catch-24-25-1.pdf), 2022-23 and 2020-21): 1,167 of these nineteen fish, 994 of them with a place. The months of the game fish go by these first,
+  and so does what there is at Mayor Island;
+- Fisheries New Zealand's [count at the boat ramps](https://fs.fish.govt.nz/Doc/24707/FAR-2019-23-Aerial-access-survey-recreational-FMA1.pdf.ashx) on 47 days of 2017-18, what 12,324 people at six of them had brought home, and
+  [another](https://fs.fish.govt.nz/Doc/24051/FAR-2016-30-Access-point-survey-Western-Bay-of-Plenty%20(1).pdf.ashx) of 2010 to 2012: which of them has the most snapper, kahawai, trevally, tarakihi and gurnard, and that none of the five is ever out of season;
+- its reports on gamefish tagging ([to June 2025](https://fs.fish.govt.nz/Doc/26186/FAR-2025-53-New-Zealand-billfish-and-gamefish-tagging-2022-23-to-2024-25.pdf.ashx),
+  [1975 to 2014](https://fs.fish.govt.nz/Doc/24040/FAR-2016-24-Gamefish-tagging-synthesis.pdf.ashx)), on
+  [southern bluefin tuna](https://fs.fish.govt.nz/Doc/26187/FAR-2025-52-Recreational-harvest-southern-bluefin-tuna-New-Zealand-2024-25.pdf.ashx) and on
+  [who fishes for what](https://fs.fish.govt.nz/Doc/16536/REC%202004_02%20Characterisation%20of%20recreational%20gamefisheries.pdf.ashx), and its [field guide](https://fs.fish.govt.nz/Doc/22896/AEBR_69.pdf.ashx) for how deep they live;
+- the Mercury Bay Game Fishing Club's [catch of 2024-25](https://mbgfc.co.nz/wp-content/uploads/2026/03/LOWRES-MBGFC-2025-COMPLETE.pdf), what charter boats go for, and what people who fish there have written in NZ Fishing News, of
+  [Tauranga](https://www.fishing.net.nz/fishing-destinations/new-zealand/bay-of-plenty-east-cape/fishing-the-bay-of-plenty-new-zealand/),
+  [Mayor Island](https://www.fishing.net.nz/fishing-destinations/new-zealand/bay-of-plenty-east-cape/a-fishers-guide-to-mayor-island/),
+  [White Island](https://www.fishing.net.nz/fishing-destinations/new-zealand/bay-of-plenty-east-cape/white-island-bay-of-plenty/) and
+  [the top of the Coromandel](https://www.fishing.net.nz/fishing-destinations/new-zealand/coromandel-waikato/fishing-in-the-top-of-the-coromandel/).
+
+It is a guide, not a count. A game fish is what a place is known for from about 20 a season at its clubs, there often from about five, and "at times" with fewer; the months are a judgement too, from when they were
+caught. No public data has everybody's catches by the spot, and one year is not like the next: Whitianga's club had 6 yellowfin in 2023-24 and 242 in 2024-25. The places **closed to fishing** are those that were found for that coast in December 2026, among them the High Protection Areas at Cape Colville, the Aldermen
 Islands and Slipper Island ([the Act](https://legislation.govt.nz/act/public/2025/54/en/latest/), in force since 25 October 2025). It is not every rule, and rules change: the page has a
 button to MPI's. The nights of the moon are Ngāti Kahungunu's, from Elsdon Best (1922), as on
 [Te Ara](https://teara.govt.nz/en/maramataka-the-lunar-calendar/page-2); other iwi have their own. The first of them is always the new moon's day and the sixteenth, Rākau-nui, the full
