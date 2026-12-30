@@ -285,7 +285,8 @@ def under_the_sky(d, tries, step):
             if alive:
                 raise
             print("The emulator went, as it has before with its pretend camera: Star fix's looks weren't tried to the end", flush=True)
-            break
+            return False
+    return True
 
 
 def own_gps(d, radio):

@@ -685,11 +685,17 @@ def main():
             d.until(held, bool, 120, "the tablet its own again")
             again(d)
             step("taken again from its own page, with a restart")
-            switched_off(d)
-        elif a.look and "front" in d.ask("/api/tab/star")["cams"]:
+        elif a.look:
             sh("am start -W -n %s/tropo.tab.MainActivity" % o.APP)
             time.sleep(5)
-            o.under_the_sky(d, [lambda: o.stars(d, "front"), lambda: o.practice(d)], step)
+        if a.look:
+            cams = d.ask("/api/tab/star")["cams"]
+            if "front" not in cams:
+                step("no camera that looks up from the screen here, so no star fix was practised")
+            elif not o.under_the_sky(d, [lambda: o.stars(d, "front"), lambda: o.practice(d)], step):
+                return
+        if a.os:
+            switched_off(d)
     except Exception as e:
         bad = e
         try:
