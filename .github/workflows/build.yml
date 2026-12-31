@@ -60,7 +60,7 @@ jobs:
       - run: python tests/test_words.py
       - name: Tropo OS's installer
         run: |
-          sudo apt-get install -y -qq heimdall-flash libusb-1.0-0-dev > /dev/null
+          sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=20 install -y -qq heimdall-flash libusb-1.0-0-dev > /dev/null
           python tests/test_install.py
       - run: python tests/test_weather.py
       - run: python tests/test_fields.py
@@ -75,7 +75,7 @@ jobs:
       - name: Tropo on a T-Beam and a T-Display P4, also by the program in each chip's own ROM, in Espressif's emulator
         run: |
           pip install playwright
-          sudo apt-get install -y -qq libslirp0 libpixman-1-0 libsdl2-2.0-0 libgcrypt20 > /dev/null
+          sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=20 install -y -qq libslirp0 libpixman-1-0 libsdl2-2.0-0 libgcrypt20 > /dev/null
           curl -sSL -o "$RUNNER_TEMP/q.tar.xz" https://github.com/espressif/qemu/releases/download/esp-develop-9.0.0-20240606/qemu-xtensa-softmmu-esp_develop_9.0.0_20240606-x86_64-linux-gnu.tar.xz
           echo "071d117c44a6e9a1bc8664ab63b592d3e17ceb779119dcb46c59571a4a7a88c9  $RUNNER_TEMP/q.tar.xz" | sha256sum -c -
           tar xf "$RUNNER_TEMP/q.tar.xz" -C "$RUNNER_TEMP"
@@ -254,7 +254,7 @@ jobs:
           github-token: ${{ github.token }}
       - name: LineageOS for it, and its recovery
         run: |
-          sudo apt-get install -y -qq brotli attr cpio > /dev/null
+          sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=20 install -y -qq brotli attr cpio > /dev/null
           python3 - > want <<'END'
           import json
           b = json.load(open("os/base.json"))
@@ -269,15 +269,15 @@ jobs:
     name: A T-Beam Supreme, for the emulator's Bluetooth
     # The compiler that the T-Beam's own tests are built with
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
         with:
           repository: cheeseoverdose/tropo-deck
           ref: ${{ env.TBEAM }}
       - run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq gcc-multilib > /dev/null
+          sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=20 update -qq
+          sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=20 install -y -qq gcc-multilib > /dev/null
           git clone -q --depth 1 -b v5.5.7 --filter=blob:none --sparse https://github.com/espressif/esp-idf "$RUNNER_TEMP/idf"
           cd "$RUNNER_TEMP/idf"
           git sparse-checkout set components/bt/common/include components/bt/porting components/bt/host/nimble components/json
@@ -336,7 +336,7 @@ jobs:
       - name: LineageOS's own web browser, out of its system
         if: contains(matrix.android, '--browser')
         run: |
-          sudo apt-get install -y -qq brotli > /dev/null
+          sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=20 install -y -qq brotli > /dev/null
           python3 - > want <<'END'
           import json
           b = json.load(open("os/base.json"))
@@ -356,7 +356,7 @@ jobs:
           export PATH="$ANDROID_HOME/platform-tools:$PATH"
           set -- ${{ matrix.android }}
           case " $* " in *" --kestrel "*) pip install -q "bumble[android]==0.0.236" ;; esac
-          case " $* " in *" --tbeam "*) sudo apt-get update -qq; sudo apt-get install -y -qq libc6-i386 > /dev/null; chmod +x sim/cable-ble-sim ;; esac
+          case " $* " in *" --tbeam "*) sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=20 update -qq; sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=20 install -y -qq libc6-i386 > /dev/null; chmod +x sim/cable-ble-sim ;; esac
           case " $* " in *" --os "*) more=-writable-system ;; *) more= ;; esac
           tools/emulator.sh "$1" "$2" $more
           test=$3 apk=$4
