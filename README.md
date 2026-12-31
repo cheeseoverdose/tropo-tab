@@ -166,8 +166,15 @@ The fix is kept with its photos, and goes on the GPS page's map with a circle th
   only knows to about a degree, which is 111 km. Turned on the spot, the tablet carries that error round with it, so it shows, and cancels.
 - What turning can't show is an error that grows with the slope of what the tablet lies on. **High** and **Super high** ask for a book under one edge for a photo or two: the stars say by how much
   the tablet was really lifted, and so how true the chip is. That is kept, and every fix after it is better for it.
+- **Down isn't quite down.** Hills draw a plumb line to them and deep sea lets it go, and the tilt chip feels that too: it moves a fix by 280 m at half the towns of New Zealand, by 180 m at Hamilton
+  and by 730 m at Kaikōura. How much it leans is known all over the country and is on the tablet (`web/plumb.json`, by `tools/plumb.py` from LINZ's NZGeoid2016), but it differs from place to place,
+  and the place is what is looked for. So a rough place comes first, without it; by that the lean is looked up; and the place is put right, with the photos there are. A rough place that is a kilometre
+  out does for that: the lean there is right to 16 m at half the places. Away from New Zealand it isn't known, and the fix says so.
+- **A second reading**, with the button under a fix that is done: all of it once more at the same spot, and the two averaged. Each finds for itself how far out the tilt chip is, so it does no harm
+  if the tablet was in somebody's hand between them. If the two are further apart than they should be, the fix is that much less sure of itself.
 - **The time**: each second it is out moves the place 370 m to the east or west. Android's own clock may be two seconds out, so it is compared with the internet's (NTP) whenever there is
-  a network, and carried on from there by the clock that never jumps. Where it was never compared, the fix says so.
+  a network, and carried on from there by the clock that never jumps. Where it was never compared, the fix says so. The Earth itself runs a tenth to a third of a second behind the clocks in 2027 (46 m now, 114 m by
+  November), as foretold by the IERS: that is in `web/starfix.js` until then.
 - **The front camera** is the one to use: the tablet lies on its back, and you read the screen. The back one sees more stars, but the tablet then lies on its screen, and beeps say what to do.
 - **Settings**, for who wants to do it by hand: how long each look is, how sensitive, for how long each photo is looked at in all, beeps or none, and by how much the clock is ahead, for a tablet that
   hasn't been on the internet since it was started and is held against a time signal instead.
@@ -175,13 +182,14 @@ The fix is kept with its photos, and goes on the GPS page's map with a circle th
 
 | | Photos | Half of them within | 19 of 20 within |
 |---|---|---|---|
-| Low | 2, half a turn apart | 1.5 km | 4 km |
-| Medium | 4 quarter turns | 1.1 km | 3 to 4 km |
-| High | 4, and 2 lifted | 0.6 km | 1.3 km |
-| Super high | 8, and 4 lifted | 0.4 km | 1 km |
+| Low | 2, half a turn apart | 1.4 km | 3.5 km |
+| Medium | 4 quarter turns | 1 km | 3 km |
+| High | 4, and 2 lifted | 0.4 km | 0.8 km |
+| Super high | 8, and 4 lifted | 0.25 km | 0.5 km |
+| Super high, and a second reading | twice that | 0.2 km | 0.4 km |
 
-Those are from hundreds of made-up nights with tilt chips as bad as they come, clocks a fifth of a second out and the lean of the Earth's pull near hills (`tests/star_try.js` has a short run of it),
-not from a real sky yet. The camera is set by hand, for as long a look as it has up to two seconds, and many looks are laid on top of one another; one that can't be set by hand adds many short ones. Faults of
+Those are from 240 made-up nights each at the towns of New Zealand, with tilt chips as bad as they come, clocks a fifth of a second out, and gravity leaning as it does there, but the tablet's map of that a
+little out as well (`tests/star_try.js` has a short run of it). They are not from a real sky yet. The camera is set by hand, for as long a look as it has up to two seconds, and many looks are laid on top of one another; one that can't be set by hand adds many short ones. Faults of
 its chip that look like stars are told from them by staying where they are while the tablet turns. The sums are in `web/starfix.js`, the camera and the tilt chip in `Stars.java`, the rest in `starfix.py` and `web/tab-star.js`.
 
 ## The weather

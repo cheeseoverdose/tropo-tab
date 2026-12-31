@@ -25,7 +25,7 @@ class Sums(unittest.TestCase):
         """Every level over 12 nights, places and tilt chips: as good as the page says, and hardly ever further out than it says; and pictures drawn as the
         camera's chip would give them, sharp, soft and full of faults, from their dots to the place"""
         r = json.loads(subprocess.run(["node", os.path.join(HERE, "star_try.js"), "12"], capture_output=True, text=True, check=True, timeout=600).stdout)
-        for level, half, most in (("low", 3, 9), ("medium", 2.2, 7), ("high", 1, 2.5), ("super", 0.6, 1.5)):
+        for level, half, most in (("low", 3, 9), ("medium", 2.2, 7), ("high", 0.8, 2), ("super", 0.45, 1.1)):
             v = r["levels"][level]
             self.assertLess(v["half"], half, (level, v))
             self.assertLess(v["most"], most, (level, v))
@@ -35,6 +35,19 @@ class Sums(unittest.TestCase):
             self.assertTrue(all(isinstance(n, int) and n >= 15 for n in v["named"]), (name, v))
             self.assertLess(v["km"], v["says"] + 1, (name, v))
         self.assertGreater(r["faults"], 45)
+        # Two readings at one spot, averaged: as sure as they say; and where one of them was somewhere else, not sure at all
+        v = r["twice"]
+        self.assertLess(v["two"], 0.6, v)
+        self.assertLess(v["most"], 1.3, v)
+        self.assertGreaterEqual(v["inside"], 0.8, v)
+        self.assertGreater(v["elsewhere"], 2, v)
+        # How gravity leans, against LINZ's own map at full size (metres to the north and east), and a place put right by it from where it would be without
+        for p, north, east in zip(r["plumb"], (-163, -202, -543, -52), (-87, 147, 493, 88)):
+            self.assertAlmostEqual(p["north"], north, delta=45, msg=p)
+            self.assertAlmostEqual(p["east"], east, delta=45, msg=p)
+            self.assertGreater(p["was"], 0.08, p)
+            self.assertLess(p["is"], 0.005, p)
+        self.assertEqual(r["away"], [None, None, None])             # (Sydney, the open sea, New York)
 
     def test_catalogue(self):
         with open(os.path.join(HERE, "..", "app", "src", "main", "python", "tropotab", "web", "stars.json"), encoding="utf-8") as f:

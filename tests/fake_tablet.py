@@ -379,7 +379,8 @@ def cam_open(number, live, still):
 
 # The camera set by hand, and the tilt chip (Stars.java), with somebody who does as the page says: "stars": {"poses": [{"felt": [x, y, z], and either
 # "dots": [[x, y, light], ...] with "ms", when that was, or neither: a ceiling}, ...], "pause", "hand": seconds}. After each look the hands come: the tablet is
-# moved for a moment, and lies still as the next pose has it. What it was told is in stars_did
+# moved for a moment, and lies still as the next pose has it. Opened again it begins with the first pose, or with "goes_on" where it was. What it was told is in
+# stars_did
 def star_cams():
     given = _given().get("stars", {})
     if not _given().get("camera", True):
@@ -395,6 +396,9 @@ class _Stars:
         self.which, self.looks, self.since, self.closed = which, 0, time.monotonic(), False
         self.size = _given().get("stars", {}).get("size", [2560, 1920])
         self.how, self.step = (0, 0), 0
+        if _given().get("stars", {}).get("goes_on") and os.path.exists(os.path.join(_FILES, "stars_did")):
+            with open(os.path.join(_FILES, "stars_did")) as f:
+                self.looks = sum(line.startswith("look ") and not line.endswith(" of 1\n") for line in f)
         self._did("open " + which)
 
     def _did(self, what):

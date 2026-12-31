@@ -2,6 +2,8 @@
 // wants to be turned or lifted, takes a photo again that was no good, and stops when it is as sure as was asked for. The camera, the tilt chip and what is kept are the
 // tablet's (starfix.py, Stars.java); the stars are found and named in a worker, and the place worked out in web/starfix.js. A practice goes through all of it indoors: the
 // real camera and tilt chip, with a made-up sky over Whitianga in place of what they see. No GPS comes into a fix; where there is some, it is only set beside it after.
+// A rough place comes first; by that it is looked up how much gravity leans there, and the place put right (starfix.js). A second whole reading at the same spot can
+// then be asked for, and the two are averaged.
 "use strict";
 (() => {
   const F = window.StarFix, APP = window.TropoTab, make = html => { const t = document.createElement("template"); t.innerHTML = html.trim(); return t.content.firstChild; };
@@ -22,7 +24,8 @@
   { const side = document.querySelector('#nav-more [data-s="s-pi"]'); if (side) { const b = side.cloneNode(true); b.dataset.s = "s-star"; b.classList.remove("on"); b.lastChild.data = "Star fix"; b.onclick = () => go("s-star"); side.before(b); } }
   const page = make(`<section id="s-star" data-tab="s-more" data-title="Star fix">
     <div class="card" id="sf-card" hidden><h2 id="sf-title"></h2><b class="sf-at" id="sf-at"></b><p class="sf-sure" id="sf-sure"></p><p class="note" id="sf-gps" hidden></p><p class="note" id="sf-why"></p>
-      <div class="btns"><button class="primary" id="sf-map">Show on the map</button><button id="sf-copy">Copy readings</button><button id="sf-shut">Close</button></div>
+      <div class="btns"><button class="primary" id="sf-map">Show on the map</button><button id="sf-more">Take a second reading</button><button id="sf-copy">Copy readings</button><button id="sf-shut">Close</button></div>
+      <p class="note" id="sf-more-n" hidden></p>
       <div class="sf-photos" id="sf-photos"></div><div class="btns" id="sf-end"><button class="danger" id="sf-drop">Delete this fix</button></div></div>
     <div class="card"><h2>Find your position by the stars</h2>
       <p class="note first">The tablet photographs the stars, names them, and works out where you are. It uses no GPS, phone network or internet. All it needs is a clear, dark sky and the right time.</p>
@@ -43,7 +46,9 @@
       <li><b>When it beeps, turn it a quarter turn on the spot and let go.</b> It sees that it lies still and takes the next photo by itself.</li>
       <li><b>For High and Super high, have a book ready</b>, or anything else 1 to 3 cm thick. The tablet says when to put it under one end or side. The stars then show how true the tilt sensor is, and later fixes are better for it.</li></ol>
       <p class="note">The turning matters most. A tilt sensor can be a degree out, which is 111 km. Turning the tablet shows how far out it is, and cancels it.</p>
-      <p class="note">With the back camera the tablet lies on its screen, so go by the beeps. One: turn it a quarter turn. Two: turn it half-way round. Three: put the book under one end, then under a long side. A low tone: that photo was no good, so leave it where it is.</p></div>
+      <p class="note">Hills and deep sea pull "down" a little sideways, which moves a fix by a few hundred metres. The tablet works out roughly where it is first, looks up how much that is there, and puts the fix right. For the closest fix of all, take a second reading at the same spot when the first is done. The two are averaged.</p>
+      <p class="note">With the back camera the tablet lies on its screen, so go by the beeps. One: turn it a quarter turn. Two: turn it half-way round. Three: put the book under one end, then under a long side. A low tone: that photo was no good, so leave it where it is.</p>
+      <p class="note">How gravity leans: LINZ, Toitū Te Whenua Land Information New Zealand (CC BY 4.0).</p></div>
     <div class="card" id="sf-old"><h2>Your fixes</h2><p class="note first" id="sf-none">None yet.</p><div class="rows" id="sf-list"></div></div></section>`);
   $("s-more").after(page);
   // While it goes on: nothing but dark red, as bright light spoils a night's eyes, and the photo
@@ -106,7 +111,7 @@
   }
   const work = (m, over) => new Promise((ok, no) => { const id = ++asked; waits.set(id, [ok, no]); worker().postMessage({ id, ...m }, over || []); });
   let stars = null;
-  const sky = () => stars = stars || fetch("/stars.json").then(r => r.json()).then(async s => { await work({ stars: s }); F.work({ stars: s }); return s; }).catch(e => { stars = null; throw e; });
+  const sky = () => stars = stars || Promise.all(["/stars.json", "/plumb.json"].map(u => fetch(u).then(r => { if (!r.ok) throw new Error("The stars couldn't be read"); return r.json(); }))).then(async ([s, p]) => { await work({ stars: s }); F.work({ stars: s }); F.plumb(p); return s; }).catch(e => { stars = null; throw e; });
   const nameOf = (s, k) => s[k][3] || "";
 
   // --- Sounds: few and plain, as the screen may be face down ---------------------------------------------------------------------------------------------------------
@@ -235,15 +240,17 @@
     if (use.some(s => s.lift) && use.length > 3 && r.grainDeg > 0.05) for (const k of [90, 180, 270]) { const by = (lies(b) + k) % 360, q = with_(by); if (q.grainDeg < r.grainDeg / 4) { r = q; r.by = by; } }
     return r;
   }
-  const short = r => r && { lat: r.lat, lon: r.lon, within: r.within, photos: r.photos, off: r.off, gain: r.gain, gainSd: r.gainSd, drift: r.drift, grain: r.grainDeg, turned: r.turned, by: r.by, slope: r.each.map(e => e.slope.map(v => +v.toFixed(3))), left: r.each.map(e => +e.left.toFixed(3)) };
+  /* One more whole reading at the same spot: the average of that and of those before it */
+  const both = (f, r) => { const one = p => ({ lat: p.lat, lon: p.lon, own: p.own || p.within, plumb: p.plumb || null, photos: p.photos }), all = [...(f.result.readings || [one(f.result)]), one(r)]; return { ...r, ...F.average(all), photos: all.reduce((n, p) => n + p.photos, 0), readings: all }; };
+  const short = r => r && { lat: r.lat, lon: r.lon, within: r.within, own: r.own, rough: r.rough, plumb: r.plumb && r.plumb.map(v => Math.round(v)), photos: r.photos, off: r.off, gain: r.gain, gainSd: r.gainSd, drift: r.drift, grain: r.grainDeg, turned: r.turned, by: r.by, slope: r.each.map(e => e.slope.map(v => +v.toFixed(3))), left: r.each.map(e => +e.left.toFixed(3)) };
   const record = b => ({ id: b.id, at: b.at, level: b.level, side: b.side, version: 1, cam: b.cam, set: b.exposure, clock: b.clock, ahead: ahead(), light: b.light, faulty: !!b.faulty, result: b.result || null, said: b.said,
     shots: (b.said ? b.shots.concat(b.lost.slice(-4)).sort((p, q) => p.n - q.n) : b.shots).filter(s => s.sol).map(s => ({ ...s, done: undefined, sol: undefined, all: undefined, found: undefined, seen: s.all ? s.all.length : 0, ok: s.sol.ok, why: s.sol.why, named: s.sol.ok ? s.sol.pairs.map(p => [p.i, p.k]) : [], R: s.sol.ok ? s.sol.R : null, lens: s.sol.ok ? s.sol.lens : null })) });
   const keep = b => op("keep", { fix: record(b) });
 
-  async function run(practice) {
-    if (busy) return; if (!window.tropoTab.may("camera")) return window.tropoTab.allow("camera", () => run(practice)); const lv = LEVELS[level], d = new Date(), b = busy = { practice, level, side, plan: lv.plan.map(p => ({ ...p })), shots: [], lost: [], flats: [], said: null, next: 1, round: Math.random() * 360, floor: 0.02, at: d / 1000, cam: null, stop: false,
+  async function run(practice, before) {
+    if (busy) return; if (!window.tropoTab.may("camera")) return window.tropoTab.allow("camera", () => run(practice, before)); if (before) { level = before.level; side = before.side; pickers(); } const lv = LEVELS[level], d = new Date(), b = busy = { practice, level, side, plan: lv.plan.map(p => ({ ...p })), shots: [], lost: [], flats: [], said: null, next: 1, round: Math.random() * 360, floor: 0.02, at: d / 1000, cam: null, stop: false,
       id: d.getFullYear() + pad(d.getMonth() + 1, 2) + pad(d.getDate(), 2) + "-" + pad(d.getHours(), 2) + pad(d.getMinutes(), 2) + pad(d.getSeconds(), 2) };
-    tones("hush"); clearTimeout(poll); hid(run_, false); run_.className = ""; document.body.classList.add("star-on"); hid($("sr-done"), true); $("sr-dots").innerHTML = ""; $("sr-pic").innerHTML = ""; txt($("sr-n"), practice ? "Practice" : "Star fix"); say("Getting ready"); if (APP) APP.keepOn(true);
+    tones("hush"); clearTimeout(poll); hid(run_, false); run_.className = ""; document.body.classList.add("star-on"); hid($("sr-done"), true); $("sr-dots").innerHTML = ""; $("sr-pic").innerHTML = ""; txt($("sr-n"), practice ? "Practice" : before ? "Star fix, reading " + ((before.result.readings || [1]).length + 1) : "Star fix"); say("Getting ready"); if (APP) APP.keepOn(true);
     let end = null;
     try {
       let [s] = await Promise.all([load(), sky()]); alive(b);
@@ -282,7 +289,7 @@
           dots(); if (!todo.length && r && r.within > lv.good && extra < EXTRA) { extra++; todo.push({ turn: 90, why: "One more, to be surer." }); }
         }
       }
-      say("Working it out"); await Promise.all(b.shots.map(x => x.done)); await again(b); if (!practice) { await load(); b.clock = S.clock; } alive(b); const r = solve(b); if (!r) throw new Error("There were too few stars for a fix"); b.solved = r; b.result = short(r); tones("done");
+      say("Working it out"); await Promise.all(b.shots.map(x => x.done)); await again(b); if (!practice) { await load(); b.clock = S.clock; } alive(b); const r = solve(b); if (!r) throw new Error("There were too few stars for a fix"); b.solved = r; b.result = before ? both(before, short(r)) : short(r); tones("done");
       if (!practice) { await keep(b); if (r.gainSd.every((v, i) => i === 2 || v < 0.004)) op("learn", { side, gain: r.gain, sd: r.gainSd, by: r.by }).catch(() => {}); }
       end = b;
     } catch (e) {
@@ -303,16 +310,22 @@
     txt($("sf-title"), practice ? "Practice done" : "Star fix, " + at(f.at)); txt($("sf-at"), r ? spot(r) : "No fix"); txt($("sf-sure"), r ? `Within ${km(r.within)}, 19 times out of 20` : "");
     const few = f.shots.filter(s => s.ok).map(s => s.named.length), notes = [];
     if (practice) { const a = f.shots[0], reads = Math.round(a.readings / Math.max(0.1, a.took / 1000)); notes.push(`The made-up sky was the one over ${PRETEND.name}. The answer came out ${km(Math.max(0.05, F.kmBetween(r, PRETEND)))} from it.`, `The camera took ${a.frames} looks of ${seconds(a.exp)} for each photo, and the tilt sensor was read ${reads} times a second. Below is what the camera saw in this light: it should be a plain picture, with no stripes.`); }
-    else if (r) { const lean = Math.hypot(r.off[0], r.off[1]) * 57.3, slope = Math.max(...r.slope.filter((_, i) => !f.shots.filter(s => s.ok)[i].lift).map(s => Math.hypot(...s)), 0); notes.push(`${r.photos} photos, ${Math.min(...few)} to ${Math.max(...few)} stars named in each. The tilt sensor was ${lean.toFixed(2)}° out, and the turning cancelled that.`);
+    else if (r) { const many = r.readings; if (many) notes.push(`The average of ${many.length} readings, ${r.photos} photos in all. They came out ${km(Math.max(0.05, ...many.flatMap((p, i) => many.slice(i + 1).map(q => F.kmBetween(p, q)))))} apart.`);
+      if (r.plumb) notes.push(`Hills and deep sea pull "down" a little sideways there, which would have moved the fix by ${km(Math.max(0.05, Math.hypot(...r.plumb) / 1000))}. That is taken off.`);
+      else if ("plumb" in r) notes.push("Hills and deep sea pull \"down\" a little sideways. How much is only known for New Zealand, so it isn't taken off here.");
+      const lean = Math.hypot(r.off[0], r.off[1]) * 57.3, slope = Math.max(...r.slope.filter((_, i) => !f.shots.filter(s => s.ok)[i].lift).map(s => Math.hypot(...s)), 0); notes.push(`${many ? "In the last one, " : ""}${few.length} photos, ${Math.min(...few)} to ${Math.max(...few)} stars named in each. The tilt sensor was ${lean.toFixed(2)}° out, and the turning cancelled that.`);
       if (slope > 0.8 && !f.shots.some(s => s.lift) && r.gainSd[0] > 0.006) notes.push(`What it lay on slopes by ${slope.toFixed(1)}°. Something more level gives a better fix, and so does High.`); if (f.shots.some(s => s.checked === null)) notes.push(f.ahead ? `The clock was corrected by the ${f.ahead} s you gave.` : "The clock hadn't been compared with the internet's, so it may be further out to the east or west."); }
     else notes.push(/[.?!]$/.test(f.said || "") ? f.said : (f.said || "It was stopped") + ".", "Its photos are below, and Copy readings has all that was measured.");
     txt($("sf-why"), notes.join(" ")); beside(); hid($("sf-end"), practice); hid($("sf-map"), !r);
+    const more = r && !practice && Date.now() / 1000 - f.at < 10800, n = r && r.readings ? r.readings.length : 1; hid($("sf-more"), !more); hid($("sf-more-n"), !more);
+    txt($("sf-more"), n > 1 ? "Take another reading" : "Take a second reading"); txt($("sf-more-n"), n > 1 ? "Each one more sharpens it a little less than the one before." : "A second reading at this same spot, averaged with this one, brings it about a quarter closer.");
     if (practice) { const p = make(`<img class="sf-lit" alt="What the camera saw">`); p.src = "/star/practice/0.jpg?" + f.id; $("sf-photos").replaceChildren(p); return; }
     $("sf-photos").replaceChildren(...f.shots.map(s => { const p = make(`<button><img alt="" loading="lazy"><small></small></button>`); p.firstChild.src = `/star/${f.id}/${s.n}-s.jpg`; txt(p.lastChild, s.ok ? `${s.n}: ${s.named.length} stars` : `${s.n}: ${s.seen} dots, none named`); p.setAttribute("aria-label", `Photo ${s.n}, ${s.named.length} stars named`); p.onclick = () => large(f, s); return p; }));
   }
   // What GPS says, where there is any: only to compare with
   function beside() { const r = shown && !shown.practice && shown.f.result, g = r && typeof gfix !== "undefined" && gfix && Date.now() / 1000 - shown.f.at < 1800 ? gfix : null; hid($("sf-gps"), !g); if (g) txt($("sf-gps"), `GPS puts you ${km(Math.max(0.05, F.kmBetween(r, g)))} from there. It had no part in the fix.`); }
   async function open(id) { try { card((await api("/api/tab/star/fix/" + id)).fix); scrollToEl($("sf-card")); } catch (e) { toast(e.message); } }
+  $("sf-more").onclick = () => { if (shown && shown.f.result) run(false, shown.f); };
   $("sf-shut").onclick = () => { hid($("sf-card"), true); shown = null; };
   $("sf-drop").onclick = async () => { const f = shown && shown.f; if (!f || !await ask("Delete this fix and its photos?", "Delete", true)) return; try { await op("delete", { id: f.id }); if (mark && mark.id === f.id) put(null); hid($("sf-card"), true); shown = null; look(); } catch (e) { toast(e.message); } };
   $("sf-copy").onclick = async () => { if (!shown) return; const text = JSON.stringify(shown.practice ? { practice: true, ...shown.f } : shown.f), t = document.createElement("textarea"); t.value = text; t.style.cssText = "position:fixed;top:0;left:0;opacity:0"; document.body.append(t); t.select(); let ok = false; try { ok = document.execCommand("copy"); } catch (e) { /* below */ } t.remove(); if (!ok) try { await navigator.clipboard.writeText(text); ok = true; } catch (e) { /* no */ } toast(ok ? "Copied. Paste it in a message to have it looked at" : "This tablet didn't let it be copied"); };

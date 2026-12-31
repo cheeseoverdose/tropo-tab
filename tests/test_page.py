@@ -2158,6 +2158,10 @@ class StarFix(Pages):
         self.assertEqual(did[-1], "close")
         self.until(pg, "document.querySelectorAll('#sf-photos img').length === 6 && [...document.querySelectorAll('#sf-photos img')].slice(0, 2).every(i => i.naturalWidth > 200)", 20)
         self.assertRegex(pg.locator("#sf-card").inner_text(), r"36° 4\d\.\d' S, 175° 4\d\.\d' E[\s\S]*19 times out of 20[\s\S]*quarter|36° 4\d\.\d' S")
+        # A rough place first, and that put right by how gravity leans there: on the Coromandel to the north and the west by some 250 m
+        self.assertAlmostEqual(math.hypot(*r["plumb"]), 250, delta=60)
+        self.assertAlmostEqual(pg.evaluate("(r => StarFix.kmBetween(r, r.rough) * 1000)(tropoStar.state().shown.f.result)"), math.hypot(*r["plumb"]), delta=3)
+        self.assertRegex(pg.locator("#sf-why").inner_text(), r"would have moved the fix by (200|250|300) m\. That is taken off")
         self.until(pg, "document.querySelectorAll('#sf-list a').length === 1", 10)
         # On the map: where it says, as large as it is sure
         pg.locator("#sf-map").tap()
@@ -2180,6 +2184,42 @@ class StarFix(Pages):
         self.until(pg, "document.getElementById('sf-card').hidden && !document.querySelector('#sf-list a') && document.querySelector('.sf-pin').hidden", 10)
         self.assertEqual(h.ask("/api/tab/star")[1]["fixes"], [])
         self.assertEqual([b for b in bad if "400" not in b], [])           # (400: there is no clock to ask, and half a second was too long)
+
+    def test_second_reading(self):
+        """A whole reading more at the same spot, asked for under the first one's fix: the two averaged, surer than either, and kept as a fix of its own"""
+        h = self.tablet(own=True, os=True, online=False, stars=self.night("low+low", "front", goes_on=True))
+        pg, bad = self.begun(h, "low", "front")
+        fix = "tropoStar.state().shown.f"
+        for n in (1, 2):
+            self.until(pg, "!tropoStar.busy && !!tropoStar.state().shown && (%s.result.readings || [1]).length === %d" % (fix, n), 90)
+            if n == 1:
+                one = pg.evaluate(fix)
+                self.assertEqual(pg.locator("#sf-more").inner_text(), "Take a second reading")
+                time.sleep(1.1)                                 # (a fix goes by the second it was begun in)
+                pg.evaluate("document.querySelector('#sf-level [data-v=super]').click()")                    # (it goes by what the first one was)
+                pg.locator("#sf-more").tap()
+                self.until(pg, "tropoStar.busy", 5)
+                self.assertEqual(pg.evaluate("document.getElementById('sr-n').textContent"), "Star fix, reading 2")
+        two = pg.evaluate(fix)
+        a, b = two["result"]["readings"]
+        self.assertEqual((two["level"], a["photos"], b["photos"], two["result"]["photos"]), ("low", 2, 2, 4))
+        self.assertAlmostEqual(a["lat"], one["result"]["lat"], places=6)
+        self.assertNotAlmostEqual(a["lat"], b["lat"], places=5)
+        self.assertLess(min(a["lat"], b["lat"]), two["result"]["lat"])
+        self.assertLess(two["result"]["lat"], max(a["lat"], b["lat"]))
+        self.assertLess(two["result"]["within"], one["result"]["within"])
+        self.assertLess(pg.evaluate("([lat, lon]) => StarFix.kmBetween(%s.result, { lat, lon })" % fix, list(self.HERE_)), two["result"]["within"])
+        self.assertRegex(pg.locator("#sf-why").inner_text(), r"^The average of 2 readings, 4 photos in all\. They came out [\d.]+ (m|km) apart\.")
+        self.assertEqual(pg.locator("#sf-more").inner_text(), "Take another reading")
+        if os.environ.get("KEEP"):
+            pg.locator("#sf-card").screenshot(path=os.path.join(os.environ["KEEP"], "star-twice.png"))
+            pg.screenshot(path=os.path.join(os.environ["KEEP"], "star-page.png"), full_page=True)
+        self.assertEqual([f["photos"] for f in h.ask("/api/tab/star")[1]["fixes"]], [2, 2])
+        # Opened again later, it is as it was
+        pg.locator("#sf-shut").tap()
+        pg.locator("#sf-list a").first.tap()
+        self.until(pg, "!document.getElementById('sf-card').hidden && /^The average of 2 readings/.test(document.getElementById('sf-why').textContent)", 10)
+        self.assertEqual([b for b in bad if "400" not in b], [])
 
     def test_settings(self):
         """All of it by hand: how long each look is, how sensitive, for how long in all, and by how much the clock is ahead, which moves the place a quarter of

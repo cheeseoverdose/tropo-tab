@@ -6,6 +6,8 @@
 //   findStars(grey, W, H)          the dots in a picture, to a small part of one: [{ x, y, light }], the brightest first
 //   makeFinder, identify           which stars they are, with no idea where the camera looked, and just how it looked: { ok, pairs, R, lens }
 //   solvePlace(shots, known)       the place, how sure it is, and how far out the tilt chip was
+//   plumb(map)                     how much a plumb line leans, all over New Zealand (plumb.json): given once, and each place is put right by it
+//   average(readings)              several whole readings at one spot, as one place
 "use strict";
 (root => {
 /* sky.js - where the stars and planets are at one moment, and which way the Earth is turned.
@@ -17,11 +19,16 @@
 const RAD = Math.PI / 180, SEC = RAD / 3600;
 const TT_MINUS_UTC = 69.184;                       // seconds; 37 leap seconds since 2017
 
+/* The Earth doesn't turn quite as evenly as clocks go. It is ahead of UTC by so many seconds (UT1 - UTC), every 30 days from 1 December 2026, as the IERS foretold it on
+   28 December (finals2000A, public). A tenth of a second is 37 m to the east or west here. Before those days and after them: the nearest of them. */
+const SPIN_FROM = Date.UTC(2026, 11, 1), SPIN = [-0.091, -0.124, -0.152, -0.184, -0.224, -0.264, -0.29, -0.305, -0.304, -0.291, -0.288, -0.297, -0.31];
+function spinAhead(ms) { const k = Math.max(0, Math.min(SPIN.length - 1, (ms - SPIN_FROM) / 2592e6)), i = Math.min(SPIN.length - 2, Math.floor(k)); return SPIN[i] + (SPIN[i + 1] - SPIN[i]) * (k - i); }
+
 const sin = Math.sin, cos = Math.cos;
 
 /* The state of the sky's frame at a UTC time in milliseconds. */
 function frameAt(ms) {
-  const d = ms / 86400000 + 2440587.5 - 2451545;   // days from J2000; UTC stands in for UT1 (within 0.1 s)
+  const d = ms / 86400000 + 2440587.5 - 2451545;   // days from J2000
   const T = (d + TT_MINUS_UTC / 86400) / 36525;
   // precession, IAU 2006
   const ze = (2.650545 + T * (2306.083227 + T * (0.2988499 + T * 0.01801828))) * SEC;
@@ -45,7 +52,7 @@ function frameAt(ms) {
   const vx = k * (sin(sun) - e * sin(w)), vy = k * (-cos(sun) + e * cos(w));
   const V = [vx, vy * ce, vy * se];
   // how far the Earth has turned: Greenwich apparent sidereal time
-  const era = 2 * Math.PI * (0.7790572732640 + 1.00273781191135448 * d);
+  const era = 2 * Math.PI * (0.7790572732640 + 1.00273781191135448 * (d + spinAhead(ms) / 86400));
   const gmst = era + (0.014506 + T * (4612.156534 + T * 1.3915817)) * SEC;
   const gast = wrap(gmst + dpsi * cos(eps) + (0.00264 * sin(Om) + 0.000063 * sin(2 * Om)) * SEC);
   return { ms, T, M, V, gast, eps, sun };
@@ -391,9 +398,29 @@ const TILT_GAIN = [0.02, 0.02, 0.02, 0.012];    // ... its scale along x, y and 
 const TILT_DRIFT = 0.0006;         // ... and how far it drifts in ten minutes, as it warms or cools
 const DRIFT_FROM = 5;              // so many pictures can say how it drifts
 const TILT_GRAIN = 0.00015;        // how much one steady reading may differ from the next, before the pictures say
-const FLOOR_KM = 0.7;              // what no picture shows (19 of 20): how the Earth's pull leans near hills (some 8" here), and a fifth of a second of the clock
+const FLOOR_KM = 0.7;              // what no picture shows (19 of 20): how the Earth's pull leans near hills (some 9" here), and a fifth of a second of the clock
+const FLOOR_PLUMB_KM = 0.3;        // ... where it is known how much it leans, and that is taken off
 
 const gravity = lat => { const s = Math.sin(lat) ** 2; return 9.780327 * (1 + 0.0053024 * s - 0.0000058 * 4 * s * (1 - s)); };
+
+/* Straight up isn't quite where the maps have it: hills draw a plumb line to them, and deep sea lets it go. The tilt chip feels that too, so what the sums give is the
+   place whose plumb line, on a smooth Earth, would point where this one does: 280 m from the true one at half the towns of New Zealand, 730 m at Kaikoura. By how much it
+   leans is known all over the country (plumb.json, by tools/plumb.py). But that differs from place to place, and the place is what is looked for. So, as the user put it
+   (31 December 2026): first a rough place without it, then how much it leans there, and the place put right by that. A kilometre wide of the mark it is still right to 16 m
+   at half the places, so the rough one will do, and the same photos: it is looked up a second time where the first look has put it. Away from New Zealand nothing is known
+   of it, and nothing done. */
+let PLUMB = null;
+function plumb(m) { const bytes = s => Int8Array.from(atob(s), c => c.charCodeAt(0)); PLUMB = m ? { ...m, north: bytes(m.north), east: bytes(m.east) } : null; }
+/* How far to the north and to the east the plumb line of a place points, in seconds of arc; null where that isn't known */
+function plumbAt(lat, lon) {
+  const m = PLUMB; if (!m) return null; const r = (lat - m.lat) / m.step, c = (lon - m.lon) / m.step, i = Math.floor(r), j = Math.floor(c), u = r - i, v = c - j; if (!(i >= 0 && j >= 0 && i < m.rows - 1 && j < m.cols - 1)) return null;
+  const k = i * m.cols + j, at = g => ((1 - u) * ((1 - v) * g[k] + v * g[k + 1]) + u * ((1 - v) * g[k + m.cols] + v * g[k + m.cols + 1])) * m.unit; return [at(m.north), at(m.east)];
+}
+/* From where the plumb line points to the place itself, and how far that is: [north, east] in metres */
+function upright(p) {
+  let at = p, l = null; for (let k = 0; k < 2; k++) { l = plumbAt(at.lat, at.lon); if (!l) return null; at = { lat: p.lat - l[0] / 3600, lon: p.lon - l[1] / 3600 / Math.cos(at.lat * RAD) }; }
+  return { ...at, by: l.map(v => v * SEC * EARTH_KM * 1000) };
+}
 
 function solvePlace(shots, known) {
   const use = shots.filter(s => s.sol && s.sol.ok && s.felt);
@@ -446,16 +473,27 @@ function solvePlace(shots, known) {
       if (k > 1 && Math.hypot(x[0], x[1]) < 1e-9) break;
     }
   }
-  const lat = Math.asin(place[2]) / RAD, lon = ((Math.atan2(place[1], place[0]) / RAD + 540) % 360) - 180;
+  const rough = { lat: Math.asin(place[2]) / RAD, lon: ((Math.atan2(place[1], place[0]) / RAD + 540) % 360) - 180 }, up = upright(rough), { lat, lon } = up || rough;
   const s1 = (cov[0][0] + cov[1][1]) / 2, s2 = Math.hypot((cov[0][0] - cov[1][1]) / 2, cov[0][1]);
   const widest = Math.sqrt(s1 + s2) * EARTH_KM, wide = 1 + 1.6 / (3 + dof);
   const [e, no] = level(place);
   const each = use.map((s, i) => {
     const B = mul(mul(M[i], R[i]), flip(G[i])), a = flip(B), u = apply(B, place), t = apply(a, [0, 1, 0]), c = apply(a, s.axes.ahead);
     const h = q => ({ up: Math.asin(Math.max(-1, Math.min(1, dot(q, place)))) / RAD, round: wrap(Math.atan2(dot(q, e), dot(q, no))) / RAD });
-    return { shot: s, alone: toLatLon(apply(a, unit(s.felt))), top: h(t), camera: h(c), slope: [Math.asin(u[0]) / RAD, Math.asin(u[1]) / RAD], left: Math.hypot(...left[i]) * EARTH_KM, believe: believe[i] };
+    const alone = toLatLon(apply(a, unit(s.felt))); alone.lat += lat - rough.lat; alone.lon += lon - rough.lon;
+    return { shot: s, alone, top: h(t), camera: h(c), slope: [Math.asin(u[0]) / RAD, Math.asin(u[1]) / RAD], left: Math.hypot(...left[i]) * EARTH_KM, believe: believe[i] };
   });
-  return { lat, lon, within: Math.hypot(2.45 * widest * wide, FLOOR_KM), photos: n, off, gain, gainSd: [5, 6, 7, 8].map(c => Math.sqrt(cov[c][c])), drift, offDeg: Math.hypot(off[0], off[1]) / RAD, grainDeg: grain / RAD, turned: turned(each), each, lens };
+  const own = 2.45 * widest * wide;
+  return { lat, lon, rough, plumb: up && up.by, own, within: Math.hypot(own, up ? FLOOR_PLUMB_KM : FLOOR_KM), photos: n, off, gain, gainSd: [5, 6, 7, 8].map(c => Math.sqrt(cov[c][c])), drift, offDeg: Math.hypot(off[0], off[1]) / RAD, grainDeg: grain / RAD, turned: turned(each), each, lens };
+}
+
+/* Several whole readings at one spot, as one: [{ lat, lon, own, plumb }], where own is how sure each is by itself (km, 19 of 20), without what they have in common: the clock,
+   and what is known of the plumb line. Each has found for itself how far out the chip was, so it does no harm if the tablet warmed or cooled between them. Where they
+   are further apart than they say they can be, the whole is that much less sure. */
+function average(list) {
+  const o = list[0]; let w = 0, x = 0, y = 0; for (const p of list) { const k = 1 / Math.max(0.05, p.own) ** 2; w += k; x += k * ((p.lon - o.lon + 540) % 360 - 180); y += k * (p.lat - o.lat); }
+  const at = { lat: o.lat + y / w, lon: (o.lon + x / w + 540) % 360 - 180 }, far = Math.max(1, ...list.map(p => kmBetween(p, at) / Math.max(0.05, p.own))), own = far / Math.sqrt(w);
+  return { ...at, own, within: Math.hypot(own, list.every(p => p.plumb) ? FLOOR_PLUMB_KM : FLOOR_KM) };
 }
 
 const toLatLon = v => { const u = unit(v); return { lat: Math.asin(u[2]) / RAD, lon: Math.atan2(u[1], u[0]) / RAD }; };
@@ -544,7 +582,7 @@ function axesOf(front, by) {
    x and y), and what its tilt chip would feel. For the practice and for the tests. o: { ms, lat, lon, round, lift, slope, chip: { off, gain }, front, by, W, H, f, seen (the faintest), any() } */
 function pretend(o) {
   const any = o.any || Math.random, bell = () => Math.sqrt(-2 * Math.log(1 - any())) * Math.cos(2 * Math.PI * any()), chip = o.chip || {}, off = chip.off || [0.006, -0.009, 0.004], gain = chip.gain || [0.008, -0.006, 0.004, 0.003];
-  const fr = frameAt(o.ms), at = apparent(fr, list || o.stars), la = o.lat * RAD, th = fr.gast + o.lon * RAD, U = [cos(la) * cos(th), cos(la) * sin(th), sin(la)], E = [-sin(th), cos(th), 0], N = [-sin(la) * cos(th), -sin(la) * sin(th), cos(la)];
+  const fr = frameAt(o.ms), at = apparent(fr, list || o.stars), lean = plumbAt(o.lat, o.lon) || [0, 0], la = (o.lat + lean[0] / 3600) * RAD, th = fr.gast + (o.lon + lean[1] / 3600 / Math.cos(o.lat * RAD)) * RAD, U = [cos(la) * cos(th), cos(la) * sin(th), sin(la)], E = [-sin(th), cos(th), 0], N = [-sin(la) * cos(th), -sin(la) * sin(th), cos(la)];
   const sky = v => [0, 1, 2].map(k => E[k] * v[0] + N[k] * v[1] + U[k] * v[2]), h = o.round * RAD, T = turn([(o.slope || [0, 0])[0] * RAD, (o.slope || [0, 0])[1] * RAD, 0]), L = turn([(o.lift || [0, 0])[0] * RAD, (o.lift || [0, 0])[1] * RAD, 0]);
   const over = o.front ? 1 : -1;                      // (for the back camera it lies on its screen)
   const D = [[1, 0, 0], [0, 1, 0], [0, 0, 1]].flatMap(v => { v = apply(L, [over * v[0], v[1], over * v[2]]); return sky(apply(T, [v[0] * cos(h) + v[1] * sin(h), -v[0] * sin(h) + v[1] * cos(h), v[2]])); }), C = mul(flip(toPhone(axesOf(o.front, o.by || 0))), D), dots = [], seen = o.seen || 4.2;
@@ -559,6 +597,6 @@ function pretend(o) {
   return { dots, felt };
 }
 
-root.StarFix = { RAD, EARTH_KM, frameAt, apparent, wanderers, refraction, mul, apply, flip, unit, dot, cross, turn, findStars, makeFinder, identify, project, unproject, solvePlace, kmBetween, gravity, work, axesOf, pretend };
+root.StarFix = { RAD, EARTH_KM, frameAt, apparent, wanderers, refraction, mul, apply, flip, unit, dot, cross, turn, findStars, makeFinder, identify, project, unproject, solvePlace, kmBetween, gravity, plumb, plumbAt, upright, average, work, axesOf, pretend };
 if (typeof module !== "undefined" && module.exports) module.exports = root.StarFix;
 })(typeof self !== "undefined" ? self : globalThis);

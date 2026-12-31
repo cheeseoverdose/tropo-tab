@@ -1,8 +1,9 @@
 // star_try.js - Star fix's sums (web/starfix.js) tried in node on made-up nights:  node star_try.js                 what each level comes to, and pictures drawn, looked at and solved
-//                                                                                  node star_try.js poses LEVEL SIDE LAT LON      what the pretend tablet is to see and feel (fake_tablet.py)
+//                                                                                  node star_try.js poses LEVEL SIDE LAT LON      what the pretend tablet is to see and feel (fake_tablet.py); LEVEL may be two readings: low+low
 "use strict";
 const fs = require("fs"), path = require("path"), web = path.join(__dirname, "../app/src/main/python/tropotab/web"), S = require(path.join(web, "starfix.js"));
 const stars = JSON.parse(fs.readFileSync(path.join(web, "stars.json"))); S.work({ stars });
+S.plumb(JSON.parse(fs.readFileSync(path.join(web, "plumb.json"))));        // (gravity leans in every made-up night, too: what the tablet feels is not quite where the maps have down)
 let seed = 4; const any = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; }, bell = () => Math.sqrt(-2 * Math.log(1 - any())) * Math.cos(2 * Math.PI * any());
 const W = 2560, H = 1920, LENS = { front: 2.3 / 1.12e-3, back: 3.0 / 1.12e-3 }, BY = { front: 270, back: 90 };
 const PLAN = { low: [[0], [180]], medium: [[0], [90], [180], [270]], high: [[0], [90], [180], [270], [360, [5, 0]], [450, [0, 5]]],
@@ -17,7 +18,7 @@ const solve = (shots, side) => S.solvePlace(shots.map(s => ({ sol: s.sol, axes: 
 
 if (process.argv[2] === "poses") {
   const [level, side, lat, lon] = process.argv.slice(3);
-  console.log(JSON.stringify(night(level, side, { lat: +lat, lon: +lon }).map(p => ({ ms: p.ms, felt: p.felt, dots: p.dots.map(d => [+d.x.toFixed(2), +d.y.toFixed(2), +d.light.toFixed(3)]) }))));
+  console.log(JSON.stringify(level.split("+").flatMap((l, i) => night(l, side, { lat: +lat, lon: +lon, ms: Date.UTC(2026, 11, 30, 10, 30 + 15 * i) })).map(p => ({ ms: p.ms, felt: p.felt, dots: p.dots.map(d => [+d.x.toFixed(2), +d.y.toFixed(2), +d.light.toFixed(3)]) }))));
   process.exit(0);
 }
 const out = { levels: {}, pictures: {} };
@@ -45,4 +46,18 @@ for (const [name, side, blur, count] of [["sharp", "front", 1.1, 0], ["soft", "b
   }
   const a = solve(shots, side); out.pictures[name] = { found, named: shots.map(s => s.sol.ok ? s.sol.pairs.length : s.sol.why), km: a ? +S.kmBetween(a, { lat: -36.75, lon: 175.8 }).toFixed(2) : null, says: a && +a.within.toFixed(1) };
 }
+// Gravity's lean: how it is known in some places (metres to the north and east, from LINZ's own map), and a place put right by it, from as far out as it would be without
+out.plumb = [["Hamilton", -37.787, 175.283], ["Whitianga", -36.833, 175.7], ["Kaikoura", -42.4, 173.68], ["Invercargill", -46.413, 168.347]].map(([name, lat, lon]) => {
+  const l = S.plumbAt(lat, lon), from = { lat: lat + l[0] / 3600, lon: lon + l[1] / 3600 / Math.cos(lat * S.RAD) }, to = S.upright(from); return { name, north: l[0] * 30.887, east: l[1] * 30.887, was: S.kmBetween(from, { lat, lon }), is: S.kmBetween(to, { lat, lon }) };
+});
+out.away = [S.plumbAt(-33.87, 151.2), S.plumbAt(-36.8, 180.2), S.upright({ lat: 40.7, lon: -74 })];
+// Two whole readings at one spot, the tablet warmed by a hand between them so that its chip is out by another amount, averaged; and one of them from somewhere else
+{ const one = [], two = [], N = +(process.argv[2] || 16); let inside = 0, last;
+  for (let k = 0; k < N; k++) {
+    const lat = -45 + any() * 9, lon = 168.5 + any() * 9, ms = Date.UTC(2026, 11, 30, 9, 40) + (any() * 340 | 0) * 864e5 + any() * 4 * 36e5, off = [bell() * 0.02, bell() * 0.02, bell() * 0.02], gain = [bell() * 0.015, bell() * 0.015, bell() * 0.015, bell() * 0.009];
+    const r = [0, 1].map(i => { const shots = night("high", "front", { lat, lon, ms: ms + i * 12e5, slope: [bell() * 0.7, bell() * 0.7], chip: { off: off.map(v => v + i * bell() * 0.002), gain } }); for (const s of shots) s.sol = S.work({ dots: s.dots, W, H, ms: s.ms, guess: [LENS.front] }).sol; return solve(shots, "front"); });
+    const a = S.average(r); one.push(S.kmBetween(r[0], { lat, lon })); two.push(S.kmBetween(a, { lat, lon })); inside += two[k] <= a.within; last = r;
+  }
+  const elsewhere = S.average([last[0], { ...last[1], lat: last[1].lat + 0.09 }]);
+  out.twice = { one: +at(one, 0.5).toFixed(2), two: +at(two, 0.5).toFixed(2), most: +at(two, 0.94).toFixed(2), inside: inside / N, elsewhere: +elsewhere.within.toFixed(1) }; }
 console.log(JSON.stringify(out));
