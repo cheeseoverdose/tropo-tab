@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # test_page.py - the tablet's page in a browser, as a finger uses it, at the tablet's size. The T-Deck's card loaded with the
-# Load buttons, and both of its maps then drawn on the map. The 3D sea floor in the tablet's own way of drawing it
+# Load buttons, and both of its maps then drawn on the map. The 3D map in the tablet's own way of drawing it
 # (web/sea3d-light.js) on a small made-up island: the same picture as the Pi's page draws of it, in each of its colours;
 # every square painted once; painted afresh when the colours change; and nothing the page complains of.
 #
@@ -1861,7 +1861,7 @@ class TestPage(Pages):
                          ["-36.77120, 175.90210", "3 m", "22 km/h (12.1 knots)", "–", "Mark where I am"])
         if os.environ.get("KEEP"):
             pg.screenshot(path=os.path.join(os.environ["KEEP"], "position.png"), full_page=True)
-        now = h.ask("/api/gps/now")[1]                          # (what the 3D sea floor goes by)
+        now = h.ask("/api/gps/now")[1]                          # (what the 3D map goes by)
         self.assertEqual((now["state"], now["live"], now["fix"]["lat"], now["fix"]["sats"]), ("connected", True, -36.7712, 9))
         # ... the screen stays on for the map that follows it, and only for that
         pg.evaluate("window.lit = null; TropoTab.keepOn = on => { lit = on; }; go('s-sum')")

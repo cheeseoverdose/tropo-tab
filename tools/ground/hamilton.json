@@ -1,0 +1,47 @@
+{
+ "name": "Hamilton",
+ "second": "Te Rapa to Rototuna",
+ "place": [
+  345900,
+  5821600,
+  7600,
+  0.35,
+  0.95,
+  32
+ ],
+ "says": "Laser from a plane, November 2025: good to about 0.2 m",
+ "source": [
+  "Hamilton, from Te Rapa to Rototuna: the ground by laser from a plane, November 2025.",
+  "Hamilton City Council's survey, a height every 1 m, 124 km²: the bare ground, without its houses and trees, good to about 0.2 m. Heights count from the sea's mean level (NZVD2016)."
+ ],
+ "credit": "Sourced from the LINZ Data Service and licensed by Hamilton City Council for reuse under CC BY 4.0",
+ "names": [
+  ["Hamilton", "Kirikiriroa", 348487, 5816323, "t", 0, 600000],
+  ["Chartwell", "", 348635, 5819945, "t", 1],
+  ["Fairfield", "", 348639, 5818431, "t", 1],
+  ["Flagstaff", "", 345799, 5822661, "t", 1],
+  ["Horotiu", "", 340464, 5825698, "t", 1],
+  ["Horsham Downs", "", 345564, 5826176, "t", 1],
+  ["Lake Rotokauri", "", 340958, 5819118, "l", 1],
+  ["Puketaha", "", 352493, 5823887, "t", 1],
+  ["Pukete", "", 344952, 5821409, "t", 1],
+  ["Rotokauri", "", 341170, 5817954, "t", 1],
+  ["Rototuna", "", 347835, 5822034, "t", 1],
+  ["St Andrews", "", 346135, 5820391, "t", 1],
+  ["Te Rapa", "", 344981, 5819818, "t", 1],
+  ["Waikato River", "", 344558, 5822300, "w", 1],
+  ["Avalon", "", 344378, 5819250, "t", 2],
+  ["Beerescourt", "", 347077, 5818063, "t", 2],
+  ["Chedworth", "", 349119, 5820458, "t", 2],
+  ["Enderley", "", 349656, 5818911, "t", 2],
+  ["Fairview Downs", "", 350769, 5819233, "t", 2],
+  ["Forest Lake", "", 346087, 5817946, "t", 2],
+  ["Harrowfield", "", 346697, 5821435, "t", 2],
+  ["Horseshoe Lake", "", 343750, 5818191, "l", 2],
+  ["Huntington", "", 348696, 5822223, "t", 2],
+  ["Kirikiriroa Stream", "", 346488, 5821202, "w", 2],
+  ["Queenwood", "", 347387, 5820580, "t", 2],
+  ["Rototuna North", "", 346978, 5823157, "t", 2],
+  ["Te Rapa Park", "", 343456, 5822199, "t", 2]
+ ]
+}

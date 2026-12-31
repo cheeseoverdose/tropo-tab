@@ -1,0 +1,391 @@
+#!/usr/bin/env python3
+# make.py - LiDAR of the bare ground for the tablet's 3D map: LINZ's heights, every metre, as squares of the same kind that the map is made of
+# (cheeseoverdose/tropo-pi, branch map-3d: its README has how a square is laid out), finer than any it has there. They lie in the place of the map's own
+# where both have one, so they are made for one map and say so.
+#
+#   make.py OUT MAP AREA.json FILES [--water WATER.ndjson]       OUT: the folder that the tablet fetches (ground/ on that branch); MAP: the map's own folder; AREA.json: what the
+#                                                                laser's area is called, where it is looked at from, whose it is and the names in it (hamilton.json here);
+#                                                                FILES: the GeoTIFFs of heights, or the folder they are in, on UTM 60 south at 1 m
+#   make.py OUT --list COMMIT > app/src/main/python/tropotab/ground.json          what the tablet is to fetch, once OUT is pushed
+#
+# What it does: the files are put on the map's grid (a height at each whole metre of UTM 60 south, by a six-point curve and not the nearest dot, so that kerbs stay
+# sharp); LINZ's outlines of rivers and lakes, which are 20 m out, say where to look for water, and the heights where it is: level, and as low as the middle of it;
+# each coarser size of cell is evened from the one before it, 1-2-1 both ways, as the map's own are; and beyond the edge the map's rough land is bent to meet it.
+#
+# A height is kept to 2 cm (the laser is good to 20, and to some 3 from one spot to the next), and lifted by the 1.1 m between the sea's mean level, which LINZ's
+# heights count from here, and the chart datum that the map does: the page takes the same off again. Kind 253 is ground, 255 water.
+#
+# The files: ground.json, which says what is in it (areas), and packs of squares, one for each square of level 3 (4 km) with all the finer ones in it, and top.sq
+# for the coarser: "TROPOSQ1", how many (u32), then for each its level, column, row, 0 (i16), lowest and highest (f32), where it starts and how long it is (u32),
+# and then the squares themselves, a PNG each.
+#
+# Needs numpy, scipy, Pillow, rasterio and deflate.
+
+import argparse
+import glob
+import hashlib
+import io
+import json
+import os
+import re
+import struct
+import sys
+import tempfile
+import zlib
+
+import numpy as np
+
+S, EDGE, CELLS = 525, 6, 512
+GROUND, WATER, ROUGH = 253, 255, 9
+LIFT = 1.1                          # Tide.MEAN in pi/sea3d/geo.js
+STEP, OFFSET = 0.02, 299            # of the three finest levels, in twos of their 0.01
+TOP = 8                             # the coarsest squares that show it: 256 m to a cell
+PACK = 3                            # one pack to a square of this level
+BEND, SOON = 400, 40                # metres beyond the edge in which the rough land comes to meet it: on the whole, and in every bump
+# The colours of its heights, for when no photo lies on it (web/sea3d-ground.js), and how much of the ground is lower than each one's height, in percent: a height
+# is half by that and half by how high it is, so that neither the flats nor the hills are all of one colour
+COLOURS = ["#2f6f83", "#3f8f83", "#6fa36f", "#a3b96f", "#d3cd86", "#dcb274", "#c18a62", "#a9705f", "#e4d9cf"]
+LOWER = (0.3, 4, 18, 38, 58, 76, 89, 96.5, 99.7)
+LEAST = {0: .02, 1: .005}           # a square of these levels is made if so much of it is ground
+MAGIC = b"TROPOSQ1"
+ROW = struct.Struct("<hhhhffII")
+
+
+# --- The map that it lies in --------------------------------------------------------------------------------------------
+class Map:
+    def __init__(self, folder):
+        self.folder = folder
+        with open(os.path.join(folder, "about.json"), encoding="utf-8") as f:
+            self.w = json.load(f)["world"]
+        with open(os.path.join(folder, "tiles.json"), encoding="utf-8") as f:
+            self.rows = {tuple(t[:3]): t for t in json.load(f)}
+        self.x, self.y = self.w["x"] + self.w["from"], self.w["y"] + self.w["from"]
+        self.had = {}
+
+    def corner(self, level, c, r):
+        return self.x + c * (CELLS << level), self.y + r * (CELLS << level)
+
+    def scale(self, level, lo, hi):
+        st, of = self.w["step"][level], self.w["offset"][level]
+        return (st, of) if lo >= -of and hi <= 65534 * st - of else (self.w["step"][5], self.w["offset"][5])
+
+    def path(self, level, c, r):
+        return os.path.join(self.folder, "t", "%d_%d_%d.png" % (level, c, r))
+
+    def square(self, level, c, r):
+        """Its heights and kinds, the first row the northernmost"""
+        from PIL import Image
+        key = (level, c, r)
+        if key not in self.had:
+            if len(self.had) > 12:
+                self.had.pop(next(iter(self.had)))
+            v, k = unpack(np.asarray(Image.open(self.path(*key))))
+            st, of = self.scale(level, *self.rows[key][3:5])
+            self.had[key] = np.where(v == 65535, np.nan, v * st - of).astype(np.float32), k
+        return self.had[key]
+
+    def at(self, ux, uy, level=5):
+        """Heights and kinds at places, from the finest square of a level or coarser that has them"""
+        from scipy.ndimage import map_coordinates
+        h, k, left = np.full(ux.shape, np.nan, np.float32), np.zeros(ux.shape, np.uint8), np.ones(ux.shape, bool)
+        for l in range(level, 11):
+            side = CELLS << l
+            for c in range(int((ux.min() - self.x) // side), int((ux.max() - self.x) // side) + 1):
+                for r in range(int((uy.min() - self.y) // side), int((uy.max() - self.y) // side) + 1):
+                    if (l, c, r) not in self.rows:
+                        continue
+                    x, y = self.corner(l, c, r)
+                    on = left & (ux >= x) & (ux <= x + side) & (uy >= y) & (uy <= y + side)
+                    if not on.any():
+                        continue
+                    at = np.stack([(y + side - uy[on]) / (1 << l) + EDGE, (ux[on] - x) / (1 << l) + EDGE])
+                    sh, sk = self.square(l, c, r)
+                    h[on], k[on] = map_coordinates(sh, at, order=1, mode="nearest"), sk[tuple(np.rint(at).astype(int))]
+                    left[on] = False
+            if not left.any():
+                break
+        return h, k
+
+
+def unpack(a):
+    v = a[:S].astype(np.int64) << 8 | a[S:2 * S]
+    return np.cumsum(np.cumsum(np.where(v & 1, -((v + 1) >> 1), v >> 1), axis=1), axis=0) & 65535, a[2 * S:]
+
+
+def packed(v, k):
+    """A square's file: what is left of each height when it is guessed from the three beside it, its high bytes, its low bytes, and the kinds"""
+    import deflate
+    p = np.zeros((S + 1, S + 1), np.int64)
+    p[1:, 1:] = v
+    e = (p[1:, 1:] - p[1:, :-1] - p[:-1, 1:] + p[:-1, :-1] + 32768) % 65536 - 32768
+    e = np.where(e < 0, -2 * e - 1, 2 * e)
+    a = np.concatenate([(e >> 8).astype(np.uint8), (e & 255).astype(np.uint8), k.astype(np.uint8)])
+    d = bytes(deflate.zlib_compress(np.concatenate([np.zeros((len(a), 1), np.uint8), a], 1).tobytes(), 12))
+
+    def part(n, b):
+        return struct.pack(">I", len(b)) + n + b + struct.pack(">I", zlib.crc32(n + b))
+    return b"\x89PNG\r\n\x1a\n" + part(b"IHDR", struct.pack(">IIBBBBB", S, 3 * S, 8, 0, 0, 0, 0)) + part(b"IDAT", d) + part(b"IEND", b"")
+
+
+# --- The laser's heights, on the map's grid ----------------------------------------------------------------------------------
+def shifted(a, f, axis):
+    """a at places a fraction f after each of its own"""
+    if f < 1e-6:
+        return a
+    k = np.arange(-2, 4) - f
+    w = np.where(np.abs(k) < 3, np.sinc(k) * np.sinc(k / 3), 0)
+    n, out = a.shape[axis], np.zeros_like(a)
+    for i, q in zip(range(-2, 4), w / w.sum()):
+        if abs(q) > 1e-9:
+            out += np.float32(q) * np.take(a, np.clip(np.arange(n) + i, 0, n - 1), axis)
+    return out
+
+
+def heights(files, work):
+    """-> the heights every metre (nan: none), and where their north-west corner is: east, north"""
+    import rasterio
+    from rasterio.warp import transform_bounds
+    from scipy.ndimage import binary_closing, distance_transform_edt
+    spans = []
+    for f in files:
+        with rasterio.open(f) as d:
+            spans.append(transform_bounds(d.crs, 32760, *d.bounds, densify_pts=50))
+    west, north = int(min(s[0] for s in spans)) - 8, int(max(s[3] for s in spans)) + 8
+    wide, high = int(max(s[2] for s in spans)) + 8 - west + 1, north - int(min(s[1] for s in spans)) + 8 + 1
+    out = np.memmap(os.path.join(work, "z0"), np.float32, "w+", shape=(high, wide))
+    out[:] = np.nan
+    for f in files:
+        with rasterio.open(f) as d:
+            if d.crs.to_epsg() == 32760 and abs(d.transform.a - 1) < 1e-9 and abs(d.transform.e + 1) < 1e-9:
+                a, left, top = d.read(1).astype(np.float32), d.transform.c, d.transform.f
+            else:
+                raise SystemExit("%s: put it on UTM 60 south at 1 m first (gdalwarp -t_srs EPSG:32760 -tr 1 1 -r cubic)" % f)
+        ok = a > -9000
+        if not ok.all():
+            a = a[tuple(distance_transform_edt(~ok, return_distances=False, return_indices=True))]
+        x0, y0 = int(np.ceil(left + .5 - 1e-6)), int(np.floor(top - .5 + 1e-6))
+        fx, fy = x0 - left - .5, top - .5 - y0
+        b = shifted(shifted(a, fx, 1), fy, 0)
+        near = [np.clip(np.rint(np.arange(n) + q).astype(int), 0, n - 1) for n, q in zip(a.shape, (fy, fx))]
+        b[~ok[near[0]][:, near[1]]] = np.nan
+        t = out[north - y0:north - y0 + b.shape[0], x0 - west:x0 - west + b.shape[1]]
+        new = np.isfinite(b) & ~np.isfinite(t)
+        t[new] = b[new]
+    ok = np.isfinite(out)
+    gap = binary_closing(np.pad(ok, 3), np.ones((7, 7)))[3:-3, 3:-3] & ~ok
+    if gap.any():
+        i = distance_transform_edt(~ok, return_distances=False, return_indices=True)
+        out[gap] = out[tuple(i)][gap]
+    return out, west, north
+
+
+def waters(z, west, north, path):
+    """Where the ground is water: 255 there and 0 elsewhere. Inside LINZ's outline, or up to 40 m beside it, and level with the middle of it"""
+    from PIL import Image, ImageDraw
+    from rasterio.warp import transform as moved
+    from scipy.ndimage import binary_opening, distance_transform_edt, gaussian_filter, label
+    out, n, G = np.zeros(z.shape, np.uint8), 0, 4               # (how high the water is, all along, is worked out every 4 m)
+    for line in open(path, encoding="utf-8"):
+        rings = []
+        for ring in json.loads(line)["g"]:
+            r = np.array(ring, float)
+            if len(r) > 3:
+                x, y = (np.array(v) for v in moved("EPSG:2193", "EPSG:32760", r[:, 0], r[:, 1]))
+                rings.append((x - west, north - y))
+        if not rings:
+            continue
+        x, y = rings[0]
+        c0, c1, r0, r1 = (int(v) // G * G for v in (max(0, x.min() - 60), min(z.shape[1], x.max() + 60), max(0, y.min() - 60), min(z.shape[0], y.max() + 60)))
+        if c0 >= c1 or r0 >= r1:
+            continue
+        h = np.asarray(z[r0:r1:G, c0:c1:G])
+        ok = np.isfinite(h)
+        im = Image.new("L", (h.shape[1], h.shape[0]))
+        for i, (x, y) in enumerate(rings):
+            ImageDraw.Draw(im).polygon(list(zip((x - c0) / G, (y - r0) / G)), fill=0 if i else 1)
+        inside = (np.asarray(im) > 0) & ok
+        if inside.sum() < 12:
+            continue
+        deep = distance_transform_edt(np.pad(inside, 1), sampling=G)[1:-1, 1:-1].astype(np.float32)
+        core = inside & (deep > min(12, 0.5 * deep.max()))
+        flat, level = core, None
+        for _ in range(4):              # (what stands out of it, a bank or an island, doesn't count; and a river falls as it goes)
+            w = gaussian_filter(flat.astype(np.float32), 40 / G)
+            level = gaussian_filter(np.where(flat, h, 0).astype(np.float32), 40 / G) / np.maximum(w, 1e-6)
+            flat = core & (h < level + 0.12) & (h > level - 0.6)
+            if not flat.any():
+                break
+        if not flat.any():
+            continue
+        level = level[tuple(distance_transform_edt(w < 1e-3, return_distances=False, return_indices=True))]
+        level[distance_transform_edt(~np.pad(inside, 1), sampling=G)[1:-1, 1:-1] > 40] = -1e6
+        wet = np.zeros((r1 - r0, c1 - c0), bool)
+        for i in range(0, wet.shape[0], 512):
+            q = np.asarray(z[r0 + i:min(r1, r0 + i + 512), c0:c1])
+            wet[i:i + 512] = q < level[i // G:(i + 512) // G].repeat(G, 0).repeat(G, 1)[:q.shape[0], :q.shape[1]] + 0.22
+        wet = binary_opening(wet, np.ones((3, 3)))
+        parts = label(wet)[0]
+        keep = np.unique(parts[::G, ::G][flat])
+        out[r0:r1, c0:c1][np.isin(parts, keep[keep > 0])] = WATER
+        n += 1
+    print("water: %.2f km2 of it, %d outlines" % (np.count_nonzero(out) / 1e6, n), file=sys.stderr)
+    return out
+
+
+# --- What is round it --------------------------------------------------------------------------------------------------------
+class Round:
+    """The map's rough land beyond the edge, bent to meet the laser's: how much is added to it, on a grid of 8 m"""
+    G = 8
+
+    def __init__(self, z, west, north, m):
+        from scipy.ndimage import distance_transform_edt, gaussian_filter
+        G, more = self.G, 1000
+        self.west, self.north = (west - more) // G * G, (north + more) // G * G + G
+        gx = self.west + G * np.arange((z.shape[1] + 2 * more) // G + 3)
+        gy = self.north - G * np.arange((z.shape[0] + 2 * more) // G + 3)
+        c, r = gx - west, north - gy
+        inx, iny = (c >= 0) & (c < z.shape[1]), (r >= 0) & (r < z.shape[0])
+        h = np.full((len(gy), len(gx)), np.nan, np.float32)
+        h[np.ix_(iny, inx)] = z[np.ix_(r[iny], c[inx])]
+        base = m.at(*np.meshgrid(gx.astype(float), gy.astype(float)))[0]
+        ok = np.isfinite(h)
+        off = np.where(ok, h + LIFT - np.nan_to_num(base), 0)
+        w = gaussian_filter(ok.astype(np.float32), 8)
+        even = gaussian_filter(off, 8) / np.maximum(w, 1e-6)
+        far, i = distance_transform_edt(~ok, sampling=G, return_indices=True)
+        i = tuple(i)
+        soon, on = np.clip(far / SOON, 0, 1), np.clip(far / BEND, 0, 1)
+        self.add = ((off[i] * (1 - soon) + gaussian_filter(even[i], 4) * soon) * (1 - on * on * (3 - 2 * on))).astype(np.float32)
+
+    def bend(self, ux, uy):
+        from scipy.ndimage import map_coordinates
+        return map_coordinates(self.add, np.stack([(self.north - uy) / self.G, (ux - self.west) / self.G]), order=1, mode="constant", cval=0)
+
+
+def coarser(z, k):
+    """The next size of cell: 1-2-1 both ways of what there is; and what each is"""
+    def even(a, axis):
+        n = a.shape[axis]
+        i = np.arange(0, n, 2)
+        return (np.take(a, np.maximum(i - 1, 0), axis) + 2 * np.take(a, i, axis) + np.take(a, np.minimum(i + 1, n - 1), axis)) / 4
+    ok = np.isfinite(z)
+    w = even(even(ok.astype(np.float32), 0), 1)
+    v = even(even(np.where(ok, z, 0).astype(np.float32), 0), 1) / np.maximum(w, 1e-6)
+    v[~ok[::2, ::2]] = np.nan
+    return v.astype(np.float32), k[::2, ::2]
+
+
+def make(o):
+    with open(o.area, encoding="utf-8") as f:
+        area = json.load(f)
+    files = [f for q in o.files for f in (sorted(glob.glob(os.path.join(glob.escape(q), "*.tif*"))) if os.path.isdir(q) else [q])]
+    m = Map(o.map)
+    if os.path.exists(os.path.join(o.out, "ground.json")):
+        raise SystemExit("that folder has an area already: adding to one isn't written yet")
+    kept = tempfile.TemporaryDirectory(prefix="ground-", dir=o.work)        # (goes with the program)
+    work = kept.name
+    z, west, north = heights(files, work)
+    # (its corner on the grid of the coarsest cells, so that every other row and column is the next size's)
+    big = 1 << TOP
+    dx, dy = (west - m.x) % big, (m.y - north) % big
+    if dx or dy:
+        a = np.memmap(os.path.join(work, "z1"), np.float32, "w+", shape=(z.shape[0] + dy, z.shape[1] + dx))
+        a[:] = np.nan
+        a[dy:, dx:] = z
+        z, west, north = a, west - dx, north + dy
+    ok = np.isfinite(z)
+    rows, cols = np.flatnonzero(ok.any(1)), np.flatnonzero(ok.any(0))
+    box = [west + int(cols[0]), north - int(rows[-1]), west + int(cols[-1]), north - int(rows[0])]
+    print("ground: %.1f km2, %.1f to %.1f m, in %s" % (ok.sum() / 1e6, np.nanmin(z), np.nanmax(z), box), file=sys.stderr)
+    k = np.full(z.shape, GROUND, np.uint8)
+    if o.water:
+        k[waters(z, west, north, o.water) > 0] = WATER
+    beyond = Round(z, west, north, m)
+    v = np.asarray(z[::8, ::8])
+    v = v[np.isfinite(v)]
+    by, ends = np.percentile(v, LOWER), np.percentile(v, (LOWER[0], LOWER[-1]))
+    rises = [round(float(q), 1) for q in (by + np.linspace(*ends, len(LOWER))) / 2]
+    packs, over, wrote = {}, {}, {}
+    for level in range(TOP + 1):
+        s, side = 1 << level, CELLS << level
+        for c in range((box[0] - m.x) // side, (box[2] - m.x) // side + 1):
+            for r in range((box[1] - m.y) // side, (box[3] - m.y) // side + 1):
+                x, y = m.corner(level, c, r)
+                j, i = (x - west) // s - EDGE, (north - y - side) // s - EDGE          # the square's first column and row, on ours
+                here = np.full((S, S), np.nan, np.float32)
+                kinds = np.zeros((S, S), np.uint8)
+                a0, a1, b0, b1 = max(i, 0), min(i + S, z.shape[0]), max(j, 0), min(j + S, z.shape[1])
+                if a0 < a1 and b0 < b1:
+                    here[a0 - i:a1 - i, b0 - j:b1 - j] = z[a0:a1, b0:b1]
+                    kinds[a0 - i:a1 - i, b0 - j:b1 - j] = k[a0:a1, b0:b1]
+                got = np.isfinite(here)
+                share = got[EDGE:EDGE + CELLS, EDGE:EDGE + CELLS].mean()
+                if share <= LEAST.get(level, 0) or not share:
+                    continue
+                ux, uy = np.meshgrid(x + s * (np.arange(S) - float(EDGE)), y + side - s * (np.arange(S) - float(EDGE)))
+                if (level, c, r) in m.rows:
+                    h, kind = (v.copy() for v in m.square(level, c, r))
+                    with open(m.path(level, c, r), "rb") as f:
+                        over["t/%d_%d_%d.png" % (level, c, r)] = hashlib.sha256(f.read()).hexdigest()
+                else:
+                    h, kind = m.at(ux, uy, max(level + 1, 5))
+                h = np.where(got, here + LIFT, h + np.where(got, 0, beyond.bend(ux, uy)))
+                kind = np.where(got, kinds, kind)
+                if not np.isfinite(h).all():
+                    raise SystemExit("no height somewhere in %d_%d_%d" % (level, c, r))
+                lo, hi = float(h.min()), float(h.max())
+                st, of = m.scale(level, lo, hi)
+                fine = level < 3 and st < STEP
+                v = np.rint((h + of) / (STEP if fine else st)).astype(np.int64) * (round(STEP / st) if fine else 1)
+                data = packed(v, kind)
+                name = "top" if level > PACK else "%d_%d" % (c >> (PACK - level), r >> (PACK - level))
+                packs.setdefault(name, []).append((level, c, r, lo, hi, data))
+                wrote.setdefault(level, []).append(len(data))
+        print("level %d: %d squares, %.1f MB" % (level, len(wrote[level]), sum(wrote[level]) / 1e6), file=sys.stderr, flush=True)
+        if level < TOP:
+            z, k = coarser(np.asarray(z), k)
+    os.makedirs(o.out, exist_ok=True)
+    for name, squares in packs.items():
+        at, index = len(MAGIC) + 4 + ROW.size * len(squares), []
+        for level, c, r, lo, hi, data in squares:
+            index.append(ROW.pack(level, c, r, 0, lo, hi, at, len(data)))
+            at += len(data)
+        with open(os.path.join(o.out, name + ".sq"), "wb") as f:
+            f.write(MAGIC + struct.pack("<I", len(squares)) + b"".join(index) + b"".join(q[5] for q in squares))
+    one = dict(area, box=box, colours=[[h, c] for h, c in zip(rises, COLOURS)])
+    with open(os.path.join(o.out, "ground.json"), "w", encoding="utf-8") as f:
+        f.write(json.dumps({"areas": [one], "over": over}, ensure_ascii=False, indent=1) + "\n")
+    print("%d squares in %d packs, %.1f MB" % (sum(map(len, wrote.values())), len(packs), sum(map(sum, wrote.values())) / 1e6), file=sys.stderr)
+
+
+def listed(out, commit):
+    if not re.fullmatch(r"[0-9a-f]{40}", commit):
+        raise SystemExit("the whole number of the commit that has it")
+    files = {}
+    for p in sorted(glob.glob(os.path.join(out, "*.sq"))) + [os.path.join(out, "ground.json")]:
+        with open(p, "rb") as f:
+            b = f.read()
+        files[os.path.basename(p)] = [len(b), hashlib.sha256(b).hexdigest()]
+    rows = ",\n  ".join("%s: %s" % (json.dumps(n), json.dumps(v)) for n, v in files.items())
+    with open(os.path.join(out, "ground.json"), encoding="utf-8") as f:
+        over = ",\n  ".join("%s: %s" % (json.dumps(n), json.dumps(v)) for n, v in sorted(json.load(f)["over"].items()))      # (tests/test_ground.py: the map still has those)
+    print('{\n "repo": "cheeseoverdose/tropo-pi",\n "commit": "%s",\n "folder": "%s",\n "files": {\n  %s\n },\n "over": {\n  %s\n }\n}' %
+          (commit, os.path.basename(os.path.normpath(out)), rows, over))
+
+
+if __name__ == "__main__":
+    a = argparse.ArgumentParser()
+    a.add_argument("out")
+    a.add_argument("map", nargs="?")
+    a.add_argument("area", nargs="?")
+    a.add_argument("files", nargs="*")
+    a.add_argument("--water", help="LINZ's outlines of rivers and lakes, as tools/topo/fetch.py leaves them")
+    a.add_argument("--list", metavar="COMMIT")
+    a.add_argument("--work", help="where the heights are kept meanwhile: some 10 bytes for each square metre")
+    o = a.parse_args()
+    if o.list:
+        listed(o.out, o.list)
+    elif o.files:
+        make(o)
+    else:
+        a.error("the map's folder, the area, and the files of heights")

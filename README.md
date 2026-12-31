@@ -39,7 +39,7 @@ place, and the tablet starts straight into Tropo.
    you want of it there.
 
 Leave it on the home Wi-Fi for a while the first time: it fetches the radio's firmware, NZART's maps and band plans, the
-satellites and the 3D sea floor by itself.
+satellites and the 3D map by itself.
 
 Pulling out: the radio's end first, then the tablet's. The cable's data line is also the radio's PTT, and a cable that has lost
 its power may hold it down.
@@ -125,7 +125,7 @@ is different here:
 | A USB or Pi camera | The tablet's own, back or front; what it sees is on the Camera page for as long as that is open |
 | Maps loaded from the T-Deck's card in a reader | The T-Deck's card in the tablet's slot: the sea-floor map whole, and the aerial photos as close in as the tablet has room for: always to zoom 13 (some 15 m to a dot), and each zoom after it, four times the one before, while 2.5 GB stay free. On the map they stay however close one goes, soft beyond what there is |
 | The topo map: contour lines, DOC's tracks and huts, the streams near those | The whole of the land on it: every river, stream, canal and drain with its name along it (some 370,000 of them), the coast and 40,000 lakes, ponds and wide rivers as they lie, bush, mānuka, pines, scrub and mangroves with where each ends, and every road, the state highways by their numbers. DOC's tracks are all there (5,400 km of them, where the radio's map has 3,300), along DOC's own full lines, with their names; those it has closed are in pink and say so, and so do its huts. The contour lines are fine for 4 km round every one of them. The sea has its depths where they are known: the harbours' channels and flats, a colour for each step down to 1,000 m and more, depth lines every metre close in, in dashes where that is an estimate and not a survey, how deep the pinnacles' tops are, and the names of bays, reefs, rocks, points and marine reserves. **ⓘ** in the map's corner says what the colours are |
-| The 3D sea floor | The same map, fetched once over Wi-Fi (323 MB) and kept, opening at Whitianga. Round Slipper Island and the Aldermen, where nobody has surveyed, its depths down to about 23 m are from satellite and aerial photos and in whole metres: a narrow rock can come up much higher than they show. It is drawn in a way the tablet's chip can keep up with: each square of the ground painted once, and only shown while the map moves (`web/sea3d-light.js`). The foot of **Layers** says how fast that goes. It has fewer numbers on it than the Pi's: a depth over 50 m, and a pinnacle or a reef whose top is deeper than 60, only when it is zoomed right in, to about a kilometre across |
+| The 3D sea floor | It is the **3D map** here, as it has land in it too. The same map, fetched once over Wi-Fi (323 MB) and kept, opening at Whitianga. In it is the ground of Hamilton from Te Rapa to Rototuna by laser, a height every metre (73 MB more, by themselves as well): under **Layers**, Go to, Hamilton. The aerial photos that are on the tablet lie over it, as sharp as they are, and the light on the ground brings out every bank, kerb and drain. With **Aerial photos on land** off it is coloured by how high it is, and with **Land in real colours** off as well it is in plain grey. Round Slipper Island and the Aldermen, where nobody has surveyed, its depths down to about 23 m are from satellite and aerial photos and in whole metres: a narrow rock can come up much higher than they show. It is drawn in a way the tablet's chip can keep up with: each square of the ground painted once, and only shown while the map moves (`web/sea3d-light.js`). The foot of **Layers** says how fast that goes. It has fewer numbers on it than the Pi's: a depth over 50 m, and a pinnacle or a reef whose top is deeper than 60, only when it is zoomed right in, to about a kilometre across |
 | The Summary: the radio, GPS and what is new | It begins with what one wants to know before going out: the wind, the swell and the rain now, the tide, the day's fishing and the sun, for the place that Weather is set to. Each leads to its page. With no internet it has the last forecast for as long as that reaches, and what the tablet works out by itself |
 | **More > Weather station** | **Weather**, on the bar: the Kestrel and more, [below](#the-weather); and beside it **Fishing**, [an almanac](#the-fishing-almanac) |
 | | **Web**, on the bar: the tablet's own web browser. It opens over Tropo, with what was open in it; the tablet's Home button brings Tropo back where it has the tablet to itself. (With Tropo in front it goes to the Summary, from the 3D map too) |
@@ -141,7 +141,7 @@ once. It says so when the battery is down to 15 % with the radio plugged in.
 
 ## Where you are
 
-The maps, the 3D sea floor, the tides, the distances and the satellites' passes go by the radio's GPS while the radio on the cable has a
+The maps, the 3D map, the tides, the distances and the satellites' passes go by the radio's GPS while the radio on the cable has a
 position. When it hasn't, or none is plugged in, something else stands in for it. **GPS > Your position** says what, and how good it is:
 
 - **The tablet's own GPS**, where there is a receiver in it. Of the SM-T380 some lists say there is and some say there isn't. The page
@@ -398,7 +398,7 @@ at its top, and another radio is a line there. `web/tab-weather.js` is the Weath
 that comes with them. A change over there that `page.py` no longer finds, or under which a piece of the diff no longer fits, fails
 `tests/test_words.py`; on the tablet such a piece is left out, and the Pi's words stand there.
 
-The 3D sea floor's page stays the Pi's as well, but for its drawing. The Pi leaves that to the chip of the phone that looks at it,
+The 3D map's page stays the Pi's as well, but for its drawing. The Pi leaves that to the chip of the phone that looks at it,
 which works every dot of every picture out from the heights, the light and the lines; the tablet's (an Adreno 308) is a fraction of
 one of those. So here `web/sea3d-light.js` takes the place of that part: it has the Pi's own program paint a square of the ground
 once, light and colours and all, in small steps between pictures, and a picture is then only those paintings laid over a coarser
@@ -406,6 +406,11 @@ mesh, with the depth lines drawn from the heights. Colours changed in Layers pai
 pictures against each other. What is worked out of a square when it comes in is there twice: in the Pi's JavaScript, and in C for the
 browser (`tools/sea3d/reader.c`, WebAssembly), which takes a fifth of the time and comes to the same. `tools/sea3d/build.sh` makes
 `web/sea3d-wasm.js` of it; the tests say so when that has been forgotten.
+
+The ground by laser is more squares of that map, finer than its own. `tools/ground/make.py` makes them of LINZ's LiDAR (a height of the bare ground every metre), and they lie beside the map on
+[its branch](https://github.com/cheeseoverdose/tropo-pi/tree/map-3d), in `ground/`. `tropotab/ground.py` fetches them by the app's own list (`ground.json`: the commit, and every file's SHA-256) and gives them out in the
+place of the map's where both have one, so the page sees one map; the Pi's stays as it is. `web/sea3d-ground.js` lays the photos on them: the web map's tiles under a square go side by side into one picture, and from that onto the
+square's own cells while it is painted. To add another place: run the tool, push the folder to that branch, and make the list again (`make.py ground --list COMMIT`).
 
 The flat maps, on the GPS and the APRS page, are the Pi's `map.js` with their drawing taken over in the same way. It draws every name, every
 photo and what is new of the ground afresh for each picture, on the page's own thread, and has the browser stroke a square's contour
@@ -423,7 +428,7 @@ where they meet: a line round the bush is where the bush ends.
 
 How deep the sea is has a file of the same kind to itself, `assets/sea-depths.twd`, because what it is made from may not all be sold (see [below](#licence)). `tools/topo/depths.py` lays LINZ's surveys by ship
 and by laser over one another at every 8 m, with NIWA's estimates between them, and makes areas of so many metres out of that, and lines: whole ones where there was a survey, dashes where it
-is an estimate or, round Slipper Island and the Aldermen, from satellite and aerial photos. The names of bays, reefs, rocks and points come with it, and the pinnacles that the 3D sea floor lists, each with its depth. It is not for navigation, and the map says so.
+is an estimate or, round Slipper Island and the Aldermen, from satellite and aerial photos. The names of bays, reefs, rocks and points come with it, and the pinnacles that the 3D map lists, each with its depth. It is not for navigation, and the map says so.
 
 DOC's tracks and huts are the third file, `assets/tracks.twd`. DOC publishes its tracks twice: a list that is kept up to date, with which are open, whose lines have a point every 90 m and are up to 10 m off;
 and an older one with a point every 13 m. `tools/topo/tracks.py` takes which there are, and whether they are open, from the first, and how each goes from the second, where the two agree. Without the file the map
@@ -458,7 +463,7 @@ The colours are at the top of `web/tab.css`, each with a name for what it is for
 - **What a finger presses is 44 px high at the least**, some 7 mm on the tablet, and most of it 48 or more.
 - **Good, watch and bad** are green, amber and red that colour-blind eyes tell apart too, and never the only sign: a word stands with each.
 
-`tests/test_look.py` measures all of that on every page, upright and on its side. The 3D sea floor is a page of its own and has the same look from `web/sea3d.css`.
+`tests/test_look.py` measures all of that on every page, upright and on its side. The 3D map is a page of its own and has the same look from `web/sea3d.css`.
 
 ### Building
 
@@ -488,7 +493,8 @@ python3 tests/run_here.py --firmware ../tropo      # the page, at the address it
 | `tests/test_tab.py` | all of the app's Python running as on the tablet, with a pretend tablet and the simulated radio |
 | `tests/pi_suite.py` | Tropo Pi's own tests, on the stand-ins |
 | `tests/test_words.py` | that nothing on the page still says "the Pi" |
-| `tests/test_page.py` | the page in Chrome, as a finger uses it: the bar, the camera, Tropo Chat with a pretend P4, a T-Deck's card loaded and both its maps then on the map, the 3D sea floor against the Pi's picture of it, its reading in C against the Pi's |
+| `tests/test_page.py` | the page in Chrome, as a finger uses it: the bar, the camera, Tropo Chat with a pretend P4, a T-Deck's card loaded and both its maps then on the map, the 3D map against the Pi's picture of it, its reading in C against the Pi's |
+| `tests/test_ground.py` | the ground by laser in the 3D map: fetched, damaged on the way, fetched again, and put into the map; photos whose colours say where on Earth they are, each lying within a cell or two of there at every size of cell; and what is seen without photos |
 | `tests/test_look.py` | how all the pages look, measured, upright and on their side: every word against what is behind it, how large what one presses is, nothing wider than the screen, and the colours that say good, watch and bad as colour-blind eyes see them |
 | `tests/test_map.py` | the flat maps as the tablet draws them against the Pi's own drawing, near and far in every layer; dragged, pinched, the chip taken away and given back; and the C by itself, against the JavaScript and the Python it takes the place of |
 | `tests/test_topo.py` | the topo map's streams, bush, roads and lakes, from what pretend map services give to what is seen: all of it there, no line where two cells meet, the names along the rivers; how deep the sea is, in the same way; DOC's two lists of tracks put together, and the tracks as drawn, open and closed; that the heights are fine round each of them; and the map without them |
@@ -513,7 +519,7 @@ python3 tests/run_here.py --firmware ../tropo      # the page, at the address it
 - **The app itself on Android emulators** with the tablet's screen (7.1, 8.1, 9, 11, 14 and 17; on 11 and 17 the same ARM code that the
   tablet runs), with the simulated radio over the network in the cable's place: all of that again but the headset jack and the
   update, with Tropo's newest build fetched from GitHub and installed on the simulated radio, and every page photographed in
-  Android's own browser part, the 3D sea floor too. `Build` does Android 9 and 11 for every version, and starts there the very
+  Android's own browser part, the 3D map too. `Build` does Android 9 and 11 for every version, and starts there the very
   file that goes to the tablet; the others when it is started by hand.
 - **Tropo with the tablet to itself**, on emulators with Android 9 and 17: taken, held against every button and other apps, its own
   pages, its own updates, restarted, ended over and over, and given back. [Tropo OS](os/README.md#what-has-been-tried) has its own list.

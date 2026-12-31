@@ -1,5 +1,5 @@
 # position.py - where you are. The radio on the cable says it, as on the Pi; and when none does, one of these stands in for it, for
-# everything on the page that goes by a position (the maps, the 3D sea floor, the tides, distances, the satellites' passes):
+# everything on the page that goes by a position (the maps, the 3D map, the tides, distances, the satellites' passes):
 #
 #   the tablet   its own satellite receiver, if there is one in it (Gps.java). On only while Tropo is looked at or keeps a track,
 #                and nothing better says where you are

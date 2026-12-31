@@ -1,4 +1,4 @@
-// sea3d-light.js - the 3D sea floor as this tablet draws it. The Pi's own page (view.js, shaders.js) works out the light,
+// sea3d-light.js - the 3D map as this tablet draws it. The Pi's own page (view.js, shaders.js) works out the light,
 // the colours and the depth lines of every dot afresh for every picture: a phone's or a computer's graphics chip does that
 // without effort, and the small one of this tablet made a few pictures a second of it. So here it goes as on the
 // T-Display P4:
@@ -7,6 +7,7 @@
 //   - the ground's shape is worked out beforehand (sea3d-reader.js), and drawn in quarters of a square: some fifty pieces to
 //     a picture instead of two hundred;
 //   - while it moves there are names on it and no depth numbers, and what of them shows is looked at three times a second.
+//   - what the laser measured on land, every metre, is painted with the aerial photos over it (sea3d-ground.js).
 // Everything else is the Pi's page: the same map, names, places, tracks and fingers. (Its classes are taken over here,
 // before app.js makes any of them.)
 "use strict";
@@ -43,9 +44,9 @@ void main() {
 }`;
   const paint = () => {
     const was = "  o = vec4(mix(c * rim, uSky, fog), 1.0);\n", red = "  if (uShow.y > 0.5 && sea && kind != 8u) {\n    vec2 q = closed(clean);\n    c = ";
-    const text = ground(true);
-    if (!text.includes(was) || !text.includes(red)) throw new Error("the ground's program has changed");
-    return text.replace(was, `  o = vec4(c, sea && !blank && kind != 8u ? guess > 0.5 ? 0.6 : coarse > 0.75 ? 0.58 : coarse > 0.0 ? 0.7 : 1.0 : 0.0);
+    const text = ground(true), main = "void main() {\n  vec2 b = floor(vT)", rough = "  } else if (uReal > 0.5 && kind == 9u) {\n";
+    if (![was, red, main, rough].every(q => text.includes(q))) throw new Error("the ground's program has changed");
+    return text.replace(main, Air.WORDS + main).replace(rough, Air.BRANCH + rough).replace(was, `  o = vec4(c, sea && !blank && kind != 8u ? guess > 0.5 ? 0.6 : coarse > 0.75 ? 0.58 : coarse > 0.0 ? 0.7 : 1.0 : 0.0);
 `).replace(red, "  if (uBare > 0.5 && sea && kind != 8u) c = uSky;\n" + red).replace("uniform vec3 uBlank;", "uniform float uBare; uniform vec3 uBlank;");
   };
   // A piece of the ground: its corners as they were worked out, faded by how far off each is. For its depth lines, how
@@ -153,19 +154,51 @@ ${lines ? `  h += uBase;
   Terrain = class extends Terrain {
     constructor(gl, url, onChange) {
       super(gl, url, onChange);
-      this.keep = 56;
+      this.keep = 60;
       this.finest = 1;
       this.todo = []; // the squares this picture would show if they were painted, or painted afresh
       this.job = null; // the one that is being painted: {t, at: how far it has got}
       this.asking = 0;
       this.room = 0; // how many more squares it could have here before it lets the oldest go (tidy())
       this.as = "";
+      this.air = new Air();
+      this.areas = []; // where the laser's ground is (about.json: ground)
+      this.over = ""; // which photos lie on it: "" for none
+      this.asked = 0;
     }
+    // (a row with a 1 at its end is a square of the laser's ground. Where that has squares of 1 m they are drawn as well)
+    index(rows) {
+      super.index(rows);
+      this.laser = 0;
+      for (const [l, i, j, , , , laser] of rows) {
+        if (!laser) continue;
+        const t = this.tile(l, i + nameShift(l), j + nameShift(l)), over = l ? null : this.tile(1, t.i >> 1, t.j >> 1);
+        t.laser = true;
+        this.laser++;
+        if (over) over.deep = true;
+      }
+    }
+    kindOf(k) { return k === LASER || k === WATERS ? { kind: KIND.LAND, bush: 0, ground: k === LASER ? "laser" : "water" } : super.kindOf(k); }
+    // What a square is painted as, just now
+    wants(t) { return t.laser ? this.as + this.over : this.as; }
     ready(t) {
       if (!t || !t.h) return false;
       t.used = this.frame;
-      if (!t.on || t.on.as !== this.as) this.todo.push(t);
+      if (!t.on || t.on.as !== this.wants(t)) this.todo.push(t);
       return !!t.on;
+    }
+    // The photos under a square, before it is painted: t.air, null where the tablet has none
+    photos(t) {
+      if (this.asked >= 3) return;
+      this.asked++;
+      t.asking = true;
+      this.air.get(t, this.areas).catch(e => { console.warn(e); return null; }).then(p => {
+        this.asked--;
+        t.asking = false;
+        if (t.h) t.air = p;
+        else Air.done(p);
+        again();
+      });
     }
     upload() { /* (View.paint) */ }
     tidy() {
@@ -185,6 +218,8 @@ ${lines ? `  h += uBase;
         if (!gone && j.picture) this.gl.deleteTexture(j.picture);
       }
       if (t.on && !gone) this.forget(t.on);
+      Air.done(t.air);
+      t.air = undefined;
       t.on = t.h = t.k = t.even = t.lean = t.tall = t.mesh = null;
     }
   };
@@ -307,7 +342,7 @@ ${lines ? `  h += uBase;
         t.used = T.frame;
         const x0 = t.x - SCENE.cx, y0 = t.y - SCENE.cy, zl = t.lo * Z, zh = t.hi * Z, half = t.side / 2;
         if (out(x0, y0, zl, x0 + t.side, y0 + t.side, zh)) return;
-        const d = off(x0, y0, zl, x0 + t.side, y0 + t.side, zh), finer = t.l > T.finest && t.cell * whole / d > 1.5;
+        const d = off(x0, y0, zl, x0 + t.side, y0 + t.side, zh), finer = t.l > T.finest ? t.cell * whole / d > 1.5 : !!t.deep && t.cell * whole / d > 2;
         const near = (e[0] > x0 + half ? 1 : 0) + (e[1] < y0 + half ? 2 : 0); // the quarter nearest the eye: 1 for its east, 2 for its south
         for (let i = 0; i < 4; i++) {
           const q = near ^ i, c = finer ? T.tile(t.l - 1, t.i * 2 + (q & 1), t.j * 2 + 1 - (q >> 1)) : null;
@@ -329,9 +364,10 @@ ${lines ? `  h += uBase;
       if (!root) return list;
       // The squares over the middle of the view, of every size there: all asked for at once, so that a new place doesn't come
       // up one size after another
-      const c = this.cam, least = Math.max(T.finest, Math.floor(Math.log2(1.5 * c.dist / whole)));
+      const c = this.cam, least = Math.max(0, Math.floor(Math.log2(1.5 * c.dist / whole)));
       for (let l = LEVELS - 1; l >= least; l--) {
         const t = T.under(l, c.x + SCENE.cx, c.y + SCENE.cy);
+        if (l < T.finest && !(t && t.laser)) break;
         if (t && t.h) t.used = T.frame;
         else if (t) T.want(t, -1e9 + (LEVELS - l) * 1e6);
       }
@@ -430,8 +466,14 @@ ${lines ? `  h += uBase;
         if (!T.job) {
           let next = null;
           for (const t of T.todo) {
-            if (!t.h || t.on && t.on.as === T.as) continue;
-            if (t.even) { next = t; break; }
+            if (!t.h || t.on && t.on.as === T.wants(t)) continue;
+            const waits = t.laser && (T.over === null || T.over !== "" && t.air === undefined); // (for its photo)
+            if (waits && T.over && !t.asking) T.photos(t);
+            if (t.even) {
+              if (waits) continue;
+              next = t;
+              break;
+            }
             if (!t.asked && T.asking < 2) {
               t.asked = true;
               T.asking++;
@@ -443,7 +485,8 @@ ${lines ? `  h += uBase;
             }
           }
           if (!next) return done;
-          T.job = { t: next, at: 0, as: T.as, picture: null };
+          const air = next.laser && T.over ? next.air : null;
+          T.job = { t: next, at: 0, as: T.wants(next), picture: null, air, more: air ? Math.ceil(air.pics.length / 4) + 1 : 0 };
         }
         const j = T.job;
         if (this.step(j)) {
@@ -456,7 +499,7 @@ ${lines ? `  h += uBase;
     }
     // One step: about as much as fits between two pictures of a moving map
     step(j) {
-      const gl = this.gl, t = j.t, E = this.easel || (this.easel = this.stand()), at = j.at++;
+      const gl = this.gl, T = this.land, t = j.t, E = this.easel || (this.easel = this.stand()), at = j.at++;
       const put = (x, f, type, data, from = 0, rows = SIDE) => {
         gl.activeTexture(gl.TEXTURE0);
         gl.bindTexture(gl.TEXTURE_2D, x);
@@ -475,8 +518,20 @@ ${lines ? `  h += uBase;
         j.picture = this.store(gl.RGBA8, 5, gl.LINEAR_MIPMAP_LINEAR);
         return false;
       }
-      const bands = Math.ceil(SIDE / BAND);
-      if (at < LAID + bands) {
+      // The photo, a few of its tiles at a time, and then laid on the square
+      if (at < LAID + j.more) {
+        const A = E.air || (E.air = Air.stand(this)), i = at - LAID;
+        if (i < j.more - 1) { Air.put(gl, A, j.air, 4 * i, 4); return false; }
+        gl.bindFramebuffer(gl.FRAMEBUFFER, E.frame);
+        gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, E.photo || (E.photo = this.store(gl.RGBA8, 1, gl.LINEAR)), 0);
+        Air.lay(gl, A, t, j.air);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+        Air.done(j.air);
+        if (t.air === j.air) t.air = undefined;
+        return false;
+      }
+      const bands = Math.ceil(SIDE / BAND), first = LAID + j.more;
+      if (at < first + bands) {
         const g = E.g, u = g.u;
         this.common(g);
         gl.uniform1i(u.uPart, 0);
@@ -492,7 +547,10 @@ ${lines ? `  h += uBase;
         gl.uniform4f(u.uShow, 0, red ? 1 : 0, 0, 0);
         gl.uniform4f(u.uAt, x, y + t.side, t.cell, 0);
         gl.uniform4f(u.uZ, t.step, t.zero, this.stretch, 0);
-        [E.h, E.k, E.l].forEach((q, i) => {
+        gl.uniform1i(u.uAir, 3);
+        gl.uniform1f(u.uAirOn, j.more ? 1 : 0);
+        if (t.laser) Air.hues(gl, u, T.areas.find(a => t.x < a.box[2] && t.x + t.side > a.box[0] && t.y < a.box[3] && t.y + t.side > a.box[1]));
+        [E.h, E.k, E.l, j.more ? E.photo : E.l].forEach((q, i) => {
           gl.activeTexture(gl.TEXTURE0 + i);
           gl.bindTexture(gl.TEXTURE_2D, q);
         });
@@ -502,7 +560,7 @@ ${lines ? `  h += uBase;
         gl.disable(gl.DEPTH_TEST);
         gl.disable(gl.BLEND);
         gl.enable(gl.SCISSOR_TEST);
-        gl.scissor(0, (at - LAID) * BAND, SIDE, BAND);
+        gl.scissor(0, (at - first) * BAND, SIDE, BAND);
         gl.clearColor(PAL.sky[0] / 255, PAL.sky[1] / 255, PAL.sky[2] / 255, 0);
         gl.clear(gl.COLOR_BUFFER_BIT);
         gl.bindVertexArray(E.nothing);
@@ -511,7 +569,7 @@ ${lines ? `  h += uBase;
         gl.bindFramebuffer(gl.FRAMEBUFFER, null);
         return false;
       }
-      if (at === LAID + bands) {
+      if (at === first + bands) {
         gl.activeTexture(gl.TEXTURE0);
         gl.bindTexture(gl.TEXTURE_2D, j.picture);
         gl.generateMipmap(gl.TEXTURE_2D);
@@ -581,6 +639,8 @@ ${lines ? `  h += uBase;
     }
     draw() {
       const t0 = performance.now(), gl = this.gl, s = this.show;
+      // (null: which photos the tablet has isn't known yet, and the laser's ground waits for that)
+      this.land.over = !this.land.laser || s.photo === false ? "" : !this.land.air.known ? null : this.land.air.info ? "," + this.land.air.info.v : "";
       this.land.as = [PAL.name, s.bed !== false, s.tint !== false, s.lit !== false, !!s.real, !!s.reserve && !!this.span].join();
       this.aim();
       this.choose();

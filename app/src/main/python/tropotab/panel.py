@@ -12,7 +12,7 @@ import threading
 import time
 import traceback
 
-from . import air, boards, cards, detail, door, droid, fields, foretell, jobs, log, own, page, patches, paths, position, proc, screen, serialport, settings, starfix, tiles, update, weather, webp, worker
+from . import air, boards, cards, detail, door, droid, fields, foretell, ground, jobs, log, own, page, patches, paths, position, proc, screen, serialport, settings, starfix, tiles, update, weather, webp, worker
 
 PORTS = range(8088, 8099)           # the panel's own address on the tablet: the first of these that is free
 OTHERS = 8080                       # ... and on its Wi-Fi, while it is open to other devices
@@ -118,6 +118,7 @@ class Panel:
         self.door = door.Door(paths.DATA)
         self.pages = page.Pages(folder)
         self.updates = update.Updates(self.tablet.about)
+        self.ground = ground.Ground()
         self.weather, self.fields, self.drop = weather.Weather(), fields.Fields(), foretell.Log(os.path.join(paths.DATA, "weather", "kestrel.db"))
         self.fetching = None
         self.guest = None                   # the second server, while the panel is open to other devices
@@ -213,10 +214,35 @@ class Panel:
         V["icon"] = lambda: send_file(os.path.join(paths.WEB, "icon.png"), mimetype="image/png")
         V["api_update"] = lambda: jsonify(ok=True, installed=None, newest=None, newest_error="", run={}, read_only=False)
 
+        # The 3D map, with the laser's ground in it once that is here (ground.py): a version of the map's own, so that a browser asks for its files afresh
+        maps3d, file3d, get3d = V["api_sea3d"], V["sea3d_file"], V["api_sea3d_fetch"]
+
+        def api_sea3d():
+            j, got = maps3d().get_json(), self.ground.here()
+            if j.get("map") and got:
+                j["map"]["v"] += "-" + got.v
+            return jsonify(dict(j, ground=self.ground.view()))
+
+        def api_sea3d_fetch():
+            r = get3d()
+            threading.Thread(target=self.ground.fetch, daemon=True, name="ground").start()
+            return r
+
+        def sea3d_file(v, name):
+            import sea3d_store
+            v, _, more = v.partition("-")
+            data = self.ground.file(more, name, sea3d_store.file_path(v, name)) if more else None
+            if data is None:
+                return file3d(v, name)
+            r = Response(data, mimetype="image/png" if name.endswith(".png") else "application/json")
+            r.headers["Cache-Control"] = "max-age=31536000, immutable"
+            return r
+        V["api_sea3d"], V["sea3d_file"], V["api_sea3d_fetch"] = api_sea3d, sea3d_file, api_sea3d_fetch
+
         where = V["api_gps_now"]
 
         def gps_now():
-            """Where you are, for the 3D sea floor, each second: with no radio to say it, the tablet's own or a phone's"""
+            """Where you are, for the 3D map, each second: with no radio to say it, the tablet's own or a phone's"""
             p = self.position.now()
             if not p:
                 return where()
@@ -250,7 +276,7 @@ class Panel:
                            ("sunmoon.js", "text/javascript"), ("bites.js", "text/javascript"), ("tab-fish.js", "text/javascript"), ("tab-front.js", "text/javascript"), ("fish.json", "application/json"),
                            ("tab-screen.js", "text/javascript"), ("tab-star.js", "text/javascript"), ("starfix.js", "text/javascript"), ("starfix-worker.js", "text/javascript"), ("stars.json", "application/json"),
                            ("tides.js", "text/javascript"), ("tides.json", "application/json"),
-                           ("wx-coast.json", "application/json"), ("sea3d.css", "text/css"), ("sea3d-light.js", "text/javascript"), ("sea3d-reader.js", "text/javascript"),
+                           ("wx-coast.json", "application/json"), ("sea3d.css", "text/css"), ("sea3d-ground.js", "text/javascript"), ("sea3d-light.js", "text/javascript"), ("sea3d-reader.js", "text/javascript"),
                            ("sea3d-wasm.js", "text/javascript"), ("map-fast.js", "text/javascript"), ("map-worker.js", "text/javascript"),
                            ("map-wasm.js", "text/javascript")):
             app.add_url_rule("/" + name, "tab_" + name.replace(".", "_").replace("-", "_"),
@@ -572,7 +598,7 @@ class Panel:
 
     def fetches(self):
         """The Pi's hourly timer (tropo-fetch.service): a newer build of the radio's firmware, NZART's maps, the satellites;
-        and on a Wi-Fi that costs nothing the 3D sea floor's map, once"""
+        and on a Wi-Fi that costs nothing the 3D map, once"""
         import fw_store
         import nzart_store
         import sat_store
@@ -598,8 +624,9 @@ class Panel:
                 if self.boards.new and self.boards.due():       # (once it has been asked for: there is a LilyGO radio about, then)
                     self.boards.look()
                 if net["free"]:
-                    self.fetching = "the 3D sea floor"
+                    self.fetching = "the 3D map"
                     sea3d_store.fetch()
+                    self.ground.fetch()
             except Exception:                   # one that goes wrong must not be the last
                 traceback.print_exc()
             finally:
@@ -620,7 +647,7 @@ class Panel:
         import radio_panel
         import sea3d_store
         return bool(self.tp.sender.busy() or radio_panel.jobs.running() or radio_panel.link.session or self.loader.busy() or
-                    self.updates.get["running"] or self.fetching or droid.program_wanted("sstv") or sea3d_store.busy() or
+                    self.updates.get["running"] or self.fetching or droid.program_wanted("sstv") or sea3d_store.busy() or self.ground.busy() or
                     self.guest is not None or self.position.busy())
 
     def tells(self):

@@ -184,7 +184,7 @@
   };
 
   // --- A new tablet on no Wi-Fi yet: what it is for, on the Summary ---
-  const hello = make(`<div class="portal" id="ow-hello" hidden>Connect to Wi-Fi to get the radios' firmware, the repeater maps, the band plans and the sea floor map.<div class="btns" style="margin-top:10px"><button class="primary">Connect to Wi-Fi</button></div></div>`);
+  const hello = make(`<div class="portal" id="ow-hello" hidden>Connect to Wi-Fi to get the radios' firmware, the repeater maps, the band plans and the 3D map.<div class="btns" style="margin-top:10px"><button class="primary">Connect to Wi-Fi</button></div></div>`);
   $("s-sum").prepend(hello);
   hello.querySelector("button").onclick = () => go("s-wifi");
 

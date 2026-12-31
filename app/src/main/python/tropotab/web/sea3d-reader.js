@@ -1,4 +1,4 @@
-// sea3d-reader.js - what this tablet's own drawing of the 3D sea floor (sea3d-light.js) has worked out of a square
+// sea3d-reader.js - what this tablet's own drawing of the 3D map (sea3d-light.js) has worked out of a square
 // beforehand, on top of what the Pi's reader.js does. Run as a worker in the place of that one, which it loads; and on the
 // page itself in a browser too old for that. All of it is there once more in C (tools/sea3d/reader.c), several times as fast,
 // for the browsers that can run it: quick().

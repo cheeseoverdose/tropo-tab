@@ -695,7 +695,7 @@ def hands(d, g):
 
 
 def looks(d, radio):
-    """The window on each of its pages, both ways up, as Android draws it; the 3D sea floor with its map fetched for it"""
+    """The window on each of its pages, both ways up, as Android draws it; the 3D map, fetched for it"""
     time.sleep(6)
     g = Page()
     print("The page: %s" % g.run("[navigator.userAgent.replace(/.*Chrome/, 'Chrome'), innerWidth, innerHeight, devicePixelRatio].join('  ')"))
@@ -721,7 +721,7 @@ def looks(d, radio):
         d.ask("/api/maps/3d/fetch", {})
         v = d.until(lambda: d.ask("/api/maps/3d"), lambda v: v["map"] or (v["fetch"]["error"] and not v["fetch"]["running"]), 900, "the 3D map")
         assert v["map"], v
-        print("The 3D sea floor's map: here in %.0f s" % (time.monotonic() - t), flush=True)
+        print("The 3D map: here in %.0f s" % (time.monotonic() - t), flush=True)
         g.run("location.href = '/3d'")
         time.sleep(3)
         g.to("/3d")
@@ -731,6 +731,18 @@ def looks(d, radio):
         time.sleep(d.a.sea3d)
         d.shot("sea3d-sideways")
         sh(turn % 0)
+        # The ground by laser, which comes after it: Hamilton, by how high it is (there are no photos on this tablet)
+        v = d.until(lambda: d.ask("/api/maps/3d"), lambda v: v["ground"]["here"] or (v["ground"]["fetch"]["error"] and not v["ground"]["fetch"]["running"]), 600, "the laser's ground")
+        assert v["ground"]["here"], v["ground"]
+        g.run("location.reload()")
+        time.sleep(3)
+        g.to("/3d")
+        time.sleep(8)
+        g.run("[...document.querySelectorAll('#golist .line')].find(b => b.textContent.startsWith('Hamilton')).click()")
+        time.sleep(d.a.sea3d)
+        d.shot("sea3d-hamilton")
+        print("Hamilton: %s" % g.run("JSON.stringify([sea3d.view.land.laser, sea3d.view.land.tiles.filter(t => t.laser && t.on).length, sea3d.view.gl.getError(), document.getElementById('speed') && "
+                                     "document.getElementById('speed').textContent])"), flush=True)
     bad = [s for s in g.said if "favicon" not in s]
     print("The page's complaints: %s" % ("\n  ".join([""] + bad) if bad else "none"))
     assert not any("Error" in s and "Failed to load" not in s for s in bad)
@@ -761,7 +773,7 @@ def main():
     ap.add_argument("--out", default="shots")
     ap.add_argument("--firmware", default=os.environ.get("RFOUNDRY_CHECKOUT", ""))
     ap.add_argument("--look", action="store_true")
-    ap.add_argument("--sea3d", type=float, help="with --look: the 3D sea floor too, given so many seconds to draw itself")
+    ap.add_argument("--sea3d", type=float, help="with --look: the 3D map too, given so many seconds to draw itself")
     ap.add_argument("--release", help="the released app too, tried afterwards: only that it starts")
     ap.add_argument("--m4a", help="a recording of 2 s for Android's decoder")
     ap.add_argument("--print", action="store_true", help="the screenshots in what it prints too, for where only that can be read")

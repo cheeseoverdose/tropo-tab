@@ -57,6 +57,7 @@ SAYS = {
         ('<span class="grow">Sound card</span>', '<span class="grow">Headset jack</span>'),
         ("<span>Sound card</span><small>APRS-K1 cable</small>", "<span>Headset jack</span><small>APRS-K1 cable</small>"),
         ('data-title="Sound card"', 'data-title="Headset jack"'),
+        ('<span class="grow">3D sea floor</span><span class="val">Coromandel to White Island</span>', '<span class="grow">3D map</span><span class="val">Sea floor and land</span>'),
         ("Sending through the sound card", "Sending through the headset jack"),
         ("Through the sound card: the radio keys itself", "Through the headset jack: the radio keys itself"),
         ("Now: the sound card and the APRS-K1 cable.", "Now: the headset jack and the APRS-K1 cable."),
@@ -71,6 +72,8 @@ SAYS = {
         ("The link needs the DM-32UV on the programming cable: the radio is the modem.", "The link needs the radio on the cable: it is the modem."),
     ],
     "map.js": [
+        # The way to the 3D map, which has the land in it here as well
+        ('.textContent = "3D sea floor";', '.textContent = "3D map";'),
         # The contour lines from further out than on the Pi, closer together there, and stronger than its brown on near black
         ("const contourEvery = r => r <= 8 ? 20 : r <= 16 ? 50 : r <= 32 ? 100 : r <= 64 ? 200 : 0;",
          "const contourEvery = r => r <= 8 ? 20 : r <= 16 ? 40 : r <= 64 ? 100 : r <= 128 ? 200 : r <= 256 ? 500 : 0;\n"
@@ -109,11 +112,22 @@ SAYS = {
         ("TropoMap.lib = { grid,", "TropoMap.lib = { BM, RES0, TILE, ZMAX, SEA_DETAIL, lineClass, contourEvery, contourLook, grid,"),
     ],
     "sea3d/index.html": [
-        ("3D sea floor - Tropo Pi", "3D sea floor - Tropo Tab"),
+        # (it is land and sea here: the ground by laser is in it as well, ground.py)
+        ("3D sea floor - Tropo Pi", "3D map - Tropo Tab"),
+        ("<h1>3D sea floor<small", "<h1>3D map<small"),
+        ('aria-label="3D map of the sea floor. Arrow keys', 'aria-label="3D map of the sea floor and the land. Arrow keys'),
+        ('Depth stretch <output', 'Height and depth stretch <output'),
+        ('Stretching the depth only changes the picture', 'Stretching only changes the picture'),
+        ('Island in real colours<input', 'Land in real colours<input'),
+        ('<label class="sw" for="s-water">', '<label class="sw" for="s-photo">Aerial photos on land<input type="checkbox" id="s-photo" checked></label>\n      <div id="rise" hidden></div>\n      '
+         '<label class="sw" for="s-water">'),
+        ('<div id="go" hidden><h2>Go to</h2><div id="golist" class="places"></div>', '<div id="go" hidden><h2>Go to</h2><div id="golist" class="places"></div><p id="groundsay" hidden></p>'),
+        ("Depths and land: LINZ (CC BY 4.0).", "Depths, land and aerial photos: LINZ (CC BY 4.0)."),
+        ("<h2>Where the depths come from</h2>", "<h2>Where the depths and heights come from</h2>"),
         ('content="Tropo Pi"', 'content="Tropo Tab"'),
         ("</style>", "#side:has(.sheet:not([hidden])) ~ #hint { display:none; }          /* not over an open menu */\n</style>\n<link rel=\"stylesheet\" href=\"/sea3d.css\">"),
         # Drawn in this tablet's own way (web/sea3d-light.js)
-        ('<script src="/3d/app.js"></script>', '<script src="/sound.js"></script>\n<script src="/sea3d-reader.js"></script>\n<script src="/sea3d-light.js"></script>\n'
+        ('<script src="/3d/app.js"></script>', '<script src="/sound.js"></script>\n<script src="/sea3d-reader.js"></script>\n<script src="/sea3d-ground.js"></script>\n<script src="/sea3d-light.js"></script>\n'
          '<script src="/3d/app.js"></script>'),
     ],
     "sea3d/reader.js": [
@@ -138,6 +152,17 @@ SAYS = {
         # It opens at Whitianga (until another place has been gone to: that is kept, as on the Pi)
         ("    sites = about.places || [];", '    sites = [["Whitianga", "Mercury Bay", 387600, 5926200, 15000, 0.35, 0.86],\n      '
          '...(about.places || []).filter(p => p[0] !== "Whitianga")];'),
+        # The ground by laser, and what lies on it (web/sea3d-ground.js). A place can say how high the ground is that is looked at; and at home, on land, the map doesn't go to you by itself
+        ("water: false, real: true }, kept.show);", "water: false, real: true, photo: true }, kept.show);"),
+        ('for (const k of ["lines", "reserve", "water", "real"]) view.show[k] = show[k];', 'for (const k of ["lines", "reserve", "water", "real", "photo"]) view.show[k] = show[k];'),
+        ('"places", "reserve", "water", "real"]) {', '"places", "reserve", "water", "real", "photo"]) {'),
+        ("z: -60, dist, yaw: p[5], tilt: p[6] };", "z: p[9] === undefined ? -60 : p[9], dist, yaw: p[5], tilt: p[6] };"),
+        ("const away = r => !r || unknown(r.kind)", "const away = r => !r || !!r.ground || unknown(r.kind)"),
+        ('else if (r.h > HIGH_WATER) parts.push(big(height, "above the sea"));', 'else if (r.h > HIGH_WATER) parts.push(big(height, r.ground === "water" ? "the water here, above the sea" : "above the sea"));'),
+        ('    labels = new Labels($("ink"), view);', '    labels = new Labels($("ink"), view);\n    Ground.start({ view, about, its, show, el, api, dirty });'),
+        ("        return j.map;", "        return { ...j.map, ground: j.ground };"),
+        ('$("place").textContent = its.title || "";', '$("place").textContent = [its.title, ...(its.v.includes("-") && its.ground ? its.ground.names : [])].filter(Boolean).join(" and ");'),
+        ('say("Loading the sea floor…", 60000);', 'say("Loading the map…", 60000);'),
     ],
     "pi_link.js": [
         ('name: "Tropo Pi"', 'name: "Tropo Tab"'),
