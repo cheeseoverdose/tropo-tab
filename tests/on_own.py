@@ -627,6 +627,7 @@ def system(d, package, browser=None):
     end = time.monotonic() + 420
     while time.monotonic() < end:
         time.sleep(2)
+        sh("input keyevent 224", check=False)               # (its screen may have gone off by itself, on so slow a tablet)
         w = re.sub(r".* u0 (\S+).*", r"\1", in_front() or "nothing yet")
         if w != last:
             last = w

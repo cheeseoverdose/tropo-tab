@@ -20,6 +20,7 @@ import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.View;
 import android.view.WindowInsets;
+import android.view.WindowManager;
 import android.widget.Button;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
@@ -85,6 +86,11 @@ public final class MainActivity extends Activity {
             return v.onApplyWindowInsets(in);
         });
         setContentView(all);
+        // The screen stays on while Tropo starts, which takes a minute or two the first time; its page says then whether it is to go on doing so (web/tab.js)
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        all.postDelayed(() -> {
+            if (!here) getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        }, 240000);
         PanelService.start(this);
         came(getIntent());
         look.run();

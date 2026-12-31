@@ -129,11 +129,6 @@ public final class Owner extends DeviceAdminReceiver {
         if (Build.VERSION.SDK_INT >= 30) step("location", () -> d.setLocationEnabled(me, true));
         else step("location", () -> d.setSecureSetting(me, Settings.Secure.LOCATION_MODE, "3"));
         if (!prefs(c).getBoolean(SET, false)) first(c, d, me);
-        // (until January 2027 it was five minutes; changed once, and after that it is as its page says)
-        if (Build.VERSION.SDK_INT >= 28 && !prefs(c).getBoolean(SLEEPS, false)) step("the screen", () -> {
-            d.setSystemSetting(me, Settings.System.SCREEN_OFF_TIMEOUT, "30000");
-            prefs(c).edit().putBoolean(SLEEPS, true).apply();
-        });
     }
 
     /** What is only its beginning: afterwards it is as its pages say */
@@ -222,6 +217,12 @@ public final class Owner extends DeviceAdminReceiver {
     /** Its page has come: it works */
     static void works(Context c) {
         SharedPreferences p = prefs(c);
+        // The screen goes off after half a minute from then on, not in the middle of a new tablet's first start. (Until January 2027 it was five minutes; changed
+        // once, and after that it is as its page says)
+        if (Build.VERSION.SDK_INT >= 28 && has(c) && !p.getBoolean(SLEEPS, false)) step("the screen", () -> {
+            policy(c).setSystemSetting(me(c), Settings.System.SCREEN_OFF_TIMEOUT, "30000");
+            p.edit().putBoolean(SLEEPS, true).apply();
+        });
         boolean rested = p.getBoolean(RESTING, false);
         if (p.getInt(STARTS, 0) == 0 && !rested) return;
         p.edit().remove(STARTS).remove(RESTING).commit();
