@@ -414,9 +414,13 @@ class Fields:
         key = self.place_name(kind, lat, lon)
         path = os.path.join(weather.FOLDER, "places", key + ".json")
         data = weather._kept(path, {}) or None
-        if weather.Weather.online() and not (data and 0 <= time.time() - data["at"] < PLACE_S) and time.monotonic() > self.rest.get(key, 0):
+        ask = weather.Weather.online() and not (data and 0 <= time.time() - data["at"] < PLACE_S) and time.monotonic() > self.rest.get(key, 0)
+        if ask:
             self._go(key, lambda: self.place_get(kind, lat, lon))
-        return {"data": data, "busy": key in self.going, "error": self.error.get(key)}
+        busy = key in self.going
+        if ask and not busy:                    # (it has come already)
+            data = weather._kept(path, {}) or data
+        return {"data": data, "busy": busy, "error": self.error.get(key)}
 
     # --- The algae ---
 

@@ -37,7 +37,7 @@ public final class PanelService extends Service {
     private static final int NOTE = 1, LOW = 2;
     private static final int LOW_PERCENT = 15;
     private static final long IDLE_MS = 15 * 60000L;
-    /** For the Kestrel DROP's readings the tablet wakes every so often, for so long: the bridge asks for one every 15 seconds. And for a T-Beam
+    /** For the Kestrel DROP's readings the tablet wakes every so often, for so long: the bridge asks for one every 15 seconds. And for a radio
      *  that is paired by Bluetooth, and away: whether it is back. One that has just gone is looked for so long before the tablet sleeps */
     private static final String WAKE = "tropo.tab.WAKE";
     private static final long READING_MS = 10 * 60000L, AWAKE_MS = 40000L, BACK_MS = 3 * 60000L;
@@ -49,7 +49,7 @@ public final class PanelService extends Service {
     private static volatile boolean on;
     /** Whether the page is on the screen; whether Python has something under way; whether the user wants it kept running;
      *  whether what answers on the cable is a LilyGO radio, on a USB cable and not a programming cable; whether a Kestrel DROP is about, or
-     *  a T-Beam is to be looked for (it wakes for either now and then); whether a T-Beam is connected by Bluetooth, which is as good as a cable */
+     *  a radio is to be looked for (it wakes for either now and then); whether a radio is connected by Bluetooth, which is as good as a cable */
     static volatile boolean visible;
     private static volatile boolean busy, stay, lily, drop, air;
     private static volatile String line = "";
@@ -94,7 +94,7 @@ public final class PanelService extends Service {
     }
 
     /** What the notification says (the cable, the radio), whether something is under way, whether it is to stay on, whether a
-     *  LilyGO radio is what is on the cable, whether a DROP is about or a T-Beam is to be looked for, whether that is there by Bluetooth */
+     *  LilyGO radio is what is on the cable, whether a DROP is about or a radio is to be looked for, whether that is there by Bluetooth */
     public static void state(String says, boolean isBusy, boolean toStay, boolean isLily, boolean isDrop, boolean isAir) {
         line = says == null ? "" : says;
         busy = isBusy;
@@ -253,7 +253,7 @@ public final class PanelService extends Service {
     }
 
     /** With its screen off the tablet sleeps, and the DROP's readings would stop with it: it wakes for the next one. What the
-     *  weather will do is told from hours of them (tropotab/foretell.py). A T-Beam that is away is looked for then too */
+     *  weather will do is told from hours of them (tropotab/foretell.py). A radio that is away is looked for then too */
     private void wake() {
         AlarmManager m = (AlarmManager) getSystemService(ALARM_SERVICE);
         if (m == null) return;

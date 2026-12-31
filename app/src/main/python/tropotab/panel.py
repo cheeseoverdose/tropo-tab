@@ -282,7 +282,7 @@ class Panel:
         def api_tab_set():
             j = request.get_json(force=True) or {}
             if any(k.startswith("air") for k in j):
-                raise ValueError("That is set in More > T-Beam by Bluetooth")          # (/api/tab/air)
+                raise ValueError("That is set in More > Radio by Bluetooth")           # (/api/tab/air)
             if "boot" in j:
                 droid.at_boot(bool(j.pop("boot")))
             if j:
@@ -333,7 +333,8 @@ class Panel:
 
         @app.route("/api/tab/air", methods=["GET", "POST"])
         def api_tab_air():
-            """A T-Beam without its cable; POST {"op": look | pair (with "address" and "code") | cable (paired with the one that is on it) | forget | set (with "on")}"""
+            """A LilyGO radio without its cable; POST {"op": look | pair (with "address" and "code") | cable (paired with the one that is on it) | use (one of the paired ones, by its
+            "address") | forget (that one, or the one in use) | set (with "on")}"""
             if request.method == "POST":
                 if self.door.known() != "app":
                     return jsonify(ok=False, error="Bluetooth is set on the tablet itself"), 403
@@ -346,11 +347,13 @@ class Panel:
                 elif op == "cable":
                     self.air.start(self.air.pair_by_cable)
                 elif op == "forget":
-                    self.air.forget()
+                    self.air.forget(str(j.get("address") or "") or None)
+                elif op == "use":
+                    self.air.use(str(j.get("address") or ""))
                 elif op == "set":
                     settings.put(air_on=bool(j.get("on")))
                 else:
-                    raise ValueError("op: look, pair, cable, forget or set")
+                    raise ValueError("op: look, pair, cable, use, forget or set")
             return ok(**self.air.view())
 
         @app.route("/tab/tiles/<any(sea, aerial):name>")
@@ -636,11 +639,11 @@ class Panel:
                     line = "A radio cable is plugged in. Open Tropo Tab to allow it"
                 elif st.get("state") in ("connected", "copying", "up to date"):
                     by = air.is_air(says.get("cable"))
-                    line, lily = "T-Beam connected by Bluetooth" if by else "Radio connected", bool((st.get("radio") or {}).get("lily"))
+                    line, lily = air.kind(settings.get("air_name")).replace("radio", "Radio") + " connected by Bluetooth" if by else "Radio connected", bool((st.get("radio") or {}).get("lily"))
                 elif cables:
                     line = "The radio isn't answering"
                 else:
-                    line = "Looking for the T-Beam by Bluetooth" if air.port() else "No radio connected" if not self.drop.about() else "Kestrel connected"
+                    line = "Looking for the %s by Bluetooth" % air.kind(settings.get("air_name")) if air.port() else "No radio connected" if not self.drop.about() else "Kestrel connected"
                 droid.panel_state(line, self.busy(), settings.get("stay"), lily, bool(self.drop.about() or air.port()), by)
             except Exception:
                 traceback.print_exc()

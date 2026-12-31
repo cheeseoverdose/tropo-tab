@@ -1,6 +1,7 @@
 # settings.py - what is set for the tablet itself (More > The tablet), in data/tab.json. The Pi's own settings are where the
 # Pi's programs keep them.
 
+import fcntl
 import json
 import os
 import threading
@@ -20,10 +21,11 @@ FIRST = {
     "track": False,         # ... a track kept of it, when it isn't the radio's
     "phone": False,         # a phone's GPS, or whatever sends NMEA over the Wi-Fi, listened to
     "phone_at": "",         # its address, when it has to be asked
-    "air": "",              # the T-Beam that is paired by Bluetooth (air.py): its address, its name, whether it is wanted, and when it was paired
+    "air": "",              # the LilyGO radio that is used by Bluetooth (air.py): its address, its name, whether it is wanted, and when it was paired
     "air_name": "",
     "air_on": True,
     "air_at": 0.0,
+    "airs": [],             # ... and all that are paired, that one with them: [address, name] each
     "snd_touch": True,      # the tablet's own sounds (web/tab-sound.js, Sfx.java): what is under the finger; what has come; warnings
     "snd_news": True,
     "snd_warn": True,
@@ -47,7 +49,8 @@ def get(name):
 
 
 def put(**new):
-    with _lock:
+    with _lock, open(FILE + ".lock", "w") as one:
+        fcntl.flock(one, fcntl.LOCK_EX)             # (the bridge is a process of its own, and sets something too: which radio is used by Bluetooth)
         v = all()
         for k, x in new.items():
             if k not in FIRST or type(x) is not type(FIRST[k]):

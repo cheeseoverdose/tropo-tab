@@ -45,7 +45,7 @@ import java.util.concurrent.TimeUnit;
 
 /**
  * Bluetooth LE, a step at a time: found, connected to, read, for the Kestrel DROP. tropotab/bluetooth.py makes of it the
- * few things of the bleak library that the Pi's bridge uses. Of a DROP it only ever reads. A T-Beam is found here too, and paired
+ * few things of the bleak library that the Pi's bridge uses. Of a DROP it only ever reads. A LilyGO radio is found here too, and paired
  * with; what goes between the two is BlePort's.
  */
 public final class Ble {
@@ -95,7 +95,7 @@ public final class Ble {
         }
     }
 
-    // --- Paired with a T-Beam (tropotab/air.py) ---------------------------------------------------------------------------------
+    // --- Paired with a LilyGO radio (tropotab/air.py) -----------------------------------------------------------------------------
 
     /** Paired with a device that shows a code, which is given here: Android would ask for it in a window of its own, which has no
      *  place where Tropo has the tablet to itself. IOException says why it didn't come to that within so many ms */
@@ -116,7 +116,7 @@ public final class Ble {
                 if (BluetoothDevice.ACTION_PAIRING_REQUEST.equals(i.getAction())) {
                     asked[0] = true;
                     boolean took = of.setPin(code.getBytes(StandardCharsets.UTF_8));
-                    Log.i("TropoTab", "The T-Beam's code was asked for (" + i.getIntExtra(BluetoothDevice.EXTRA_PAIRING_VARIANT, -1) + "): " + took);
+                    Log.i("TropoTab", "The radio's code was asked for (" + i.getIntExtra(BluetoothDevice.EXTRA_PAIRING_VARIANT, -1) + "): " + took);
                     if (isOrderedBroadcast()) abortBroadcast();
                 }
                 synchronized (lock) {
@@ -140,10 +140,10 @@ public final class Ble {
                     int s = d.getBondState();
                     if (s == BluetoothDevice.BOND_BONDED) return;
                     if (s == BluetoothDevice.BOND_BONDING) began = true;
-                    else if (began) throw new IOException(asked[0] ? "Wrong code. The T-Beam shows a new one now" :
-                            "The T-Beam didn't pair. Open its Bluetooth page and try again");
+                    else if (began) throw new IOException(asked[0] ? "Wrong code. The radio shows a new one now" :
+                            "The radio didn't pair. Open its Bluetooth page and try again");
                     long left = end - SystemClock.elapsedRealtime();
-                    if (left <= 0) throw new IOException("The T-Beam didn't answer. Check that it is on and near");
+                    if (left <= 0) throw new IOException("The radio didn't answer. Check that it is on and near");
                     try {
                         lock.wait(Math.min(left, 300));
                     } catch (InterruptedException e) {

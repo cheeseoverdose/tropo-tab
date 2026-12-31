@@ -191,7 +191,8 @@ class TestFields(unittest.TestCase):
     def test_a_place(self):
         """Three days back and seven ahead, of the air and of the sea; one serves for an hour, and stays for when there is no internet"""
         sky, f = self.sky, fields.Fields()
-        self.assertEqual(f.place("air", -36.83, 175.70), {"data": None, "busy": True, "error": None})
+        first = f.place("air", -36.83, 175.70)
+        self.assertEqual((first["error"], first["busy"]), (None, first["data"] is None), first)     # (on its way, or here already)
         self.assertTrue(until(lambda: f.place("air", -36.83, 175.70)["data"]))
         d = f.place("air", -36.84, 175.71)["data"]
         self.assertEqual((sky.places, len(d["press"]), d["from"], sorted(d)), (1, 241, int(time.time() // 3600 - 72) * 3600, sorted("at from lat lon speed way gust rain cloud press temp".split())))

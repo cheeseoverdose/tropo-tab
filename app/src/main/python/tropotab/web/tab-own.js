@@ -24,7 +24,7 @@
         <p class="note warn" id="ow-bad" hidden></p></div>
       <div class="card" id="ow-nearc"><h2>Networks nearby</h2><div id="ow-near"></div><p class="note" id="ow-none"></p></div>
       <div class="card" id="ow-farc"><h2>Saved, out of range</h2><div id="ow-far"></div></div>
-      <div class="card"><div class="check first"><span>Bluetooth<small>For the Kestrel and the T-Beam</small></span><input type="checkbox" id="ow-bt"></div></div>
+      <div class="card"><div class="check first"><span>Bluetooth<small>For the Kestrel, and a T-Beam or T-Deck</small></span><input type="checkbox" id="ow-bt"></div></div>
       <div class="card"><button class="wide" id="ow-more">More Wi-Fi settings</button>
         <p class="note">For hidden networks, networks with a user name, and hotspots.</p></div>`),
     page("disp", "Screen and sound", `

@@ -1,7 +1,7 @@
 # serialport.py - pyserial on a tablet: its Serial opens the programming cable through Android's USB (the app's UsbPort), and
 # its list of ports is the cables plugged in. The Pi's bridge, the panel's radio jobs and the firmware's own tools all use
 # pyserial's names, so they find the cable here as they do on the Pi. An address (rfc2217://, loop://) still opens as pyserial
-# opens it. With no cable in, a T-Beam that is paired by Bluetooth counts as one (air.py).
+# opens it. With no cable in, a radio that is paired by Bluetooth counts as one (air.py).
 
 import threading
 import time
@@ -32,7 +32,7 @@ class Serial(serialutil.SerialBase):
 
     _p, _bare = None, False
     drives = False                      # whoever opens it means those two lines: what puts firmware on a T-Display P4 (esp32.py)
-    _air, _looked = False, 0.0          # a T-Beam's Bluetooth, and when the cables were last looked at
+    _air, _looked = False, 0.0          # a radio's Bluetooth, and when the cables were last looked at
 
     def open(self):
         if self._port is None:

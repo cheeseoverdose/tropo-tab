@@ -147,7 +147,7 @@
       c.allowed ? "In use" : "", "good", c.allowed || !APP ? "" : "Allow", () => APP.askCable())) :
       [row("No radio cable is plugged in", a.has_usb_host === false ? "This tablet's USB port can't run a radio" : "", "", "")]);
     // What Android lets the app use: only what is missing has a button
-    const wants = [["location", "Location", "For the Kestrel, the T-Beam by Bluetooth, and the tablet's own GPS. It never leaves the tablet"],
+    const wants = [["location", "Location", "For the Kestrel, a radio by Bluetooth, and the tablet's own GPS. It never leaves the tablet"],
       ["microphone", "Microphone", "For voice memos, and to hear the radio through the headset jack"],
       ["camera", "Camera", "For taking pictures to send"], ["files", "Files", "To load maps from the memory card, and to save to Downloads"]];
     hid($("tab-may-card"), !APP || j.own && j.own.has && !n.bluetooth && Object.values(may).every(Boolean));

@@ -54,8 +54,8 @@ like this, and its updates, goes on after a setting made once on the tablet, Goo
 ## Which radio
 
 **With no radio attached there is nothing of one on the tablet:** no radio tools, no radio settings, no APRS or mail under Messages, no sending of
-pictures. What is left is what gets one attached, *T-Beam by Bluetooth* and *LilyGO firmware* under More. Plug a radio in, or let the T-Beam
-connect by Bluetooth, and all of its own comes back within seconds; it goes again 20 seconds after the plug is out, or a minute after Bluetooth has
+pictures. What is left is what gets one attached, *Radio by Bluetooth* and *LilyGO firmware* under More. Plug a radio in, or let the T-Beam or
+the T-Deck connect by Bluetooth, and all of its own comes back within seconds; it goes again 20 seconds after the plug is out, or a minute after Bluetooth has
 lost it. What came by radio is kept meanwhile: a line under Tropo Chat shows it, and what hasn't been read yet shows by itself.
 
 On the **Summary**, under the weather, is the radio that is attached, and a button for each one the tablet can go with, with what is inside it (with none
@@ -85,19 +85,21 @@ in with an ordinary USB cable through the same adapter, comes off either end fir
 charge its battery from it unless its page says so. It is on another band than the others here: it talks to its own kind, and to a
 T-Deck with the 868/915 MHz radio.
 
-**A T-Beam Supreme without its cable, by Bluetooth:** More > *T-Beam by Bluetooth* pairs the two, once: with the T-Beam on the cable by one press, else
-with the six digits that Menu > *Bluetooth* on the T-Beam shows. From then on they connect by themselves whenever the T-Beam is near and no
-cable is in, and the tablet does all that it does over the cable, but for new firmware and power. What goes between them is encrypted.
-With its screen off the tablet stays awake while it is connected, as it does for a cable; one that is away it looks for every ten
-minutes. The T-Beam needs Tropo Beam 1.62 or later (of 29 December 2026).
+**A T-Beam Supreme or a T-Deck without its cable, by Bluetooth:** More > *Radio by Bluetooth* pairs the two, once: with the radio on the cable by one
+press, else with the six digits that are on its own screen (on a T-Beam under Menu > *Bluetooth*, on a T-Deck under Settings > *Tablet or Pi* > *Pair a
+tablet*). From then on they connect by themselves whenever the radio is near and no cable is in, and the tablet does all that it does over
+the cable, but for new firmware and power. What goes between them is encrypted. Up to four can be paired, and one is used at a time: the
+one that was used last, or another of them when that one isn't about. With its screen off the tablet stays awake while it is connected,
+as it does for a cable; one that is away it looks for every ten minutes. A T-Beam needs Tropo Beam 1.62 or later (of 29 December 2026), a
+T-Deck Tropo Deck 1.77 or later (of 31 December 2026), and the T-Deck's is off until it is turned on there, which pairing does.
 
 **The T-Deck** needs [Tropo Deck](https://github.com/cheeseoverdose/tropo-deck/blob/main/docs/t-deck.md) on it, a version from 31
 December 2026 or later. LilyGO sells it with one of two radios inside, for 433 MHz or for 868 and 915 MHz, and nothing on it tells
 which: it asks once, on its own screen, and if nobody has answered there the tablet does, on the Summary and at the top of the T-Deck's
 page. With the 868/915 MHz radio it starts on 865 MHz, where a T-Beam Supreme is, and the two talk to each other; with the 433 MHz one
-it is on 70 cm with the DM-32UVs and the P4. It goes by its cable only, and charges its battery from the tablet, which nothing can tell
-it not to: if it comes and goes on the cable, charge it on a charger first. What comes over its link while it is off the cable waits
-there for the tablet.
+it is on 70 cm with the DM-32UVs and the P4. It goes by its cable or by Bluetooth, and charges its battery from the tablet, which nothing
+can tell it not to: if it comes and goes on the cable, charge it on a charger first. What comes over its link while no tablet is
+connected waits there for it.
 
 **The T-Display P4** needs [Tropo P4](https://github.com/cheeseoverdose/tropo-deck/blob/t-display-p4/docs/t-display-p4.md) on it, a
 version from 29 December 2026 or later. It has two USB-C sockets: the cable goes into the one farther from its headphone socket, which
@@ -370,7 +372,7 @@ What Linux gives the Pi, and Android doesn't, has a stand-in in `app/src/main/py
 | `/dev/ttyUSB0` | Android's USB host mode with usb-serial-for-android (`UsbPort.java`, `serialport.py`) |
 | nothing: the radio says where you are | the tablet's receiver, a phone's, and which of them it is (`Gps.java`, `position.py`, `web/tab-gps.js`) |
 | BlueZ, `bleak` | Android's Bluetooth LE behind the same calls (`Ble.java`, `bleak/`) |
-| nothing: a T-Beam has a cable | one without it, by Bluetooth, which the bridge opens as it does a cable (`BlePort.java`, `air.py`, `web/tab-air.js`) |
+| nothing: a T-Beam or a T-Deck has a cable | one without it, by Bluetooth, which the bridge opens as it does a cable (`BlePort.java`, `air.py`, `web/tab-air.js`) |
 | ALSA, `aplay`, `arecord` | `Sound.java`, `sound.py` |
 | nothing: a Pi makes no sounds of its own | the tablet's, kept out of a radio's cable (`Sfx.java`), for what is tapped (`web/sound.js`) and for what comes of it or by itself (`web/tab-sound.js`) |
 | `ffmpeg`, `c2enc`, `c2dec`, `pdftoppm` | Android's decoders and PDF pages, the filters and Codec 2 in C (`Media.java`, `cpp/tropotab.c`, `proc.py`) |
@@ -485,7 +487,7 @@ python3 tests/run_here.py --firmware ../tropo      # the page, at the address it
 | `tests/test_fields.py` | the same for the wind, the sea and the algae; and the sun and the moon against an almanac. `test_page.py` goes through the Weather tab itself with all of them: the colours, the arrows and the numbers are held against the weather that was pretended |
 | `tests/test_foretell.py` | what the Kestrel by itself says of the weather: each of its judgments from readings that mean that; the air's own daily tide, a DROP carried up a hill, gaps |
 | `tests/test_boards.py` | Tropo put on a T-Beam, a T-Deck and a T-Display P4: a pretend board with a flash, the first time, again, the wrong one, a cable that fails or is slow; the writing also by the ESP32-S3's and the ESP32-P4's own ROM, in Espressif's emulator |
-| `tests/test_air.py` | a T-Beam by Bluetooth, in Chrome with a pretend one: paired by one press and by its code, away and back, its cable in and out, off, forgotten |
+| `tests/test_air.py` | a T-Beam and a T-Deck by Bluetooth, in Chrome with pretend ones: paired by one press and by their codes, away and back, the cable in and out, off, forgotten; both of them paired, and the one that is about used |
 | `tests/test_unit.py` | the switch between the radios, in Chrome: each one's pages and no other's, plugged in, swapped and unplugged, nothing of a radio with none there, and a T-Beam Supreme's, a T-Deck's and a T-Display P4's settings and messages through the page |
 | `tests/on_device.py` | the app itself, on an emulator |
 | `tests/on_own.py` | Tropo with the tablet to itself, on an emulator; with `--os`, Tropo OS from its first start; with `--kestrel` and `--tbeam`, those two by the emulator's Bluetooth |
@@ -516,7 +518,7 @@ python3 tests/run_here.py --firmware ../tropo      # the page, at the address it
   Heard, a wrong code refused, paired, its settings read and changed, its track copied; its Bluetooth off and on, its power gone and back, with the screen off too.
 
 **Not yet**: its sounds on the real tablet, and with a radio's audio cable in its headset jack: what keeps them out of it was tried on a pretended Android (`tests/sfx`), which behaves as badly as Android might. Star fix under a real sky, and how long a look the SM-T380's cameras allow. The Weather tab's wind, sea, algae, satellite and ducting maps from the real services, which can't be reached from where this was written:
-they were built from what those say of themselves, and tried with pretend ones. Nor writing to a real radio (a codeplug, firmware), a real T-Beam Supreme (on the cable or by Bluetooth), T-Deck or T-Display P4, the headset jack or a real Kestrel.
+they were built from what those say of themselves, and tried with pretend ones. Nor writing to a real radio (a codeplug, firmware), a real T-Beam Supreme or T-Deck (on the cable or by Bluetooth), or T-Display P4, the headset jack or a real Kestrel.
 Back the codeplug up before the first one is written, and leave installing firmware to the Pi or RadioFoundry's web page
 until that has been tried.
 

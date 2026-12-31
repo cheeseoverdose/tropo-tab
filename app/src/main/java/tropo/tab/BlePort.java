@@ -15,9 +15,9 @@ import java.io.IOException;
 import java.util.UUID;
 
 /**
- * A T-Beam with no cable in, as if it were on one: its cable's bytes over a Bluetooth service of its own (the firmware's
+ * A LilyGO radio with no cable in, as if it were on one: its cable's bytes over a Bluetooth service of its own (the firmware's
  * docs/cable.md, "By Bluetooth"), read and written as UsbPort's are. The two have to be paired (Ble.pair): what goes between
- * them is encrypted, and the T-Beam gives nothing to who isn't. Python's side of it is tropotab/serialport.py, as for a cable.
+ * them is encrypted, and the radio gives nothing to who isn't. Python's side of it is tropotab/serialport.py, as for a cable.
  */
 public final class BlePort extends BluetoothGattCallback {
     static final UUID SERVICE = UUID.fromString("383d0001-7ca6-4489-9efd-34e225a795d0");
@@ -25,7 +25,7 @@ public final class BlePort extends BluetoothGattCallback {
     private static final UUID FROM = UUID.fromString("383d0003-7ca6-4489-9efd-34e225a795d0");
     private static final UUID WANTED = UUID.fromString("00002902-0000-1000-8000-00805f9b34fb");
     private static final int KEEP = 1 << 16;    // what waits to be read at most: the oldest goes
-    private static final int MOST = 495;        // in one packet: as the T-Beam's own (its main/cable_ble.c)
+    private static final int MOST = 495;        // in one packet: as the radio's own (its main/cable_ble.c)
 
     private final Object lock = new Object();
     private final byte[] ring = new byte[KEEP];
@@ -40,13 +40,13 @@ public final class BlePort extends BluetoothGattCallback {
     private BlePort() {
     }
 
-    /** The paired T-Beam with that address, connected to within so many ms. IOException says why it can't be */
+    /** The paired radio with that address, connected to within so many ms. IOException says why it can't be */
     public static BlePort open(Context c, String address, int ms) throws IOException {
         BluetoothAdapter a = Ble.adapter(c);
         if (a == null) throw new IOException("This tablet has no Bluetooth");
         if (!a.isEnabled()) throw new IOException("Bluetooth is off");
         BluetoothDevice d = a.getRemoteDevice(address);
-        if (d.getBondState() != BluetoothDevice.BOND_BONDED) throw new IOException("The T-Beam isn't paired with the tablet any more");
+        if (d.getBondState() != BluetoothDevice.BOND_BONDED) throw new IOException("The radio isn't paired with the tablet any more");
         long end = SystemClock.elapsedRealtime() + ms;
         IOException why = null;
         // (Android's first try fails now and then for no reason that it gives: once more)
@@ -73,26 +73,26 @@ public final class BlePort extends BluetoothGattCallback {
                 throw new IOException(e.getMessage());
             }
             if (gatt == null) throw new IOException("Android didn't connect");
-            waitFor(end, "The T-Beam is out of range");
+            waitFor(end, "The radio is out of range");
             up = true;
             gatt.requestConnectionPriority(BluetoothGatt.CONNECTION_PRIORITY_HIGH);
             ask(gatt.requestMtu(517), Math.min(end, SystemClock.elapsedRealtime() + 3000), null);   // (smaller packets do too)
-            ask(gatt.discoverServices(), end, "The T-Beam's Bluetooth didn't answer");
+            ask(gatt.discoverServices(), end, "The radio's Bluetooth didn't answer");
             BluetoothGattService s = gatt.getService(SERVICE);
             if (s == null) {
                 // Android keeps what a device had to offer, and a new firmware may have more
                 forgetServices();
-                ask(gatt.discoverServices(), end, "The T-Beam's Bluetooth didn't answer");
+                ask(gatt.discoverServices(), end, "The radio's Bluetooth didn't answer");
                 s = gatt.getService(SERVICE);
             }
             BluetoothGattCharacteristic from = s == null ? null : s.getCharacteristic(FROM);
             to = s == null ? null : s.getCharacteristic(TO);
             BluetoothGattDescriptor w = from == null ? null : from.getDescriptor(WANTED);
-            if (to == null || w == null) throw new IOException("The T-Beam's firmware needs an update for Bluetooth");
+            if (to == null || w == null) throw new IOException("The radio's firmware needs an update for Bluetooth");
             gatt.setCharacteristicNotification(from, true);
             wanted(w);
             // This is the first thing that takes the keys of the two: Android encrypts, and asks again by itself
-            ask(gatt.writeDescriptor(w), end, "The T-Beam doesn't know the tablet any more. Pair them again");
+            ask(gatt.writeDescriptor(w), end, "The radio doesn't know the tablet any more. Pair them again");
         }
     }
 
@@ -152,7 +152,7 @@ public final class BlePort extends BluetoothGattCallback {
         }
         synchronized (lock) {
             status = s == 0 ? -1 : s;
-            error = "The T-Beam went out of range or was switched off";
+            error = "The radio went out of range or was switched off";
             lock.notifyAll();
         }
     }

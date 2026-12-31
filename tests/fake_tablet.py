@@ -124,7 +124,7 @@ class _Port:
 
 
 class _AirPort(_Port):
-    """A T-Beam by Bluetooth: tablet.json's "air" has those that are about, each on a pseudo-terminal"""
+    """A LilyGO radio by Bluetooth: tablet.json's "air" has those that are about, each on a pseudo-terminal"""
 
     def __init__(self, t):
         self.address = t["address"]
@@ -132,7 +132,7 @@ class _AirPort(_Port):
 
     def _more(self):
         if not any(t["address"] == self.address and not t.get("away") for t in _given().get("air", [])):
-            raise OSError("The T-Beam went out of range or was switched off")
+            raise OSError("The radio went out of range or was switched off")
         try:
             self.buf += os.read(self.fd, 65536)
         except BlockingIOError:
@@ -154,9 +154,9 @@ def ble_pair(address, code, ms):
     _bonds([a for a in _bonds() if a != address])
     time.sleep(0.5)
     if t is None:
-        raise OSError("The T-Beam didn't answer: is it on, and near?")
+        raise OSError("The radio didn't answer. Check that it is on and near")
     if code != t.get("code"):
-        raise OSError("Wrong code. The T-Beam shows a new one now")
+        raise OSError("Wrong code. The radio shows a new one now")
     _bonds(_bonds() + [address])
 
 
@@ -172,10 +172,10 @@ def usb_open(name, baud, bits, stop, parity, dtr=True, rts=True):
     if name.startswith("ble:"):
         t = next((t for t in _given().get("air", []) if t["address"] == name[4:] and not t.get("away")), None)
         if not ble_paired(name[4:]):
-            raise OSError("The T-Beam isn't paired with the tablet any more")
+            raise OSError("The radio isn't paired with the tablet any more")
         if t is None:
             time.sleep(1)
-            raise OSError("The T-Beam is out of range")
+            raise OSError("The radio is out of range")
         return _AirPort(t)
     if not any(u["name"] == name and u["allowed"] for u in usb_list()):
         raise OSError("The cable isn't plugged in")

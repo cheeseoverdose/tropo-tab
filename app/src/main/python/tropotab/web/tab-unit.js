@@ -1,6 +1,6 @@
 // tab-unit.js - which radio the page is for: the card at the top of the Summary, a button for each unit with the radio that is
 // inside it. Auto goes by what is attached, by its cable or by Bluetooth. With nothing attached all that is a radio's is hidden,
-// its settings, its tools and its part of the other pages, but for what gets one attached (a T-Beam by Bluetooth, LilyGO's
+// its settings, its tools and its part of the other pages, but for what gets one attached (a radio by Bluetooth, LilyGO's
 // firmware) and what is new and not read yet; the card is a row that opens then. Each unit has its own pages and settings. One
 // that is picked shows without being there, until a radio has been unplugged or Tropo starts anew; All shows everything, always,
 // and is kept on the tablet. What the pages say of the link and of the radio follows it too (the page's own KIND). It comes
@@ -28,7 +28,7 @@
   const PARTS = [["#cam-sstv, #cam-dmr", "d"], ["#cam-tlk, #cam-mail, #cam-sheetp, #u-mail, #g-linkcard", "dl"], ["#tab-bylink", "l"], [() => [up("rx-on", ".card")], "d"], [() => [up("rx-grid", ".card")], "dt"],
     [() => [up("u-radio", "a"), up("u-pkton", "label"), up("cam-z", "p"), up("cam-ask", ".card"), ...two("w-cable"), ...two("tab-jack")], "dl"], ["#tab-nopics", "t"]];
   const shows = (whose, kind) => kind === "all" ? whose !== "t" : whose.includes(kind === "dm32" ? "d" : kind === "lily" ? "l" : "t");
-  // One that has just gone counts for so much longer: a plug that is moved, a radio that starts, a T-Beam at the edge of its range
+  // One that has just gone counts for so much longer: a plug that is moved, a radio that starts, one at the edge of its range by Bluetooth
   const GRACE = { cable: 20000, air: 60000 };
 
   let unit = "auto", told = null, mine = 0, here = null, hereT = 0, byAir = false, shown = null;       // told: what the tablet's settings have, auto or all
@@ -84,10 +84,10 @@
       if (id !== "auto") txt(b.lastChild, there && inside || of(id).radio);
     }
     txt(box.firstChild.lastChild, on ? on.name : "whichever is attached");
-    const air = /^ble:/.test(j.bridge.cable || ""), how = air ? " is connected by Bluetooth." : " is connected.";          // (a T-Beam without its cable: tab-air.js)
+    const air = /^ble:/.test(j.bridge.cable || ""), how = air ? " is connected by Bluetooth." : " is connected.";          // (without its cable: tab-air.js)
     const other = on && u && on.id !== u.id ? " The " + on.name + how + " What you send goes through it." : "", silent = ((j.bridge || {}).gps || {}).state === "no answer";
     txt($("tab-unit-note"), unit === "auto" ? on ? "The " + on.name + how : silent ? "A cable is plugged in, but no radio answers on it. Is it switched on? If it doesn't run Tropo yet, or only an old one, pick it here, then install the newest under More." :
-      "No radio is attached. Its pages and settings show when you plug one in, or when your T-Beam connects by Bluetooth. Pick one to see them without it." :
+      "No radio is attached. Its pages and settings show when you plug one in, or when your T-Beam or T-Deck connects by Bluetooth. Pick one to see them without it." :
       unit === "all" ? "Every radio's pages and settings are shown, attached or not." : other ? "Showing the " + u.name + "'s pages." + other :
       on ? "Connected" + (air ? " by Bluetooth." : ".") : "It isn't attached. Its pages show until you pick Auto." + (u.how || ""));
     // It wants to be told something before anything else, as a T-Deck which radio is inside it: the top of its own page asks that
