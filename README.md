@@ -192,7 +192,7 @@ its chip that look like stars are told from them by staying where they are while
 | **Wind** | how strong it blows, in colours with their legend in knots and in km/h, and which way, by arrows all over the map: now, and hour by hour for five days; gusts too | the European weather centre's forecast, by way of [Open-Meteo](https://open-meteo.com/) (CC BY 4.0) |
 | **Sea** | a map of the swell (its height, where it comes from, the interval), of the chop, of the current and where it goes, of the water's temperature: five days of each; and of how much algae is in the water, with how clear it is | Météo-France's and others' forecasts by way of [Open-Meteo](https://open-meteo.com/); the algae from [NOAA CoastWatch](https://coastwatch.noaa.gov/)'s satellites |
 | **Tides** | the next high and low, the sea's height now and through the day ahead (a finger on the curve reads it off), springs or neaps; dawn, sunrise, sunset and dusk, the moon, and the highs and lows of any day | worked out on the tablet with no internet, for 269 places round New Zealand, from LINZ's tide tables (87 of them, 1.4 minutes and 3.3 cm off those on the whole) and its Nautical Almanac of 2026-27; sun and moon to a minute or two. Not for navigation |
-| **Rain** | **Radar**: rain over Coromandel and the Bay of Plenty, the North Island or New Zealand, over a simple map: the last two hours and an hour ahead, moving smoothly. **Satellite**: cloud over the same, the last three hours, every half hour, by day and by night | MetService's radars, by way of [RainViewer](https://www.rainviewer.com/), and the way on from there worked out on the tablet; Japan's Himawari, by NASA's [GIBS](https://www.earthdata.nasa.gov/gibs) |
+| **Rain** | **Radar**: rain over Coromandel and the Bay of Plenty, the North Island or New Zealand, over a simple map: the last two hours and an hour ahead, moving smoothly. **Satellite**: cloud over the same, the last three hours, every half hour, by day and by night | MetService's radars, by way of [RainViewer](https://www.rainviewer.com/), carried on from there on the tablet with [Open-Meteo](https://open-meteo.com/)'s wind; Japan's Himawari, by NASA's [GIBS](https://www.earthdata.nasa.gov/gibs) |
 | **Solar** | storms of the sun's, now and for three days ahead, with what they do to GPS and to HF radio. Not shown until it is switched on | [NOAA's Space Weather Prediction Center](https://www.swpc.noaa.gov/) |
 | **Ducting** | how far VHF and UHF may carry, in forecast maps for six days and the past week's; a tap on the map is the next one. Not shown, and not fetched, until it is switched on | William R. Hepburn's [DX Info Centre](https://www.dxinfocentre.com/tropo_aus.html) |
 | **Kestrel** | what the DROP by itself says of the weather to come: a headline, rain, wind, how sure it is and why; its readings now and of the last 24 hours; and the connection to it, to stop for the Kestrel's own app | the DROP, by the tablet's Bluetooth: no internet |
@@ -236,13 +236,15 @@ screen off the tablet wakes for a reading every ten minutes, for as long as the 
 best by a DROP that hangs outside in the shade. One that is carried up or down a hill is found out by how fast the pressure goes, and that is left out of it.
 
 **What the radar shows is not all seen by a radar**, and it says so of every moment. MetService's radars look every 7½ minutes, but it
-gives others a free picture only about once an hour. The tablet finds out which of RainViewer's times, one every ten minutes, bring something
-new: those are the real ones, dots under the slider. From one to the next it works out which way the rain went, and carries it along;
-that is called filled in. After the last one it goes on that way, for two hours at the most and one hour from now: a prediction, good for a
+gives others a free picture only about once an hour, a quarter of an hour after it was taken. The tablet finds out which of RainViewer's times, one every ten minutes,
+bring something new: those are the real ones, dots under the slider, at the time when they were taken. From one to the next it carries the rain along with the
+wind that the forecast has some 1.5 to 3 km up (850 and 700 hPa, from [Open-Meteo](https://open-meteo.com/)), a little faster or slower where the pictures say so; that is called filled in.
+After the last one it goes on with the wind of the next hour, for two hours at the most and one hour from now: a prediction, good for a
 front that moves on, but it can't know of showers that form or die away. For the latest there is a button to MetService's own site.
-On real radar pictures an hour apart, from Australia, the Netherlands, Switzerland and Finland (the example data of
-[pySTEPS](https://github.com/pySTEPS/pysteps-data)), rain was put in its right place half-way half as often again as by fading one into
-the other; and carrying it on beat leaving it where it was, for an hour and a half.
+
+That was held against MetService's own pictures on its site, one every 7½ minutes, on 31 December 2026, a day of showers in a westerly. A real one lies within 2 km of theirs. Between two
+of them the rain was within 2 km of where it was, and half an hour after the last one within 4 km. Tropo used to look for the way in the pictures alone, and there it was up to 30 km out: an hour
+apart they have few showers in common, and what looks alike in them sent the rain north one hour and east the next.
 
 With a key from [Rainbow Weather](https://developer.rainbow.ai/) the map shows their prediction from now on instead, four hours of it, from
 radar and satellite. A free account has 10,000 calls a month; a view of it takes 72, and is fetched anew at most every 25 minutes while it is open.

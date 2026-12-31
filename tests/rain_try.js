@@ -46,14 +46,14 @@ const w = 720, h = 520, off = (a, b) => { let s = 0, n = 0; for (let i = 0; i < 
   const q = W.softer(t, w, h, 10); assert.deepStrictEqual([q.w, q.h, q.a.length], [180, 130, 23400]); close(q.a.reduce((a, b) => a + b) * 16 / t.reduce((a, b) => a + b), 1, 0.05, "softer keeps the rain");
 }
 
-// Which pictures are new: one an hour, shown six times; the country missing from some; ten-minute ones; and since when the first has been there
+// Which pictures are new: one an hour, shown six times, and a quarter of an hour old when it came; the country missing from some; ten-minute ones; and since when the first has been there
 {
   const pic = (s, n = 5000) => { const a = new Uint8Array(20000); let k = s; for (let i = 0; i < n; i++) { k = (k * 1103515245 + 12345) & 0x7fffffff; a[k % 20000] = 40 + k % 100; } return a; }, dry = new Uint8Array(20000);
   const is = (f, want) => { const r = W.kinds(Array.from({ length: 13 }, (_, i) => { const a = f(i); return { t: 1e9 + 600 * i, a: [a], n: a.filter(Boolean).length }; })); assert.strictEqual(r.of.map(g => (g.t - 1e9) / 60 + "x" + g.all.length).join(" ") + " every " + r.every / 60, want); }, hour = i => Math.floor((i + 4) / 6);
-  is(i => pic(1 + hour(i)), "-40x2 20x6 80x5 every 60"); is(i => i % 6 === 4 ? dry : pic(1 + hour(i)), "-40x2 20x5 80x4 every 60"); is(i => (i + 4) % 6 > 1 ? dry : pic(1 + hour(i)), "-40x1 20x2 80x2 100x2 every 60");
-  is(i => pic(1 + i), Array.from({ length: 13 }, (_, i) => i * 10 + "x1").join(" ") + " every 10"); is(i => dry, "0x13 every 0"); is(i => i === 12 ? dry : pic(1 + hour(i)), "-40x2 20x6 80x4 every 60");
-  is(i => { const a = pic(1 + hour(i)); for (let k = i; k < 20000; k += 1200) a[k] = 41 + i; return a; }, "-40x2 20x6 80x5 every 60");
-  is(i => i < 6 ? pic(1 + i, 60) : dry, "0x1 10x1 20x1 30x1 40x1 50x1 60x7 every 10"); is(i => pic(i < 7 ? 1 : 2), "0x7 70x6 every 70"); assert.deepStrictEqual(W.kinds([]), { of: [], every: 0 });
+  is(i => pic(1 + hour(i)), "-55x2 5x6 65x5 every 60"); is(i => i % 6 === 4 ? dry : pic(1 + hour(i)), "-55x2 5x5 65x4 every 60"); is(i => (i + 4) % 6 > 1 ? dry : pic(1 + hour(i)), "-55x1 5x2 65x2 85x2 every 60");
+  is(i => pic(1 + i), Array.from({ length: 13 }, (_, i) => i * 10 + "x1").join(" ") + " every 10"); is(i => dry, "0x13 every 0"); is(i => i === 12 ? dry : pic(1 + hour(i)), "-55x2 5x6 65x4 every 60");
+  is(i => { const a = pic(1 + hour(i)); for (let k = i; k < 20000; k += 1200) a[k] = 41 + i; return a; }, "-55x2 5x6 65x5 every 60");
+  is(i => i < 6 ? pic(1 + i, 60) : dry, "0x1 10x1 20x1 30x1 40x1 50x1 60x7 every 10"); is(i => pic(i < 7 ? 1 : 2), "-15x7 55x6 every 70"); assert.deepStrictEqual(W.kinds([]), { of: [], every: 0 });
 }
 
 // Which way it went: carried, turned, ten minutes and an hour apart; half-way there it is what it was, much nearer than one fading into the other
@@ -69,4 +69,32 @@ for (const [dx, dy, turn, s, most] of [[12, 5, 0, 600, 0.4], [-9, -14, 0, 600, 0
 }
 { const A = W.cells(rain(w, h, 0, 0), w, h, 8), F = W.movement(A, A, 3.9, 3600), D = W.cells(new Uint8Array(w * h), w, h, 8), G = W.movement(D, D, 3.9, 3600), H = W.movement(A, D, 3.9, 600);
   assert(F.u.every(x => Math.abs(x) < 0.9) && F.v.every(x => Math.abs(x) < 0.9) && F.u.reduce((a, b) => a + Math.abs(b), 0) < 0.08 * F.u.length, "what stands still"); for (const f of [G, H]) assert(f.u.every(Number.isFinite) && Math.max(...f.u.map(Math.abs)) < 8, "none at all"); }
+// With the wind, an hour apart, on a day when most showers have gone by then and others have formed: carried as the forecast says, and as much faster or slower as all of it went; the
+// pictures by themselves say something else each time. And two of a quarter of an hour: there each part goes its own way as well
+{
+  const v7 = { z: 7, x: [125, 127], y: [77, 78], box: [174.4, -38.65, 178.8, -35.95] }, g = W.ground(v7), w = g.w, h = g.h, km = g.km, k = 1 / 3600 / km, box = [160.2, -47.9, 179.9, -30.5];
+  const air = (E, N) => ({ from: 0, box, nx: 7, ny: 7, u: Array.from({ length: 18 }, () => new Array(49).fill(E)), v: Array.from({ length: 18 }, () => new Array(49).fill(N)) });
+  // How far that is, in cells of eight dots; between two hours, and past the last one
+  const P = W.carried(air(45, -5), g, 3600, 7200), mid = Math.floor(P.u.length / 2 + g.w / 16); close(P.u[mid] * 8 * km, 45, 0.8, "to the east in an hour"); close(P.v[mid] * 8 * km, 5, 0.2, "and to the south");
+  const two = air(0, 0); two.u[3].fill(40); two.u[4].fill(60); close(W.carried(two, g, 3 * 3600, 4 * 3600).u[mid] * 8 * km, 50, 0.9, "from one hour to the next"); close(W.carried(two, g, 90 * 3600, 91 * 3600).u[mid], 0, 1e-6, "after the last");
+  const east = air(0, 0); for (const r of east.u) for (let i = 0; i < 49; i++) r[i] = 10 * (i % 7); const e = W.carried(east, g, 0, 3600), W8 = g.w / 8; for (const x of [5, 80, 150]) close(e.u[40 * W8 + x] * 8 * km, 10 * (((g.x + 8 * x + 4) / 65536 * 360 - 180 - box[0]) / (box[2] - box[0]) * 6), 1, "from place to place");
+  const north = air(0, 0); for (const r of north.u) for (let i = 0; i < 49; i++) r[i] = 10 * Math.floor(i / 7); const o = W.carried(north, g, 0, 3600), lat = y => Math.atan(Math.sinh(Math.PI * (1 - 2 * (g.y + 8 * y + 4) / 65536))) * 180 / Math.PI;
+  for (const y of [5, 60, 100]) close(o.u[y * W8 + 70] * 8 * 40075 * Math.cos(lat(y) * Math.PI / 180) / 65536, 10 * (box[3] - lat(y)) / (box[3] - box[1]) * 6, 0.05, "from north to south");
+  // Showers: { x, y, how large, from when to when }; where they are at a time (hours), as they go E km/h to the east and N to the north
+  const day = (n, lasts) => Array.from({ length: n }, () => { const t = dice(5, -1); return [dice(w * 1.4, -w * 0.4), dice(h * 1.1, -h * 0.1), dice(14, 4), t, t + dice(lasts, lasts / 3)]; });
+  const sky = (l, t, E, N) => { const o = new Uint8Array(w * h); for (const [x0, y0, r, a, b] of l) { if (t < a || t > b) continue; const x = x0 + E * t / km, y = y0 - N * t / km, q = r * Math.sin(Math.PI * (t - a) / (b - a)) ** 0.5; if (!(q > 1)) continue;
+    for (let j = Math.max(0, Math.ceil(y - q)); j < Math.min(h, y + q); j++) for (let i = Math.max(0, Math.ceil(x - q)); i < Math.min(w, x + q); i++) { const d = Math.hypot(i - x, j - y) / q; if (d < 1) o[j * w + i] = Math.max(o[j * w + i], 60 + 90 * (1 - d)); } } return o; };
+  const mean = a => a.reduce((x, y) => x + y) / a.length * 8 * km, off = []; let own = 0;
+  for (let turn = 0; turn < 5; turn++) { const l = day(900, 0.8), A = W.cells(sky(l, 1, 43, -5), w, h, 8), B = W.cells(sky(l, 2, 43, -5), w, h, 8), F = W.along(A, B, 8 * km, 3600, W.carried(air(46, -3), g, 3600, 7200)); off.push(Math.hypot(mean(F.u) - 43, mean(F.v) - 5));
+    const M = W.movement(A, B, 8 * km, 3600); own = Math.max(own, Math.hypot(M.g[0] * 8 * km - 43, M.g[1] * 8 * km - 5)); }
+  assert(Math.max(...off) < 6, "showers that come and go, with the wind: " + off.map(x => x.toFixed(1))); assert(own > 25, "and by themselves: " + own);
+  // A band of rain that goes slower than the wind and stays what it is: the pictures have their say
+  { const l = day(260, 60).map(x => [x[0], x[1], x[2] * 1.5, -40, 40]), F = W.along(W.cells(sky(l, 1, 38, 6), w, h, 8), W.cells(sky(l, 2, 38, 6), w, h, 8), 8 * km, 3600, W.carried(air(48, 0), g, 3600, 7200)); close(mean(F.u), 38, 3.5, "a band, to the east"); close(-mean(F.v), 6, 3.5, "a band, to the north");
+    close(F.more[0] * 8 * km, -10, 4, "on top of the wind"); }
+  // Ten minutes apart, where the lower half of the sky goes faster than the wind has it: 64 km/h, not 40
+  { const l = day(700, 60).map(x => [x[0], x[1], x[2], -40, 40]), halves = (up, low) => { const o = sky(l, up, 40, 0); o.set(sky(l, low, 40, 0).subarray((h >> 1) * w), (h >> 1) * w); return W.cells(o, w, h, 8); };
+    const F = W.along(halves(1, 1), halves(1 + 1 / 6, 1 + 1.6 / 6), 8 * km, 600, W.carried(air(44, 0), g, 3600, 4200)), row = y => { let s = 0; for (let x = 20; x < W8 - 20; x++) s += F.u[y * W8 + x]; return s / (W8 - 40) * 8 * km * 6; };
+    close(row(20), 40, 7, "the upper half"); close(row(h / 8 - 20), 64, 10, "the lower half"); }
+  const still = W.along(W.cells(new Uint8Array(w * h), w, h, 8), W.cells(new Uint8Array(w * h), w, h, 8), 8 * km, 3600, P); assert(still.more.every(x => x === 0) && still.u.every((x, i) => x === P.u[i]), "no rain at all: the wind");
+}
 console.log("fine");

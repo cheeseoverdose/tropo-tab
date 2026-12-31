@@ -409,7 +409,9 @@ class TestPage(Pages):
                 pg.screenshot(path=os.path.join(os.environ["KEEP"], "rain-%s.png" % name), full_page=True)
         s = pg.evaluate("tropoRain.state()")
         now = time.time() // 600 * 600
-        self.assertEqual([round((p["t"] - now) / 60) for p in s["list"]], [-140, -80, -20], s)
+        # (the newest came twenty minutes ago, and was a quarter of an hour old by then)
+        self.assertEqual([round((p["t"] - now) / 60) for p in s["list"]], [-155, -95, -35], s)
+        self.assertEqual(len([a for a in sky.asked if "hPa" in a]), 1)
         self.assertEqual((s["every"], s["pics"], s["moves"], s["playing"]), (3600, 3, 2, True))
         self.assertEqual(len([a for a in sky.asked if a.startswith("/v2/radar/")]), 13 + 3 * 6)         # (small ones, and a view's for each new one)
         self.assertTrue(all(a.endswith("/2/0_0.png") for a in sky.asked if a.startswith("/v2/radar/")))
@@ -424,7 +426,7 @@ class TestPage(Pages):
         # Where it was, is and will be, and what that is called. (now is up to ten minutes later than the newest of RainViewer's times)
         late = (time.time() - now) / 60
         wet = lambda c: self.hot(c) or c[2] > 150 and c[2] - c[0] > 60                                                     # noqa: E731
-        for m, called in ((-20 - late, "radar picture"), (-50, "filled in"), (-65, "filled in"), (0, "filled in"), (30, "prediction"), (55, "prediction")):
+        for m, called in ((-35 - late, "radar picture"), (-50, "filled in"), (-65, "filled in"), (0, "filled in"), (30, "prediction"), (55, "prediction")):
             clock, kind = to(m)
             self.assertEqual(kind, called, (m, clock))
             self.assertTrue(heavy(*self.shower(m + late, up=0.07 if m > 0 else 0), least=self.hot if m <= 0 else wet), m)       # (the further ahead the softer)
@@ -444,7 +446,7 @@ class TestPage(Pages):
         pg.evaluate("t => tropoRain.to(t)", s["list"][2]["t"])
         im = Image.open(io.BytesIO(pg.locator("#wx-rad .sky-map").screenshot())).convert("RGB")
         y = lambda d: math.asinh(math.tan(math.radians(d)))                                                             # noqa: E731
-        la, lo = self.shower(-20, 0)
+        la, lo = self.shower(-35, 0)
         row = [im.getpixel((x, int((y(-35.95) - y(la)) / (y(-35.95) - y(-38.65)) * im.height))) for x in range(int((lo - 0.24 - 174.4) / 4.4 * im.width), int((lo - 174.4) / 4.4 * im.width))]
         self.assertGreater(sum(1 for a, b in zip(row, row[1:]) if max(abs(a[i] - b[i]) for i in range(3)) < 4) / len(row), 0.3, row)
         self.assertGreater(len(set(row)), 5)

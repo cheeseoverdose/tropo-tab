@@ -4,6 +4,7 @@
 # worked out in the page (web/sunmoon.js), against an almanac. How it looks and works in a browser is in test_page.py.
 
 import json
+import math
 import os
 import re
 import shutil
@@ -217,6 +218,34 @@ class TestFields(unittest.TestCase):
         with mock.patch("tropotab.fields.os.listdir", return_value=there + ["gone.json", "sea_-36.60_176.05.json.part"]):
             f.place_get("air", -47.0, 168.0)
         self.assertTrue(f.place("air", -47.0, 168.0)["data"])
+
+    def test_the_wind_aloft(self):
+        """What carries the rain: one question for all of New Zealand, which serves for hours; the two heights' mean, to the east and to the north; the old one for as long as
+        it has this hour in it, when there is none to be had; and else it is said that there is none"""
+        with mock.patch.object(fields.weather.Weather, "online", staticmethod(lambda: False)):
+            self.assertEqual(fields.Fields().aloft(), {"error": "no wind yet"})
+        f = fields.Fields()
+        a = f.aloft()
+        self.assertEqual((a["nx"], a["ny"], a["box"], self.sky.places, len(self.sky.asked)), (7, 7, fields.MAPS["z"][0], 49, 1))
+        self.assertEqual((a["from"] % 3600, len(a["u"]), len(a["v"]), {len(r) for r in a["u"] + a["v"]}), (0, 18, 18, {49}))
+        self.assertTrue(a["from"] <= time.time() - 5.9 * 3600 and time.time() < a["from"] + 17 * 3600)
+        for row, la in ((0, -30.5), (3, -39.2), (6, -47.9)):
+            for i in (0, 6):
+                self.assertAlmostEqual(a["u"][5][7 * row + i], pretend_weather.GOES[1] * 111.32 * math.cos(math.radians(la)), delta=0.6)
+                self.assertAlmostEqual(a["v"][5][7 * row + i], pretend_weather.GOES[0] * 110.95, delta=0.6)
+        f.aloft()
+        self.assertEqual(fields.Fields().aloft(), {k: v if k != "box" else list(v) for k, v in a.items()})      # (kept over a start)
+        self.assertEqual(len(self.sky.asked), 1)
+        f.up["at"] -= 4 * 3600
+        self.sky.enough = "Hourly"
+        self.assertEqual(f.aloft(), a)
+        self.assertEqual(f.aloft(), a)
+        self.assertEqual((len(self.sky.asked), f.error["aloft"]), (2, "Open-Meteo has given as much as it does in an hour"))
+        f.up["from"] -= 86400
+        self.assertEqual(f.aloft(), {"error": "Open-Meteo has given as much as it does in an hour"})
+        self.sky.enough = None
+        f.rest.clear()
+        self.assertEqual(f.aloft()["u"], a["u"])
 
     def test_the_algae(self):
         """The newest day, of all three maps; the other server when the first has none; and an answer that is another"""

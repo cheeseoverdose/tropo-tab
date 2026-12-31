@@ -1,7 +1,7 @@
 // tab-rain.js - the rain radar (Weather > Radar), sharp and smooth, and carried on ahead.
 //
 // web/rain-worker.js makes heights of rain out of RainViewer's tiles, and works out which way the rain went from one picture to the
-// next. Here the graphics chip draws them, anew for every time asked for: between two pictures each of them is carried along that way, as far
+// next, by the forecast's wind at the height of the clouds. Here the graphics chip draws them, anew for every time asked for: between two pictures each of them is carried along that way, as far
 // as it is due, and the one passes into the other; at the time of a real picture it is that picture and nothing else. What colour a dot
 // is, is decided last, so every edge is as sharp as the screen. After the last picture the rain is carried on as it was going, up to an hour
 // ahead of now; or, with a key of the tablet's own, Rainbow Weather's prediction is shown there, four hours of it. Which times are real,
@@ -69,7 +69,7 @@
       <form id="rn-form"><input type="text" id="rn-in" placeholder="Paste your key here" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Rainbow Weather key"><button class="primary">Save</button></form>
       <div class="btns"><button id="rn-get">Get a free key</button><button id="rn-out">Remove the key</button></div></div>`);
   const fold = T.about("About the radar", ""), gaps = fold.querySelector("p");
-  fold.firstChild.append(note("The darker area is out of the radars' reach."), note("New Zealand's radars look every 7½ minutes, but MetService shares a free picture only about once an hour. For the very latest, open its site and choose the rain radar."));
+  fold.firstChild.append(note("The darker area is out of the radars' reach."), note("New Zealand's radars look every 7½ minutes, but MetService shares a free picture only about once an hour, and it gets here 15 minutes later. For the very latest, open its site and choose the rain radar."));
   C.box.append(how, latest, card, fold, T.RADAR_BY());
 
   let sets = {}, at = null, playing = !matchMedia("(prefers-reduced-motion: reduce)").matches, G = null, worker = null, asks = 0, job = null, t2 = null, tFree = null, raf = 0, was = 0, rest = 0, held = false, J = null, plain = false;
@@ -125,7 +125,7 @@
       txt(C.label, !some ? "–" : Math.abs(t - now()) < 90 && !real ? "Now" : clockAt(real ? real.t : Math.round(t / 300) * 300)); txt(kind, is); cls(kind, later ? "later" : ""); if (C.slide.getAttribute("aria-valuetext") !== C.label.textContent + ", " + is) C.slide.setAttribute("aria-valuetext", C.label.textContent + ", " + is); hid(tag, !(some && later));
     } else { txt(C.label, "–"); txt(kind, ""); hid(tag, true); }
     const text = !T.online() && !some ? T.offline("The radar needs the internet.") : s.fault && !some ? s.fault + ". Trying again in a minute." : !some ? "Loading…" :
-      !T.online() ? "You are offline. The newest is from " + ago(now() - S.upTo) + "." : s.old && now() - s.old > 600 && !s.fault ? "From " + ago(now() - s.old) + ". Getting the newest…" : now() - S.upTo > 5400 && s.done ? "No newer picture since " + said(S.upTo) : n && !s.done ? "Loading " + n + " more…" : s.fault ? s.fault : S.dry ? "No rain on the radar at " + clockAt(S.upTo) : "";
+      !T.online() ? "You are offline. The newest is from " + ago(now() - S.upTo) + "." : s.old && now() - s.old > 600 && !s.fault ? "From " + ago(now() - s.old) + ". Getting the newest…" : now() - S.upTo > 6300 && s.done ? "No newer picture since " + said(S.upTo) : n && !s.done ? "Loading " + n + " more…" : s.fault ? s.fault : S.dry ? "No rain on the radar at " + clockAt(S.upTo) : "";
     txt(C.say, text); hid(C.say, !text);
   }
   const marks = (s, S) => [S.a, S.b, Math.floor(now() / 60), ...s.list.map(p => p.k + (s.pics.has(p.k) ? "+" : ""))].join();
@@ -137,7 +137,7 @@
     line.lastChild.replaceChildren(...to); line.style.setProperty("--now", left(n));
     const e = Math.round(s.every / 60), own = !s.list.some(p => !p.real), some = goesOn(s);
     txt(how, "The dots are real radar pictures" + (e >= 10 && reals(s).length > 1 ? ", about " + (e >= 55 && e <= 65 ? "an hour" : e + " minutes") + " apart here" : "") + ". Tap the map to stop or play it.");
-    txt(gaps, "Between the pictures Tropo works out how the rain moved. " + (!own ? "Everything after now is Rainbow Weather's prediction, up to four hours of it." :
+    txt(gaps, "Between the pictures Tropo moves the rain with the forecast's wind at cloud height. " + (!own ? "Everything after now is Rainbow Weather's prediction, up to four hours of it." :
       some ? "After the last picture it moves the rain on for up to an hour. That is a guess: it is good for a front, but showers can form or fade." : ""));
   }
 
@@ -180,7 +180,7 @@
       for (const [k, p] of s.pics) if (!has.has(k)) { free(p); s.pics.delete(k); p.most.forEach((n, i) => { s.most[i] -= n; }); }
       for (const [k, p] of s.moves) if (k.split(">").some(x => !has.has(x))) { free(p); s.moves.delete(k); }
     } else if (m.pic) { if (s.pics.has(m.pic)) return; const p = { a: m.a, soft: m.soft, most: m.most, dry: !m.most.some((n, z) => z > 9 && n > 3) }; up(s, p); s.pics.set(m.pic, p); m.most.forEach((n, i) => { s.most[i] += n; }); s.levels = levels(s); }
-    else if (m.move) { const p = { m: m.a, on: m.on, w: m.w, h: m.h }; up(s, p); s.moves.set(m.move, p); }
+    else if (m.move) { const p = { m: m.a, on: m.on, w: m.w, h: m.h, led: m.led }; free(s.moves.get(m.move) || {}); up(s, p); s.moves.set(m.move, p); }
     else if (m.ahead) { if (J) J.rainbow.say = m.ahead; keyCard(); }
   }
   // Into the graphics chip's memory (once more, too, when that was lost)
@@ -205,7 +205,7 @@
     try {
       J = await T.RADAR.list(); if (job !== me) return;
       if (!quiet) { C.cover(); keyCard(); }
-      worker.postMessage({ n: me.n, host: J.host, frames: J.frames, ahead: !quiet && J.ahead || null, view: Object.assign({ name: v, box: T.VIEWS[v].box }, FINE[v]), have: { pics: [...s.pics.keys()], moves: [...s.moves.keys()] } });
+      worker.postMessage({ n: me.n, host: J.host, frames: J.frames, ahead: !quiet && J.ahead || null, view: Object.assign({ name: v, box: T.VIEWS[v].box }, FINE[v]), have: { pics: [...s.pics.keys()], moves: [...s.moves].filter(([, p]) => p.led).map(([k]) => k) } });
     } catch (e) { if (job !== me) return; job = null; s.fault = e.message; paint(); }
   }
   const look = () => { clearTimeout(t2); if (T.live() !== "rad" || plain) return;

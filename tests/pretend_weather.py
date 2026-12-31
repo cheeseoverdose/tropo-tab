@@ -107,6 +107,13 @@ def sea(when, la, lo):
             "ocean_current_velocity": 0.4 + 1.6 * abs(tide), "ocean_current_direction": (125 + 9 * (la + 37) + (180 if tide < 0 else 0)) % 360, "sea_surface_temperature": 19.5 + 1.2 * (la + 37.5) + 0.2 * (lo - 176)}
 
 
+def aloft(when, la, lo):
+    """... and of the wind at the height of the clouds, which carries the showers: as they go, with one half of it slower and the other faster"""
+    u, v = GOES[1] * 111.32 * math.cos(math.radians(la)), GOES[0] * 110.95
+    way = (math.degrees(math.atan2(u, v)) + 180) % 360
+    return {"wind_%s_%dhPa" % (what, l): math.hypot(u, v) * k if what == "speed" else way for l, k in ((850, 0.8), (700, 1.2)) for what in ("speed", "direction")}
+
+
 def air(when, la, lo):
     """... and its forecast of the air"""
     s, d, g = wind(when, la, lo)
@@ -114,7 +121,7 @@ def air(when, la, lo):
             "pressure_msl": 1012.5 + 9 * math.cos((when + 14) / 26), "temperature_2m": 19 + 4 * math.sin(2 * math.pi * (when - 4) / 24)}
 
 
-UNITS = {"wind_speed_10m": "km/h", "wind_direction_10m": "°", "wind_gusts_10m": "km/h", "precipitation": "mm", "cloud_cover": "%", "pressure_msl": "hPa", "temperature_2m": "°C",
+UNITS = {**{"wind_%s_%dhPa" % (what, l): unit for what, unit in (("speed", "km/h"), ("direction", "°")) for l in (850, 700)}, "wind_speed_10m": "km/h", "wind_direction_10m": "°", "wind_gusts_10m": "km/h", "precipitation": "mm", "cloud_cover": "%", "pressure_msl": "hPa", "temperature_2m": "°C",
          "swell_wave_height": "m", "swell_wave_direction": "°", "swell_wave_period": "s", "wind_wave_height": "m", "wind_wave_direction": "°", "wind_wave_period": "s",
          "ocean_current_velocity": "km/h", "ocean_current_direction": "°", "sea_surface_temperature": "°C"}
 
@@ -129,7 +136,8 @@ class Sky:
         self.storm, self.now_g, self.made, self.down = (), "0", "v20261228", set()
         self.changed = None                     # which maps are others than the day before's: None, all of them
         self.blank = 0                          # so many of the satellite's newest pictures are black
-        self.every, self.new = 3600, 1200       # so many seconds between the radars' pictures, and since the newest of them
+        self.every, self.new = 3600, 1200       # so many seconds between the radars' pictures, and since the newest of them came
+        self.old = 900                          # how old a picture is when it comes, where it is one an hour
         self.gone = ()                          # so many times before the newest one the country is missing from
         self.key, self.used = "a-key-of-mine-123", 0            # Rainbow Weather's; what was asked with it
         self.free = 10000                       # and how much it gives for nothing
@@ -196,11 +204,11 @@ class Sky:
             past = [{"time": t - 600 * k, "path": "/v2/radar/%x" % (t - 600 * k)} for k in range(12, -1, -1)]
             return r.say(json.dumps({"version": "2.0", "generated": t, "host": self.at, "radar": {"past": past}}).encode(), "application/json")
         m = re.fullmatch(r"/v2/radar/(\w+)/512/(\d+)/(\d+)/(\d+)/2/(0_0|1_1)\.png", p)
-        if m:                                   # WHEN is now; and New Zealand's rain is the same until the radars' next picture
+        if m:                                   # WHEN is now; and New Zealand's rain is the same until the radars' next picture comes
             t, now = int(m[1], 16), time.time() // 600 * 600
             made = now - self.new
             made -= max(0, -(-(made - t) // self.every)) * self.every
-            im = rain((made - now) / 3600, int(m[2]), int(m[3]), int(m[4]), 512, lambda k: SHADE.get(k, (0, 0, 0, 0)))
+            im = rain((made - (self.old if self.every >= 3000 else 0) - now) / 3600, int(m[2]), int(m[3]), int(m[4]), 512, lambda k: SHADE.get(k, (0, 0, 0, 0)))
             if (now - t) // 600 in self.gone:
                 im = Image.new("RGBA", (512, 512))
             return r.say(self.file(im), "image/png", **({} if self.foreign else {"Access_Control_Allow_Origin": "https://elsewhere.example"}))
@@ -313,7 +321,8 @@ class Sky:
             return no("Parameter 'latitude' and 'longitude' must have the same number of elements")
         if q.get("models", "") not in (("",) if wet else self.models):
             return no("Data corrupted at path ''. Cannot initialize MultiDomains from invalid String value %s." % q["models"])
-        if set(what) - set((sea if wet else air)(0, -37, 177)) or q["timeformat"] != "unixtime" or q.get("cell_selection", "sea") not in ("sea", "nearest"):
+        of = sea if wet else aloft if all(w.endswith("hPa") for w in what) else air
+        if set(what) - set(of(0, -37, 177)) or q["timeformat"] != "unixtime" or q.get("cell_selection", "sea") not in ("sea", "nearest"):
             return no("Data corrupted at path ''. Cannot initialize ForecastVariable from invalid String value.")
         now = time.monotonic()
         self.lately = [(t, n_) for t, n_ in self.lately if now - t < self.minute[1]]
@@ -327,7 +336,7 @@ class Sky:
         self.lately.append((now, len(la)))
         t0, out = int(time.time() // 3600 * 3600) - 3600 * back, []
         for i, (a, o) in enumerate(zip(la, lo)):
-            rows = [(sea if wet else air)((t0 + 3600 * h - time.time()) / 3600, a, o) for h in range(back + n)]
+            rows = [of((t0 + 3600 * h - time.time()) / 3600, a, o) for h in range(back + n)]
             hours = {k: [None if dry[i] or k == "wind_gusts_10m" and not self.gusts else round(v[k], 0 if k.endswith("direction") or "direction" in k else 2 if "height" in k else 1) for v in rows] for k in what}
             out.append(dict({"location_id": i} if i else {}, latitude=round(a, 2), longitude=round(o, 2), generationtime_ms=0.1, utc_offset_seconds=0, timezone="GMT",
                             timezone_abbreviation="GMT", elevation=0.0, hourly_units=dict({"time": "unixtime"}, **{k: UNITS[k] for k in what}),

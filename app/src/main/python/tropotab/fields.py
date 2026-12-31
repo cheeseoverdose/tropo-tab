@@ -5,6 +5,7 @@
 #                maps. The wind is the European weather centre's; the sea's the weather services' that Open-Meteo holds for the best
 #   a place      the same of one place, with rain, cloud and air pressure: three days back, for what has stirred the water up and which way the
 #                pressure goes, and seven ahead
+#   aloft        the wind at the height of the clouds, which carries the rain: web/rain-worker.js moves the radar's pictures with it
 #   algae        how much of it there is in the water, as satellites see its green: NOAA CoastWatch's daily map, the clouds' gaps in it filled
 #                from the days about it (public). How clear the water is follows from that (web/tab-sea.js)
 #
@@ -14,6 +15,7 @@
 
 import calendar
 import json
+import math
 import os
 import threading
 import time
@@ -45,6 +47,10 @@ KINDS = {"wind": (FORECAST, OF_WIND, "speed way", "ecmwf_ifs", 3 * 3600, 6 * 360
 PLACES = {"air": (FORECAST, OF_AIR, "ecmwf_ifs"), "sea": (MARINE, OF_SEA, "")}
 BEFORE, AHEAD, PLACE_S, PLACES_KEPT = 72, 169, 3600, 60     # hours of a place back and ahead; how long that serves; how many are kept
 GRID = 0.05                                                 # one place's serves for so many degrees round it
+# The wind aloft: a coarse net over all of New Zealand's map, for up there it changes little from one place to the next; the mean of these two heights
+# (850 hPa is some 1.5 km up, 700 some 3), hour by hour from so many ago to so many ahead, and how long that serves
+ALOFT, LEVELS, ALOFT_BEFORE, ALOFT_AHEAD, ALOFT_S = (MAPS["z"][0], 7, 7), (850, 700), 6, 12, 3 * 3600
+OF_ALOFT = tuple(("wind_%s_%dhPa" % (what, l), "%s%d" % (name, l), unit) for l in LEVELS for what, name, unit in (("speed", "speed", "km/h"), ("direction", "way", "°")))
 ALGAE_S = 12 * 3600
 COARSE = {"n": 1, "i": 1, "z": 3}                           # of the satellite's squares of 9 km every so many
 
@@ -181,6 +187,7 @@ class Fields:
         self.on, self.seen = {}, {}             # which map of each kind is looked at, and when it last was
         self.asked, self.rest, self.error = -1e9, {}, {}
         self.going, self.wet, self.lately = set(), {}, []       # what is being fetched; ...; [when, how many places] were asked for in the last minute
+        self.up, self.upping = weather._kept(os.path.join(weather.FOLDER, "aloft.json"), {}), threading.Lock()
 
     def _go(self, name, f):
         with self.lock:
@@ -338,6 +345,32 @@ class Fields:
             self.look(kind)
         return {"maps": {k: self.index["%s-%s" % (kind, k)] for k in MAPS if self.index.get("%s-%s" % (kind, k)) and os.path.exists(self.file(kind, k))},
                 "busy": kind in self.going, "error": self.error.get(kind), "best": self.index.get("model " + kind) == ""}
+
+    # --- The wind aloft ---
+
+    def aloft(self):
+        """{"from": its first hour, "box", "nx", "ny", "u" and "v": [[km/h to the east, and to the north, at each place] for each hour]}, row by row from the
+        north, each from the west. The one that is here as long as it serves; else it is asked for now, and whoever asks waits. {"error"} where there is none for this hour"""
+        with self.upping:
+            now = time.time()
+            if weather.Weather.online() and not 0 <= now - self.up.get("at", 0) < ALOFT_S and time.monotonic() > self.rest.get("aloft", 0):
+                (w, s, e, n), nx, ny = ALOFT
+                places = [(n - (n - s) * j / (ny - 1), w + (e - w) * i / (nx - 1)) for j in range(ny) for i in range(nx)]
+                try:
+                    more = {"past_hours": str(ALOFT_BEFORE), "forecast_hours": str(ALOFT_AHEAD), "wind_speed_unit": "kmh"}
+                    t, rows = rows_of(self._ask(KINDS["wind"][0], OF_ALOFT, places, more, "aloft"), OF_ALOFT, " ".join(k for _, k, _ in OF_ALOFT))
+
+                    def part(f):                # (a wind is called by where it comes from)
+                        return [[round(-sum(rows["speed%d" % l][h][i] * f(math.radians(rows["way%d" % l][h][i])) for l in LEVELS) / len(LEVELS), 1) for i in range(len(places))]
+                                for h in range(len(rows["way%d" % LEVELS[0]]))]
+                    self.up = {"at": int(now), "from": t, "box": ALOFT[0], "nx": nx, "ny": ny, "u": part(math.sin), "v": part(math.cos)}
+                    weather._keep(os.path.join(weather.FOLDER, "aloft.json"), json.dumps(self.up, separators=(",", ":")).encode())
+                    self.error.pop("aloft", None)
+                except (WeatherError, KeyError, TypeError, ValueError, AttributeError, IndexError) as e_:
+                    self._wrong("aloft", e_)
+            if self.up and self.up["from"] - 3600 <= now <= self.up["from"] + 3600 * len(self.up["u"]):
+                return {k: self.up[k] for k in ("from", "box", "nx", "ny", "u", "v")}
+            return {"error": self.error.get("aloft") or "no wind yet"}
 
     # --- One place ---
 

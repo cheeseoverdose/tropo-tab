@@ -407,6 +407,8 @@ class Panel:
                 return ok(**w.satellite(request.args.get("kind", "ir")))
             if part in ("wind", "sea", "algae") and request.args.get("map", "n") in fields.MAPS:
                 return ok(**self.fields.view(part, request.args.get("map", "n")))
+            if part == "aloft":                     # (the radar's worker asks: the wind that carries the rain)
+                return ok(**self.fields.aloft())
             if part == "place" and request.args.get("kind") in fields.PLACES:
                 lat, lon = (float(request.args.get(k, "nan")) for k in ("lat", "lon"))
                 if not (-60 < lat < -20 and 150 < lon <= 180):

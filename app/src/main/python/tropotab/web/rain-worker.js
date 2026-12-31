@@ -4,8 +4,8 @@
 //            was (dBZ), and the squares into one smooth height of rain: the page draws the edges of its colours out of that at its
 //            own dots, as sharp as the screen, where a picture made larger has only its own blur
 //   smooth   a picture comes every ten minutes, but for New Zealand it is mostly the same one again for an hour. The ones with
-//            something new are told from those that only come again, and from one to the next it is worked out which way the rain
-//            went, everywhere: the page carries it along that way between them, and for a while on from the last
+//            something new are told from those that only come again, and from one to the next the rain is carried along with the
+//            wind that the forecast has at the height of the clouds; and for a while on from the last
 //   ahead    with a key of the tablet's own, Rainbow Weather's prediction: pictures like any other, of times to come
 //
 // Heights of rain are kept in 8 bits, a quarter of a dBZ each, from 0. tests/rain_try.js has all of it but the fetching run in node.
@@ -90,9 +90,11 @@ function softer(f, w, h, s) {
 // --- Which pictures are pictures of their own -----------------------------------------------------------------------------------------
 // l: small tiles of each of RainViewer's times, oldest first: { t, a: [each one's heights], n: how many dots have rain }. The same picture often
 // comes six times until the radars' next is there, and now and then the whole country is missing from one. Gives { of, every }: of, the
-// ones with something new, { t, all: [every time it came] }, where t is when it came first; every, how many seconds are usually between
+// ones with something new, { t, all: [every time it came] }, where t is when it was taken; every, how many seconds are usually between.
+// That is when it came first; but the picture an hour that New Zealand's come in is a quarter of an hour old by then (held against
+// MetService's own on 31 December 2026: 13:05's, 14:05's and 15:05's came as 13:20's, 14:20's and 15:20's, and lay within 2 km of theirs)
 function kinds(l) {
-  const HOUR = 4200, much = 300;
+  const HOUR = 4200, LATE = 900, much = 300;
   // Missing: next to nothing in it, where the one before and the one after it are full of rain (for the newest, the one before alone)
   const near = (i, d) => { for (let j = i + d; l[j] && Math.abs(l[j].t - l[i].t) <= HOUR; j += d) if (l[j].n >= much) return l[j].n; return 0; };
   const there = l.filter((p, i) => { const a = near(i, -1), b = near(i, 1), m = i === l.length - 1 ? a : i === 0 ? b : Math.min(a, b); return !(m >= much && p.n < m * 0.04); });
@@ -105,7 +107,8 @@ function kinds(l) {
   if (!every && of.length === 2) { const m = Math.max(of[1].t - of[0].t, last - of[1].t); every = m >= 1200 ? Math.max(3600, m) : m || 600; }
   // The first one was there before the first time here: it is as much older than the second as they are apart
   if (of.length > 1 && every) of[0].t = Math.min(of[0].t, of[1].t - every);
-  return { of: of.map(({ t, all }) => ({ t, all })), every };
+  const late = every >= 3000 ? LATE : 0;
+  return { of: of.map(({ t, all }) => ({ t: t - late, all })), every };
 }
 
 // --- Which way the rain went -----------------------------------------------------------------------------------------------------------
@@ -188,7 +191,8 @@ function settle(M, w, h, g, turns = 50) {
   return { u, v };
 }
 // From A to B, pictures in cells of km kilometres: { w, h, u, v }, how many cells each goes, as where it is half-way. s: seconds between the
-// two; others: [A, B] of what came before and after, as long apart. Nothing goes faster than 120 km/h
+// two; others: [A, B] of what came before and after, as long apart. Nothing goes faster than 120 km/h. By the pictures alone: for two that
+// are near in time, where the forecast's wind isn't to be had
 function movement(A, B, km, s, others = []) {
   let a = A, b = B, k = km, ot = others; const coarse = km < 5.5 && Math.min(A.w, A.h) >= 48, r = x => Math.max(1, Math.round(x / k)), sh = p => shapes(p, r(40));
   if (coarse) { a = half(A); b = half(B); k = 2 * km; ot = others.map(p => p.map(half)); }
@@ -207,6 +211,49 @@ function drift(F) {
   const n = F.w * F.h, u = new Float32Array(n), v = new Float32Array(n);
   for (let y = 0, i = 0; y < F.h; y++) for (let x = 0; x < F.w; x++, i++) { u[i] = level(F.u, F.w, F.h, x - F.u[i] / 2, y - F.v[i] / 2); v[i] = level(F.v, F.w, F.h, x - F.u[i] / 2, y - F.v[i] / 2); }
   return { w: F.w, h: F.h, u, v };
+}
+
+// --- With the wind -----------------------------------------------------------------------------------------------------------------------
+// On a day of showers two pictures an hour apart have little in common: most of what was there has gone, and others have formed. What looks
+// alike in them says nothing of the way they went (on 31 December 2026, over a day of MetService's own pictures, the search above sent
+// them north at 53 km/h once, and down to the south-east the hour before, when they went east all day). Rain goes with the wind some 1.5 to
+// 3 km up, and the forecast has that, right to a few km/h all of that day: fields.py's aloft(), { from, box, nx, ny, u, v }, by the hour, km/h to the
+// east and to the north. How far it takes each cell of the ground g between two times, in cells: { u, v }
+function carried(wind, g, t0, t1) {
+  const w = g.w / Q, h = g.h / Q, N = SIZE * 2 ** g.z, [W, S, E, T] = wind.box, { nx, ny } = wind, u = new Float32Array(w * h), v = new Float32Array(w * h), end = wind.u.length - 1;
+  const at = Math.max(0, Math.min(end, ((t0 + t1) / 2 - wind.from) / 3600)), a = Math.floor(at), b = Math.min(end, a + 1), f = at - a;
+  for (let y = 0, i = 0; y < h; y++) {
+    const la = Math.atan(Math.sinh(Math.PI * (1 - 2 * (g.y + (y + 0.5) * Q) / N))), Y = (T - la * 180 / Math.PI) / (T - S) * (ny - 1), k = (t1 - t0) / 3600 * N / (40075 * Math.cos(la) * Q);
+    for (let x = 0; x < w; x++, i++) {
+      const X = ((g.x + (x + 0.5) * Q) / N * 360 - 180 - W) / (E - W) * (nx - 1), of = r => level(r[a], nx, ny, X, Y) * (1 - f) + level(r[b], nx, ny, X, Y) * f;
+      u[i] = of(wind.u) * k; v[i] = -of(wind.v) * k;
+    }
+  }
+  return { u, v };
+}
+// How much farther than that, or less far, all of it went together: the one movement, up to R cells, that makes the pairs most alike; far: how much more alike it has to make them for
+// being R away. pairs: [A, B, how much it counts], each carried to half-way already
+function together(pairs, R, far) {
+  const S = 2 * R + 1, all = new Float32Array(S * S), of = pairs.map(([a, b, k]) => { let s = 1e-6; for (let i = 0; i < a.a.length; i++) s += (a.a[i] ** 2 + b.a[i] ** 2) / 2; return { a: halves(a, 1), b: halves(b, -1), k, s, w: a.w, h: a.h }; });
+  let top = R * S + R;
+  for (let y = -R; y <= R; y++) for (let x = -R; x <= R; x++) {
+    let s = -far * (x * x + y * y) / (R * R || 1); const mx = x >> 1, my = y >> 1, k = (x & 1) + 2 * (y & 1), y0 = Math.max(my, -my), x0 = Math.max(mx, -mx);
+    for (const p of of) { const A = p.a[k], B = p.b[k]; let q = 0; for (let b = y0; b < p.h - y0; b++) { const i = (b - my) * p.w - mx, j = (b + my) * p.w + mx; for (let a = x0; a < p.w - x0; a++) q += A[i + a] * B[j + a]; } s += p.k * q / p.s; }
+    all[(y + R) * S + x + R] = s;
+  }
+  for (let i = 0; i < all.length; i++) if (all[i] > all[top]) top = i;
+  const x = top % S, y = Math.floor(top / S), part = (a, b) => { const c = a + b - 2 * all[top]; return c < -1e-9 ? Math.max(-0.5, Math.min(0.5, (a - b) / (2 * c))) : 0; };
+  return [x - R + (x && x < S - 1 ? part(all[top - 1], all[top + 1]) : 0), y - R + (y && y < S - 1 ? part(all[top - S], all[top + S]) : 0)];
+}
+// From A to B, s seconds apart, with that wind: { w, h, u, v }, and more, the [u, v] that all of it went on top of the wind. others: [A, B, their wind] of what came before
+// or after, as long apart. Two that are near in time do have the same showers in them: there each part is looked for by itself as well
+const NEAR = 1500;
+function along(A, B, km, s, P, others = []) {
+  const { w, h } = A, r = x => Math.max(1, Math.round(x / km)), way = (a, b, u, v) => [moved(shapes(a, r(40)), u, v, -0.5), moved(shapes(b, r(40)), u, v, 0.5)];
+  const R = Math.max(1, Math.ceil(18 * s / 3600 / km)), more = together([[...way(A, B, P.u, P.v), 1], ...others.map(([a, b, p]) => [...way(a, b, p.u, p.v), 0.5])], R, 0.4);
+  const u = P.u.map(a => a + more[0]), v = P.v.map(a => a + more[1]); if (s > NEAR) return { w, h, u, v, more };
+  const F = settle(search([[...way(A, B, u, v), 1]], 2, 2, r(16), r(40), 1, 0.05), w, h, [0, 0]);
+  return { w, h, u: u.map((a, i) => a + F.u[i]), v: v.map((a, i) => a + F.v[i]), more };
 }
 
 // --- The ground it is worked out for ---------------------------------------------------------------------------------------------------
@@ -239,6 +286,15 @@ function next(l) {
 }
 const inLine = (l, left, run) => new Promise((done, not) => { l.wait.push({ left, run, done, not }); next(l); });
 const LEFT = new Error("left"), fault = (text, code) => Object.assign(new Error(text), { code });
+// The forecast's wind at the height of the clouds, which the tablet's own program has; null where it isn't to be had
+let aloft = null, aloftAt = -1e9;
+async function windAloft() {
+  if (aloft && performance.now() - aloftAt < 18e5) return aloft;
+  const stop = new AbortController(), slow = setTimeout(() => stop.abort(), 20000);
+  try { const r = await fetch("/api/tab/weather/aloft", { signal: stop.signal }), j = await r.json(); if (r.ok && j.u && j.u.length && j.v.length === j.u.length) { aloft = j; aloftAt = performance.now(); } }
+  catch (e) { /* the one there was, or none */ } finally { clearTimeout(slow); }
+  return aloft;
+}
 let easel = null, way = 0;              // way: 1, tiles from RainViewer itself; 2, through the tablet, where theirs aren't for a page to look into
 async function dots(url) {              // a picture's dots, 32 bits each: { p, size }
   const stop = new AbortController(), slow = setTimeout(() => stop.abort(), 25000);
@@ -267,8 +323,8 @@ async function rainTile(q, t, path, z, x, y, left) {
 
 // --- What was worked out before ----------------------------------------------------------------------------------------------------------
 // All that the page has been given of a view, kept in the browser part's own store: the next time there is something to look at at once, and only what is new
-// has to be fetched and worked on. book: by view, { list (the message), pics: key -> { a, soft, most }, moves: key -> { a, on, w, h } }
-const book = new Map(), KEPT = 1;
+// has to be fetched and worked on. book: by view, { list (the message), pics: key -> { a, soft, most }, moves: key -> { a, on, w, h, led } }
+const book = new Map(), KEPT = 2;
 const base = () => new Promise((ok, no) => { const r = indexedDB.open("tropo-rain", 1); r.onupgradeneeded = () => r.result.createObjectStore("views"); r.onsuccess = () => ok(r.result); r.onerror = r.onblocked = () => no(r.error); });
 const within = async (how, f) => { const b = await base(); try { return await new Promise((ok, no) => { const r = f(b.transaction("views", how).objectStore("views")); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); }); } finally { b.close(); } };
 async function keep(name) {
@@ -294,7 +350,8 @@ async function before({ kept: view }) {
 // { kept: a view }: what was worked out of it before (before()). Then
 // { n, host, frames: [[t, path]...], view: { name, z, x, y, box, tell: [[z, x, y]...] }, ahead: { at, steps } or null, have: { pics, moves } }.
 // It gets { n, list } first, and then each { n, pic } and { n, move } it hasn't yet, as they come, and { n, done } or { n, fault } at the end.
-// Another n, or a message without frames, and what was under way for the one before is left
+// Another n, or a message without frames, and what was under way for the one before is left. A move says whether it was led by the wind: one that wasn't is
+// not among those that the page has, and is worked out again when there is some
 let asked = 0; const seen = new Map(), store = new Map();       // small tiles by place and time; cells of pictures by view and time
 // The tiles that tell one time's picture from another's, put together: { t, a, n, odd }
 const put = (t, l) => ({ t, a: l.map(s => s.a), n: l.reduce((s, x) => s + x.n, 0), odd: l.reduce((s, x) => s + x.odd, 0) });
@@ -312,6 +369,7 @@ function earlier(tell, start) {
 async function answer(q) {
   const left = () => asked !== q.n, say = (m, own) => postMessage(Object.assign({ n: q.n }, m), own || []);
   try {
+    let air; const wind = windAloft().then(w => { air = w; });
     const g = ground(q.view), path = new Map(q.frames), start = q.frames[0][0], frames = q.frames.slice().reverse(), told = []; let wrong = null;
     if (!store.has(q.view.name)) store.set(q.view.name, new Map());
     if (!book.has(q.view.name)) book.set(q.view.name, { list: null, pics: new Map(), moves: new Map() });
@@ -355,22 +413,28 @@ async function answer(q) {
       if (p.real && p.t === last.t) { m.soft = softer(a, g.w, g.h, 5 / g.km); own.push(m.soft.a.buffer); }
       mine.set(p.k, cells(raw, g.w, g.h, Q)); all_.pics.set(p.k, { a: a.slice(), most, soft: m.soft && { a: m.soft.a.slice(), w: m.soft.w, h: m.soft.h } }); say(m, own);
     };
-    // Movements, from the i-th to the next: once both are here, and the two before them, which mostly went the same way (at the end, without)
+    // Movements, from the i-th to the next: once both are here and the wind is, and the two before them, which mostly went the same way (at the end, without)
     const been = new Set(q.have.moves), here = i => want[i] && mine.has(want[i].k), pairs = F => { const a = new Float32Array(2 * F.w * F.h); for (let i = 0; i < F.u.length; i++) { a[2 * i] = F.u[i] / F.w; a[2 * i + 1] = F.v[i] / F.h; } return a; };
-    const moves = end => { for (let i = want.length - 2; i >= 0; i--) {
+    const moves = end => { if (air === undefined) return; for (let i = want.length - 2; i >= 0; i--) {
       const a = want[i], b = want[i + 1], k = a.k + ">" + b.k, s = b.t - a.t; if (been.has(k) || !here(i) || !here(i + 1) || !end && !(i ? here(i - 1) : !want[2] || here(2))) continue;
       been.add(k); const near = [[i - 1, i], [i + 1, i + 2]].filter(([p, r]) => here(p) && here(r) && Math.abs(want[r].t - want[p].t - s) < 0.3 * s)[0];
-      const F = movement(mine.get(a.k), mine.get(b.k), g.km * Q, s, near ? [near.map(p => mine.get(want[p].k))] : []), m = { move: k, a: pairs(F), w: F.w, h: F.h }, own = [m.a.buffer];
-      if (b.real && b.t === last.t) { m.on = pairs(drift(F)); own.push(m.on.buffer); }
-      all_.moves.set(k, { a: m.a.slice(), on: m.on && m.on.slice(), w: m.w, h: m.h }); say(m, own); if (left()) return; } };
+      const A = mine.get(a.k), B = mine.get(b.k), by = near && near.map(p => mine.get(want[p].k)), km = g.km * Q, final = b.real && b.t === last.t; let F, on = null;
+      if (air) {
+        F = along(A, B, km, s, carried(air, g, a.t, b.t), near ? [[...by, carried(air, g, want[near[0]].t, want[near[1]].t)]] : []);
+        // (on from the last one: with the wind of the next hour)
+        if (final) { const P = carried(air, g, b.t + 1800 - s / 2, b.t + 1800 + s / 2); on = { w: F.w, h: F.h, u: P.u.map(x => x + F.more[0]), v: P.v.map(x => x + F.more[1]) }; }
+      } else if (s <= NEAR) { F = movement(A, B, km, s, near ? [by] : []); if (final) on = drift(F); }
+      else F = { w: A.w, h: A.h, u: new Float32Array(A.w * A.h), v: new Float32Array(A.w * A.h) };       // (no way of telling: the one passes into the other where it is)
+      const m = { move: k, a: pairs(F), w: F.w, h: F.h, led: !!air }, own = [m.a.buffer]; if (on) { m.on = pairs(on); own.push(m.on.buffer); }
+      all_.moves.set(k, { a: m.a.slice(), on: m.on && m.on.slice(), w: m.w, h: m.h, led: m.led }); say(m, own); if (left()) return; } };
     // The newest real one first, for that is what is seen first; then the others, by how near they are to it
     const todo = want.slice().sort((a, b) => Math.abs(a.t - last.t) - Math.abs(b.t - last.t));
     const pull = async () => { while (todo.length) { const p = todo.shift(); if (left()) throw LEFT;
       try { await make(p); } catch (e) { if (e === LEFT) throw e; if (p.real) wrong = e; else { say({ ahead: e.message, code: e.code || 0 }); for (let i = todo.length - 1; i >= 0; i--) if (!todo[i].real) todo.splice(i, 1); } }
       moves(false); } };
-    await Promise.all([pull(), pull()]); moves(true);
+    await Promise.all([pull(), pull()]); await wind; if (left()) return; moves(true);
     if (!left()) { say({ done: true, fault: wrong ? wrong.message : "" }); if (early.size || want.some(p => !q.have.pics.includes(p.k))) await keep(q.view.name); }
   } catch (e) { if (e !== LEFT && !left()) say({ fault: e.message || String(e), code: e.code || 0 }); }
 }
 if (typeof importScripts === "function") onmessage = e => { if (e.data.kept) return void before(e.data); asked = e.data.n; if (e.data.frames) answer(e.data); };
-else module.exports = { SOLID, FAINT, rainViewer, rainbow, squares, smooth, softer, kinds, cells, movement, drift, ground, part, level };
+else module.exports = { SOLID, FAINT, rainViewer, rainbow, squares, smooth, softer, kinds, cells, movement, drift, ground, part, level, carried, together, along };
