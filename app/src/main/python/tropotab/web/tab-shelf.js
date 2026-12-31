@@ -54,7 +54,12 @@
   const cards = window.packCards;
   window.packCards = async (...a) => { const r = await cards(...a); mark(); return r; };
   const act = async op => { try { draw((await api("/api/tab/card", { body: { op } })).card); } catch (e) { toast(e.message); } if (window.tropoShelf.look) window.tropoShelf.look(); };
-  $("sh-use").onclick = () => act("use");
+  let asked = false;
+  $("sh-use").onclick = () => {
+    if (asked || window.tropoTab.may("files")) return act("use");
+    asked = true;                       // (what a computer has put on the card is only to be seen with Android's leave: asked for once, as the rest does without it)
+    window.tropoTab.allow("files", () => act("use"));
+  };
   $("sh-stop").onclick = async () => {
     if (await ask("Stop using this card? The maps on it stay there, but the tablet goes without them. It gets the 3D map again by itself on Wi-Fi. The sea floor and the photos have to be loaded again.", "Stop using it", true)) act("stop");
   };

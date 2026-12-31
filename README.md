@@ -146,7 +146,8 @@ The tablet has 16 GB, and the aerial photos of the North Island alone, two metre
 sea floor: any card, 32 GB or more, as it comes from the shop. In the tablet's slot, **GPS > Memory card > Keep the big maps on it** moves what the tablet has, and from then on the card stays there.
 
 The photos are best put on it on a computer first, with [the T-Deck's map builder](https://github.com/cheeseoverdose/tropo-deck/blob/main/docs/maps.md#build-the-aerial-photos-as-well-if-you-like)
-and the tablet's card in the computer, as drive `E:` here. First, if you like, a part that is to go closer than the rest, such as the ground by laser in Hamilton, where the 3D map can show a metre to a dot (a
+and the tablet's card in the computer, as drive `E:` here. (Its first line has to say **map builder 5** or later: older ones fetch the sea as well, and use up a month's allowance of photos on it.) First, if you
+like, a part that is to go closer than the rest, such as the ground by laser in Hamilton, where the 3D map can show a metre to a dot (a
 few minutes):
 
 ```
@@ -159,7 +160,7 @@ Then all of the island, two metres to a dot:
 python tools\mappack\build_mappack.py --aerial --islands north --max-zoom 16 --out E:\
 ```
 
-That is a long download, half a million photos. It can be stopped and started again, the card is of use at any point of it, and what was downloaded for the T-Deck's card isn't fetched a second time. (`--min-zoom` of
+That is a long download, half a million photos or more: 12 to 19 hours. It can be stopped and started again, the card is of use at any point of it, and what was downloaded for the T-Deck's card isn't fetched a second time. (`--min-zoom` of
 the part is one more than the rest goes to, so that neither touches the other's files.) Where the photos don't go as close as one looks, the closest there are stand in: outside such a part, and while the
 download has only come half way.
 
@@ -561,7 +562,7 @@ python3 tests/run_here.py --firmware ../tropo      # the page, at the address it
 - **A T-Beam Supreme by Bluetooth**, on the same air (`tests/pretend_tbeam.py`): its firmware's own code on its own Bluetooth stack, built for a computer.
   Heard, a wrong code refused, paired, its settings read and changed, its track copied; its Bluetooth off and on, its power gone and back, with the screen off too.
 
-**Not yet**: a memory card for the biggest maps in the real tablet (on a simulated Android it was). Its sounds on the real tablet, and with a radio's audio cable in its headset jack: what keeps them out of it was tried on a pretended Android (`tests/sfx`), which behaves as badly as Android might. Star fix under a real sky, and how long a look the SM-T380's cameras allow. The Weather tab's wind, sea, algae, satellite and ducting maps from the real services, which can't be reached from where this was written:
+**Not yet**: a memory card for the biggest maps in the real tablet (in a simulated one, with Android 14, it was: moved there in a minute, used, out and in again, and photos on it that a computer had written). Its sounds on the real tablet, and with a radio's audio cable in its headset jack: what keeps them out of it was tried on a pretended Android (`tests/sfx`), which behaves as badly as Android might. Star fix under a real sky, and how long a look the SM-T380's cameras allow. The Weather tab's wind, sea, algae, satellite and ducting maps from the real services, which can't be reached from where this was written:
 they were built from what those say of themselves, and tried with pretend ones. Nor writing to a real radio (a codeplug, firmware), a real T-Beam Supreme or T-Deck (on the cable or by Bluetooth), or T-Display P4, the headset jack or a real Kestrel.
 Back the codeplug up before the first one is written, and leave installing firmware to the Pi or RadioFoundry's web page
 until that has been tried.
