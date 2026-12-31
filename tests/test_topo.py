@@ -196,6 +196,21 @@ class Tracks(unittest.TestCase):
                 there = np.concatenate([tracks.dense(q, 0.5) for w, m, q in got if m == n])
                 self.assertLess(cKDTree(there).query(p)[0].max(), 1.6, n)
 
+    def test_where_they_are(self):
+        """tracks.py --near: every one of them, in degrees, for the heights round it"""
+        with tempfile.TemporaryDirectory(prefix="tropo-topo-") as tmp:
+            doc(tmp)
+            out = os.path.join(tmp, "near.csv")
+            with mock.patch.object(sys, "argv", ["tracks.py", "--near", tmp, out]):
+                tracks.main()
+            with open(out, encoding="utf-8") as f:
+                p = np.array([[float(v) for v in l.split(",")] for l in f if l[0] != "#"])
+            x, y = made.grid(p[:, 0], p[:, 1])
+            l, h = tracks.lines(tmp)[0], tracks.huts(tmp)
+            self.assertAlmostEqual(len(p), sum(np.hypot(*np.diff(q, axis=0).T).sum() for _, _, q in l) / 100 + len(h), delta=2 * len(l))
+            for q in [s for _, _, s in l] + [np.array([v[:2]], float) for v in h]:
+                self.assertLess(np.hypot(x - q[0, 0], y - q[0, 1]).min(), 0.6)
+
     def test_the_names(self):
         words = tracks.words_of(["Rocks Ahead Hut Track", "Pakihi Hut to Pakihi Roadend", "Something else"])
         for a, b in (("T3: Nth-Sth Track (Tuahu to Thompsons)", "North-South Track (Tuahu to Thompsons)"), ("Ngaawapurua/Otutu Tk Junctn To Rocks Ahe", "Ngaawapurua/Otutu Track Junction to Rocks…"),
@@ -232,6 +247,54 @@ class Tracks(unittest.TestCase):
                 with open(os.path.join(tmp, name + ".json")) as f:
                     j = json.load(f)
                 self.assertEqual((j["asof"], len(j["features"]), {a["attributes"]["of"] for a in j["features"]}), ("2026-12-23", 450, {layer.split("/")[0]}))
+
+
+class TheHeights(unittest.TestCase):
+    """What the contour lines are drawn from (assets/heights.topo): in the radio's own kind of file, whose reader is held against the C in test_map.py"""
+    ASSETS = os.path.join(TOP, "app", "src", "main", "assets")
+
+    def test_fine_round_every_track(self):
+        """A height every 32 m wherever a track of DOC's or a hut is on the map, and 4 km round it (as much as is on the screen beside a track when it is looked at from close by)"""
+        from tropotab import detail
+        with open(os.path.join(self.ASSETS, "heights.topo"), "rb") as f:
+            b = f.read()
+        g = lambda o, n: int.from_bytes(b[o:o + n], "little")                                                                # noqa: E731
+        self.assertEqual((b[:5], g(24, 4), g(6, 2), b[18], b[19], b[22]), (b"TNTP\1", len(b), 160, 15, 3, 25))
+        self.assertLess(len(b), 1 << 24)                        # (where a block starts is written in three bytes)
+        west, north, sx, sy, across, down, has = g(8, 4), g(12, 4), b[16], b[17], b[20], b[21], {}
+
+        def fine(x, y):
+            """Whether the 800 m square with that spot has the fine heights; None: all of it is sea"""
+            i, j = int((x - west) // 800), int((north - y) // 800)
+            by, bx = j // 3, i // 3
+            if (bx, by) not in has:
+                t = g(64 + 4 * ((by // sy) * across + bx // sx), 4) if 0 <= bx < across * sx and 0 <= by < down * sy else 0
+                k = t + 3 * ((by % sy) * sx + bx % sx)
+                at, end = (g(k, 3), g(k + 3, 3)) if t else (0, 0)
+                has[(bx, by)] = g(at, 2) if end > at else None
+            m = has[(bx, by)]
+            return None if m is None else bool(m >> 3 * (j % 3) + i % 3 & 1)
+        f = detail.Detail(os.path.join(self.ASSETS, "tracks.twd"))
+        L, n, bare, off = f.head["levels"][0], 0, [], [0, 0]
+        for r in range(L["row"], L["row"] + L["rows"]):
+            for c in range(L["col"], L["col"] + L["cols"]):
+                cell = f.cell(0, c, r)
+                for what, lines in (unpacked(cell)[1] if cell else {}).items():
+                    for name, q in lines:
+                        for x, y in (q * L["unit"] + (c * L["cell"], r * L["cell"]))[::12]:
+                            x, y, n = x + made.OX, y + made.OY, n + 1
+                            bare += [(name, round(x), round(y))] * (fine(x, y) is False)
+                            for dx, dy in ((3900, 0), (-3900, 0), (0, 3900), (0, -3900)):
+                                v = fine(x + dx, y + dy)
+                                off[1] += v is not None
+                                off[0] += v is False
+        huts = json.loads(zlib.decompress(f.several("places")[4:], -15))["huts"]
+        bare += [h for h in huts if fine(h[0] + made.OX, h[1] + made.OY) is False]
+        self.assertGreater(n, 20000)
+        self.assertGreater(len(huts), 240)
+        # (a square that is all sea has none: where a track ends at the water, or runs by it)
+        self.assertLess(len(bare), n / 500, bare[:20])
+        self.assertLess(off[0], off[1] / 25)
 
 
 class TheFile(unittest.TestCase):
@@ -622,6 +685,19 @@ class OnTheMap(Pages):
         # Far out it is the basemap's own again, with nothing broken; and the sea floor's and the photos' maps are bare
         self.look(pg, 900)
         self.assertEqual([b for b in bad if "ERR" not in b], [])
+
+    def test_the_heights(self):
+        """The page draws its contour lines from the tablet's own heights; asked for again, it is only told that they are still the same; an app without them has the Pi's"""
+        path = os.path.join(TheHeights.ASSETS, "heights.topo")
+        with open(path, "rb") as f, open(os.path.join(TOP, "tropo-pi", "pi", "maps", "north-island.topo"), "rb") as g:
+            own, pis = f.read(), g.read()
+        with mock.patch.dict(os.environ, TROPOTAB_HEIGHTS=path):
+            h = self.tablet()
+        self.assertEqual(h.ask("/maps/north-island.topo", raw=True), (200, own))
+        self.assertEqual(h.ask("/maps/north-island.topo", raw=True, headers={"If-None-Match": '"%08x"' % struct.unpack_from("<I", own, 28)}), (304, b""))
+        h.close()
+        h = self.tablet()
+        self.assertEqual(h.ask("/maps/north-island.topo", raw=True), (200, pis))
 
     def test_without_it(self):
         """No such file in the app: the map as the Pi has it, and nobody complains"""

@@ -448,6 +448,16 @@ class Panel:
             m = detail.has(of)
             return Response(m.several(request.args.get("c", "")), mimetype="application/octet-stream", headers={"Cache-Control": "no-store"}) if m else abort(404)
 
+        @app.route("/maps/north-island.topo")
+        def tab_heights():
+            """What the contour lines are drawn from: this tablet's own, or, in an app without it, the Pi's (which is the one for the radio, too)"""
+            h = detail.heights()
+            if not h:
+                return self.tp.map_file("north-island.topo")
+            r = Response(h[0], mimetype="application/octet-stream", headers={"Cache-Control": "no-cache"})
+            r.set_etag(h[1])
+            return r.make_conditional(request)
+
         @app.route("/tab/map/<kind>-<name>.json")
         def tab_map(kind, name):
             if name not in fields.MAPS or kind not in ("wind", "sea", "algae") or not os.path.exists(self.fields.file(kind, name)):

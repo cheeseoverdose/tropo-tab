@@ -1,4 +1,4 @@
-// map_same.js FOLDER - what tools/map/map.c (as web/map-wasm.js has it) makes of the height map and of the sea floor's tiles, against
+// map_same.js FOLDER - what tools/map/map.c (as web/map-wasm.js has it) makes of the height maps, the Pi's and this tablet's own, and of the sea floor's tiles, against
 // what it takes the place of: map.js's decodeTile(), and the pictures map_packs.py has made of the tiles in the folder (test_map.py).
 "use strict";
 const fs = require("fs"), path = require("path"), PI = path.join(__dirname, "..", "tropo-pi", "pi");
@@ -9,19 +9,21 @@ const room = n => { const p = top; top = p + n + 15 & ~15; const more = Math.cei
 const out = { heights: 0, heights_off: 0, tiles: 0, tiles_off: [], damaged: 0, c_ms: 0, js_ms: 0 };
 const ms = f => { const t = process.hrtime.bigint(), r = f(); return [r, Number(process.hrtime.bigint() - t) / 1e6]; };
 
-const t = fs.readFileSync(path.join(PI, "maps", "north-island.topo")), T = new M.lib.Topo(t.buffer.slice(t.byteOffset, t.byteOffset + t.length)), p = room(t.length);
-new Uint8Array(C.memory.buffer).set(t, p);
-if (!C.topo(p, t.length)) throw new Error("the height map isn't one to it");
-for (let by = 0; by < T.by; by += 3) for (let bx = 0; bx < T.bx; bx += 2) {
-  const blk = T.block(bx, by);
-  for (let i = -1; i < 9; i++) {
-    const [h, a] = ms(() => T.tile(blk, i)), [q, b] = ms(() => C.heights(bx, by, i));
-    out.js_ms += a; out.c_ms += b;
-    if (!h !== !q) out.heights_off++;
-    if (!h || !q) continue;
-    out.heights++;
-    const g = new Uint16Array(C.memory.buffer, q, h.length);
-    if (h.some((v, k) => v !== g[k])) out.heights_off++;
+for (const file of [path.join(PI, "maps", "north-island.topo"), path.join(__dirname, "..", "app", "src", "main", "assets", "heights.topo")]) {
+  const t = fs.readFileSync(file), T = new M.lib.Topo(t.buffer.slice(t.byteOffset, t.byteOffset + t.length)), p = room(t.length);
+  new Uint8Array(C.memory.buffer).set(t, p);
+  if (!C.topo(p, t.length)) throw new Error("the height map isn't one to it");
+  for (let by = 0; by < T.by; by += 3) for (let bx = 0; bx < T.bx; bx += 2) {
+    const blk = T.block(bx, by);
+    for (let i = -1; i < 9; i++) {
+      const [h, a] = ms(() => T.tile(blk, i)), [q, b] = ms(() => C.heights(bx, by, i));
+      out.js_ms += a; out.c_ms += b;
+      if (!h !== !q) out.heights_off++;
+      if (!h || !q) continue;
+      out.heights++;
+      const g = new Uint16Array(C.memory.buffer, q, h.length);
+      if (h.some((v, k) => v !== g[k])) out.heights_off++;
+    }
   }
 }
 

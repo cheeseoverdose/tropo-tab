@@ -119,7 +119,7 @@ class TestTheC(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stderr[-2000:])
         j = json.loads(r.stdout)
         print("%d tiles of heights: %.0f ms in C, %.0f in JavaScript" % (j["heights"], j["c_ms"], j["js_ms"]))
-        self.assertGreater(j["heights"], 5000)
+        self.assertGreater(j["heights"], 12000)
         self.assertEqual((j["heights_off"], j["tiles"], j["tiles_off"], j["damaged"]), (0, len(jobs), [], 0))
 
 

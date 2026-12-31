@@ -1,6 +1,7 @@
 # detail.py - the topo map's detail: the coast, every river, stream, canal and drain, the bush and the roads of the North Island; how deep the sea is; and DOC's tracks. It comes with the
 # app as three files (tools/topo/detail.py, depths.py and tracks.py make them, and say how they are laid out), which stay where they are in there: the page's workers (web/map-worker.js) are
-# given the cells they ask for, as they lie in them.
+# given the cells they ask for, as they lie in them. And the heights its contour lines are drawn from, in the radio's own kind of file: every 32 m near a track, where the radio's has that
+# only near the tracks that it knows itself.
 
 import json
 import os
@@ -12,6 +13,7 @@ import zipfile
 from . import droid
 
 PACKS = {"land": "assets/north-island.twd", "sea": "assets/sea-depths.twd", "tracks": "assets/tracks.twd"}
+HEIGHTS = "assets/heights.topo"
 MOST = 96                               # cells to a request
 KEY = re.compile(r"^(\d)/(-?\d{1,4})/(-?\d{1,4})$")
 _lock = threading.Lock()
@@ -63,22 +65,41 @@ class Detail:
         return b"".join(out)
 
 
+def lies(name, instead):
+    """Where a file lies that the app has in it: the file it is a part of, from where, and how long it is. instead: another one (the tests')"""
+    if instead:
+        return instead, 0, os.path.getsize(instead)
+    path = droid.apk()
+    with zipfile.ZipFile(path) as z:
+        i = z.getinfo(name)
+        if i.compress_type != zipfile.ZIP_STORED:
+            raise ValueError("it is packed")
+        z.fp.seek(i.header_offset + 26)
+        return path, i.header_offset + 30 + sum(struct.unpack("<HH", z.fp.read(4))), i.file_size
+
+
 def has(of):
     """That map ("land", "sea" or "tracks"), or None: this app is without it"""
     with _lock:
         if of not in _open:
             _open[of] = None
-            path, at = os.environ.get("TROPOTAB_DETAIL_" + of.upper()), 0
             try:
-                if not path:
-                    path = droid.apk()
-                    with zipfile.ZipFile(path) as z:
-                        i = z.getinfo(PACKS[of])
-                        if i.compress_type != zipfile.ZIP_STORED:
-                            raise ValueError("it is packed")
-                        z.fp.seek(i.header_offset + 26)
-                        at = i.header_offset + 30 + sum(struct.unpack("<HH", z.fp.read(4)))
-                _open[of] = Detail(path, at)
+                _open[of] = Detail(*lies(PACKS[of], os.environ.get("TROPOTAB_DETAIL_" + of.upper()))[:2])
             except Exception as e:                      # noqa: BLE001 (whatever it is: the map is drawn without it)
                 print("The topo map is without its detail (%s): %s" % (of, str(e) or type(e).__name__))
         return _open[of]
+
+
+def heights():
+    """The file of heights, and what it is known by (its own checksum); or None: this app is without it"""
+    try:
+        path, at, n = lies(HEIGHTS, os.environ.get("TROPOTAB_HEIGHTS"))
+        with open(path, "rb") as f:
+            f.seek(at)
+            b = f.read(n)
+        if b[:5] != b"TNTP\1" or len(b) != struct.unpack_from("<I", b, 24)[0]:
+            raise ValueError("not a file of heights")
+        return b, "%08x" % struct.unpack_from("<I", b, 28)
+    except Exception as e:                              # noqa: BLE001 (the Pi's are here in any case)
+        print("The contour lines are the Pi's: %s" % (str(e) or type(e).__name__))
+        return None

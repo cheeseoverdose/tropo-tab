@@ -3,6 +3,7 @@
 #
 #   tracks.py --fetch FOLDER        what the Department of Conservation (Te Papa Atawhai) publishes of them (services1.arcgis.com, CC BY 4.0), into FOLDER
 #   tracks.py FOLDER OUT            OUT: app/src/main/assets/tracks.twd. Needs numpy and scipy
+#   tracks.py --near FOLDER OUT     OUT: a text file with where they all are, for the radio firmware's tools/gen_topo.py --near: round those its heights are fine
 #
 # DOC publishes its tracks several times over. The list that is kept up to date (DOC_Tracks_Open_Data) has lines with a point every 90 m, up to 10 m off its own full ones; those, a point every
 # 13 m, are in DOC_Tracks_EAM, which is some months older. So: which tracks there are, and whether they are open, from the first; how each one goes from the second, where the two agree.
@@ -167,6 +168,22 @@ def huts(folder):
     return out
 
 
+def degrees(x, y):
+    """Latitude and longitude of metres east and north of the map's origin: d.grid() the other way round, by trying"""
+    lat, lon = np.full(len(x), -38.0), np.full(len(x), 175.5)
+    for _ in range(9):
+        e, n = d.grid(lat, lon)
+        lat, lon = lat + (y - n) / 111000, lon + (x - e) / (111300 * np.cos(np.radians(lat)))
+    return lat, lon
+
+
+def near(folder, out):
+    """A point every 100 m of each track, and each hut"""
+    p = np.concatenate([dense(q, 100) for _, _, q in lines(folder)[0]] + [np.array([h[:2] for h in huts(folder)], float)])
+    with open(out, "w", encoding="utf-8") as f:
+        f.write("# DOC's tracks, a point every 100 m, and its huts\n" + "".join("%.6f,%.6f\n" % q for q in zip(*degrees(p[:, 0], p[:, 1]))))
+
+
 def cut(all_, level):
     cell, cells = level["cell"], {}
     for kind, name, p in all_:
@@ -178,6 +195,8 @@ def cut(all_, level):
 def main():
     if sys.argv[1] == "--fetch":
         return fetch(sys.argv[2])
+    if sys.argv[1] == "--near":
+        return near(*sys.argv[2:4])
     folder, out = sys.argv[1:3]
     say = lambda s: print(time.strftime("%H:%M:%S ") + s, flush=True)                                                         # noqa: E731
     all_, day = lines(folder, say)
