@@ -141,6 +141,7 @@ def controls(d):
     """Screen, sound, clock"""
     c = its(d)["controls"]
     step("its pages: %s" % json.dumps(c))
+    assert sdk() < 28 or c["off_s"] == 30, c
     its(d, {"set": {"bright": 100}})
     assert sh("settings get system screen_brightness").strip() == "255"
     c = its(d, {"set": {"bright": 30, "off_s": 600, "media": 40, "warnings": 100}})["controls"]
@@ -480,6 +481,38 @@ def tbeam(d, sim):
         print(o.mine("tail -40 files/run/bridge.log", check=False), flush=True)
 
 
+def sleeps(d):
+    """Untouched for half a minute the screen goes off, but not on the GPS page and the 3D map; a key brings it back"""
+    if sdk() < 28:
+        return
+    on = lambda: "Awake" in sh("dumpsys power | grep -m1 mWakefulness=")                # noqa: E731
+    stay = sh("settings get global stay_on_while_plugged_in").strip()
+    sh("settings put global stay_on_while_plugged_in 0")        # (an emulator is on a charger, and may keep its screen on for that)
+    its(d, {"set": {"off_s": 30}})
+    g = o.Page()
+    for name, stays in (("s-sum", False), ("s-gps", True), ("/3d", True), ("s-wx", False)):
+        sh("input keyevent 224")
+        if name[0] == "/":
+            g.run("location.href = '%s'" % name)
+            d.until(lambda: g.run("location.pathname + document.readyState"), lambda c: c == name + "complete", 60, "the 3D map")
+        else:
+            if g.run("location.pathname") != "/":
+                g.run("location.href = '/'")
+                d.until(lambda: g.run("document.readyState + typeof tropoTab"), lambda c: c == "completeobject", 60, "its page again")
+            g.run("go('%s')" % name)
+        sh("input tap 400 4")                                   # (a finger, where there is nothing to press)
+        end, t = time.monotonic() + 50, time.monotonic()
+        while on() and time.monotonic() < end:
+            time.sleep(1)
+        step("on %s: %s" % (name, "the screen is still on after %d s" % (time.monotonic() - t) if on() else "it went off after %d s" % (time.monotonic() - t)))
+        assert on() == stays and (stays or time.monotonic() - t > 20), name
+    sh("input keyevent 224")
+    d.until(on, bool, 10, "the screen, by a key")
+    its(d, {"set": {"off_s": 600}})
+    sh("settings put global stay_on_while_plugged_in " + (stay if stay.isdigit() else "0"))
+    g.run("go('s-sum')")
+
+
 def page(d, radio=None):
     """The window's page, with the tablet its own"""
     time.sleep(4)
@@ -671,11 +704,13 @@ def main():
         locked_wifi(d)
         if a.look:
             page(d)
+            sleeps(d)
             web(d)
             step(o.film(d))
             o.heard(d, o.Page())
         itself_updated(d, a.apk)
         held_again(d)
+        assert sdk() < 28 or its(d)["controls"]["off_s"] == 600, "an update leaves the screen's time as it was set"
         rescued(d)
         sh("am start -W -n %s/tropo.tab.MainActivity" % o.APP)
         again(d)

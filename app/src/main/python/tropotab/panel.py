@@ -100,12 +100,13 @@ class Tablet:
 
     def status(self):
         """tropo_pi.pi_status() of a tablet"""
+        import radio_panel
         n = self.now()
         return {"time": time.time(), "uptime": n["uptime"], "free_mb": n["free_mb"], "addresses": n["addresses"],
                 "clock_synced": True, "card": n["jack"], "wifi_name": None, "read_only": False, "wifi_adapter": False,
                 "wifi_band": None, "wifi_5": False,
                 "tab": {"cables": [{k: c[k] for k in ("name", "allowed")} for c in n["cables"]], "battery": n["battery"],
-                        "charging": n["charging"]}}
+                        "charging": n["charging"], "working": bool(radio_panel.jobs.running())}}
 
 
 # --- The panel, fitted to the tablet --------------------------------------------------------------------------------------------------

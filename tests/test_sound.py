@@ -155,7 +155,7 @@ class Page(Pages):
         self.assertEqual((tap("#gp > summary"), tap("#gp > summary")), ([("open", TOUCH)], [("close", TOUCH)]))
         pg.evaluate("go('s-pi')")
         self.took(pg)
-        for n in ("off", "on", "off"):
+        for n in ("on", "off", "on"):
             self.assertEqual(tap("#tab-screen"), [(n, TOUCH)])
         pg.evaluate("go('s-call')")
         self.assertEqual(tap("#callsign"), [("tick", TOUCH)])

@@ -301,7 +301,7 @@
       if (!(e instanceof Stop)) { tones("again"); run_.className = ""; $("sr-pic").innerHTML = ""; say("No fix this time", /[.?!]$/.test(e.message) ? e.message : e.message + "."); hid($("sr-done"), true); txt($("sr-stop"), "Close"); b.said = e.message; if (!practice && b.shots.length + b.lost.length) { await keep(b).catch(() => {}); end = b; } await new Promise(r => { $("sr-stop").onclick = r; }); $("sr-stop").onclick = halt; }
       else if (!practice) op("delete", { id: b.id }).catch(() => {});
     }
-    clearInterval(b.beat); txt($("sr-stop"), "Stop"); if (APP) APP.keepOn(false); op("close").catch(() => {}); hid(run_, true); document.body.classList.remove("star-on"); busy = null;
+    clearInterval(b.beat); txt($("sr-stop"), "Stop"); if (APP) { APP.keepOn(false); window.tropoTab.relight(); } op("close").catch(() => {}); hid(run_, true); document.body.classList.remove("star-on"); busy = null;
     if (end) { card(record(end), end); scrollToEl($("sf-card")); } look();
   }
   const halt = () => { if (busy) busy.stop = true; };

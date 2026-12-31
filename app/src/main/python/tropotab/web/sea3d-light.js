@@ -17,6 +17,7 @@ window.SEA3D_READER = "/sea3d-reader.js";
   // A square is painted a step at a time: so many to bring what it is painted from, then strips of so many rows, then two more
   const LAID = 3, BAND = 66;
   const again = () => { if (window.sea3d) window.sea3d.dirty(); };
+  if (window.TropoTab && typeof window.TropoTab.keepOn === "function") window.TropoTab.keepOn(true);        // the screen stays on for the map (web/tab.js)
 
   // What was kept from before this way of drawing: how coarse a picture the tablet had to do with
   try {

@@ -1863,13 +1863,13 @@ class TestPage(Pages):
             pg.screenshot(path=os.path.join(os.environ["KEEP"], "position.png"), full_page=True)
         now = h.ask("/api/gps/now")[1]                          # (what the 3D map goes by)
         self.assertEqual((now["state"], now["live"], now["fix"]["lat"], now["fix"]["sats"]), ("connected", True, -36.7712, 9))
-        # ... the screen stays on for the map that follows it, and only for that
+        # ... the screen stays on for the map, and only for that
         pg.evaluate("window.lit = null; TropoTab.keepOn = on => { lit = on; }; go('s-sum')")
         self.until(pg, "document.getElementById('u-gps').textContent === 'Position from this tablet' && lit === false", 10)
         pg.evaluate("go('s-gps')")
         self.until(pg, "lit === true", 10)
         pg.evaluate("go('s-pi')")
-        self.until(pg, "document.getElementById('tab-gps').textContent === '9 satellites, within 4 m'", 10)
+        self.until(pg, "document.getElementById('tab-gps').textContent === '9 satellites, within 4 m' && lit === false", 10)
         pg.evaluate("go('s-wx')")
         pg.locator("#wx-seg [data-p=tide]").tap()
         self.until(pg, "/^Nearest to you, /.test(document.getElementById('td-where').textContent)", 10)

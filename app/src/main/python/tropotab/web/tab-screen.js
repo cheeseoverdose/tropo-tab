@@ -27,6 +27,7 @@
     return s;
   }
   b.onclick = () => { if (on) { APP.recordEnd(); tick(); } else open(); };
+  window.tropoTab.filming = () => on;            // (the screen stays on for it: web/tab.js)
   window.tropoTab.records = () => { const s = tick(); if (!s.on && s.error) toast(s.error); };             // (Android's question was answered: with no, nothing is said)
 
   // --- The two of them, and what was taken before ---

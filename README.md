@@ -140,6 +140,10 @@ It keeps running with the screen off while the radio is plugged in, with a notic
 minutes after you leave it with nothing plugged in and nothing to do. **Stop** on the notice, or in More > Tablet, stops it at
 once. It says so when the battery is down to 15 % with the radio plugged in.
 
+Where Tropo has the tablet to itself the screen goes off after 30 seconds without a touch, on every page but the GPS page and the 3D map, where it stays on. (Under More > Screen and sound it is another
+time, and **Keep the screen on with a radio** under More > Tablet does that for all pages.) A star fix, a recording of the screen, and writing to a radio or a board keep it on as well while they last.
+On any other tablet how long that is is Android's setting.
+
 ### A memory card for the biggest maps
 
 The tablet has 16 GB, and has room for an overview of the aerial photos only. All of the North Island's, and closer ones of its cities, can be on a microSD card of the tablet's own, together with

@@ -12,7 +12,7 @@ FILE = os.path.join(paths.DATA, "tab.json")
 FIRST = {
     "others": False,        # the panel open to other devices on the tablet's Wi-Fi, to who has the code
     "stay": False,          # running on with nothing plugged in and nobody looking
-    "screen": True,         # the screen stays on while the page is in front and the radio is on the cable, or the map follows another GPS
+    "lit": False,           # the screen stays on while a radio is connected; for the map it does in any case (web/tab.js)
     "camera": "back",       # or "front"
     "solar": False,         # the Weather tab's page of the sun's storms (they are looked for whether it shows or not)
     "ducts": False,         # its page of William Hepburn's ducting maps, which are fetched twice a day while it shows (weather.py)

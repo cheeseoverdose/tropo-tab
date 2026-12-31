@@ -69,7 +69,7 @@
         <p class="note" style="margin-bottom:0">and type this code when it asks:</p><div class="tab-code" id="tab-code"></div></div>
       <p class="note">Anyone with the code can do everything here, and that includes transmitting. Turn this off to shut them all out.</p></div>`),
     make(`<div class="card"><h2>While it runs</h2>
-      <div class="check first"><span>Keep the screen on<small>While a radio is connected, or the map follows the tablet's own GPS</small></span><input type="checkbox" id="tab-screen"></div>
+      <div class="check first"><span>Keep the screen on with a radio<small>Without this it only stays on for the GPS page and the 3D map</small></span><input type="checkbox" id="tab-screen"></div>
       <div class="check tab-notown"><span>Keep running in the background<small>Otherwise it stops after 15 minutes with no radio connected</small></span><input type="checkbox" id="tab-stay"></div>
       <div class="check tab-notown"><span>Start when the tablet starts</span><input type="checkbox" id="tab-boot"></div>
       <button class="danger wide tab-notown" id="tab-quit" style="margin-top:12px">Stop Tropo Tab</button></div>`),
@@ -95,7 +95,7 @@
     }
     set({ others: e.target.checked }, e.target);
   };
-  for (const k of ["screen", "stay", "boot"]) $("tab-" + k).onchange = e => set({ [k]: e.target.checked }, e.target);
+  for (const [k, id] of [["lit", "screen"], ["stay", "stay"], ["boot", "boot"]]) $("tab-" + id).onchange = e => set({ [k]: e.target.checked }, e.target);
   $("tab-quit").onclick = async () => await ask("Stop Tropo Tab? The radio is disconnected until you open it again.", "Stop", true) && APP.quit();
   $("tab-look").onclick = async () => {
     $("tab-look").disabled = true; txt($("tab-look"), "Checking…");
@@ -158,7 +158,7 @@
     }));
     $("tab-others").checked = j.others.on; hid($("tab-others-on"), !j.others.on);
     txt($("tab-addr"), j.others.addresses.join("  ") || "The tablet isn't on Wi-Fi"); txt($("tab-code"), j.others.code || "");
-    for (const k of ["screen", "stay"]) $("tab-" + k).checked = j.set[k];
+    $("tab-screen").checked = j.set.lit; $("tab-stay").checked = j.set.stay;
     $("tab-boot").checked = j.boot;
     if (window.tropoOwn) tropoOwn.tab(j);
     if (window.tropoUnit) tropoUnit.tab(j.set);
@@ -181,6 +181,7 @@
 
   // --- From the page's own status, each second: the cable, the battery, the screen ---
   let lit = null;
+  window.tropoTab.relight = () => { lit = null; };       // (another page of it has said on or off itself: said again)
   const drawn = window.drawPi;
   window.drawPi = p => {
     drawn(p);
@@ -191,10 +192,11 @@
     const low = t.battery >= 0 && t.battery <= 15 && !t.charging && t.cables.some(c => c.vid !== LILYGO);
     hid(lowNote, !low); txt(lowNote, "The tablet is at " + t.battery + " %. Unplug the cable from the radio before it goes flat, or the radio could be left transmitting.");
     txt($("mo-pi"), t.battery >= 0 ? t.battery + " %" : "");
-    // (with no radio, on the map alone: while it follows you, and for a quarter of an hour while the tablet's own GPS looks for its first satellites)
-    const g = S.bridge.gps || {}, own = T && T.gps || {}, on = !!(T && T.set.screen) &&
-      (["connected", "copying", "up to date"].includes(g.state) || cur === "s-gps" && (!!g.from || !!own.running && own.ran_s < 900));
-    const lit_ = on || !!(window.tropoStar && window.tropoStar.busy);      // (a star fix goes on for minutes with nobody touching the screen)
+    // The screen goes off when nobody has touched it for as long as Android is told, 30 seconds to begin with (Owner.java). It stays on for the map: on the GPS page, and in the
+    // 3D map, which says so itself (web/sea3d-light.js). Else only for what that would spoil: a star fix, which goes on for minutes, a film of the screen, something being written
+    // to a radio or a board; and while a radio is connected, for who wants that
+    const held = !!(T && T.set.lit) && ["connected", "copying", "up to date"].includes((S.bridge.gps || {}).state), film = window.tropoTab.filming;
+    const lit_ = cur === "s-gps" || held || !!t.working || !!(window.tropoStar && window.tropoStar.busy) || !!(film && film());
     if (APP && lit_ !== lit) { lit = lit_; APP.keepOn(lit_); }
   };
 

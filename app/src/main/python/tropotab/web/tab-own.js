@@ -31,7 +31,7 @@
       <div class="card"><h2>Screen</h2>
         <label class="field"><span>Brightness</span><input type="range" id="os-bright" min="0" max="100"></label>
         <label class="field"><span>Turn the screen off after</span><select id="os-off"></select></label>
-        <p class="note" style="margin:-4px 0 12px">It stays on while a radio is connected. Change that in More &gt; Tablet.</p>
+        <p class="note" style="margin:-4px 0 12px">It stays on for the GPS page and the 3D map.</p>
         <div class="seg three" id="os-turn" style="margin-bottom:0"><button data-t="auto">Auto<small>turns by itself</small></button>
           <button data-t="up">Upright<small>always</small></button><button data-t="side">Sideways<small>always</small></button></div>
         <p class="note" id="os-over" hidden>Tap it again to turn it the other way up.</p></div>

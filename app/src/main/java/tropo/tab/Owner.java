@@ -30,7 +30,7 @@ import java.util.TimeZone;
  * (adb shell dpm set-device-owner io.github.cheeseoverdose.tropotab/tropo.tab.Owner), or Tropo OS by itself (os/).
  */
 public final class Owner extends DeviceAdminReceiver {
-    private static final String STARTS = "starts", RESTING = "resting", SET = "owner_set";
+    private static final String STARTS = "starts", RESTING = "resting", SET = "owner_set", SLEEPS = "sleeps_in_30";
     private static final int TRIES = 3;
     /** What it uses, allowed without asking: there is nobody else on the tablet to ask about */
     private static final String[] USES = {Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.RECORD_AUDIO,
@@ -129,6 +129,11 @@ public final class Owner extends DeviceAdminReceiver {
         if (Build.VERSION.SDK_INT >= 30) step("location", () -> d.setLocationEnabled(me, true));
         else step("location", () -> d.setSecureSetting(me, Settings.Secure.LOCATION_MODE, "3"));
         if (!prefs(c).getBoolean(SET, false)) first(c, d, me);
+        // (until January 2027 it was five minutes; changed once, and after that it is as its page says)
+        if (Build.VERSION.SDK_INT >= 28 && !prefs(c).getBoolean(SLEEPS, false)) step("the screen", () -> {
+            d.setSystemSetting(me, Settings.System.SCREEN_OFF_TIMEOUT, "30000");
+            prefs(c).edit().putBoolean(SLEEPS, true).apply();
+        });
     }
 
     /** What is only its beginning: afterwards it is as its pages say */
@@ -141,7 +146,6 @@ public final class Owner extends DeviceAdminReceiver {
                 d.setGlobalSetting(me, Settings.Global.AUTO_TIME_ZONE, "0");
                 d.setTimeZone(me, "Pacific/Auckland");
             });
-        if (Build.VERSION.SDK_INT >= 28) step("the screen", () -> d.setSystemSetting(me, Settings.System.SCREEN_OFF_TIMEOUT, "300000"));
         prefs(c).edit().putBoolean(SET, true).apply();
     }
 
@@ -192,7 +196,7 @@ public final class Owner extends DeviceAdminReceiver {
             leave(c);
             for (String p : USES) step(p, () -> policy(c).setPermissionGrantState(me(c), c.getPackageName(), p,
                     DevicePolicyManager.PERMISSION_GRANT_STATE_DEFAULT));
-            prefs(c).edit().remove(SET).remove(STARTS).remove(RESTING).apply();
+            prefs(c).edit().remove(SET).remove(SLEEPS).remove(STARTS).remove(RESTING).apply();
             step("the tablet", () -> policy(c).clearDeviceOwnerApp(c.getPackageName()));
             show(c);
         });
