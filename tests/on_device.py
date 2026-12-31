@@ -13,8 +13,10 @@ import base64
 import hashlib
 import io
 import json
+import math
 import os
 import re
+import struct
 import subprocess
 import sys
 import tempfile
@@ -22,6 +24,7 @@ import threading
 import time
 import urllib.error
 import urllib.request
+import zlib
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -741,11 +744,91 @@ def looks(d, radio):
         g.run("[...document.querySelectorAll('#golist .line')].find(b => b.textContent.startsWith('Hamilton')).click()")
         time.sleep(d.a.sea3d)
         d.shot("sea3d-hamilton")
-        print("Hamilton: %s" % g.run("JSON.stringify([sea3d.view.land.laser, sea3d.view.land.tiles.filter(t => t.laser && t.on).length, sea3d.view.gl.getError(), document.getElementById('speed') && "
-                                     "document.getElementById('speed').textContent])"), flush=True)
+        look = "JSON.stringify([sea3d.view.land.laser, sea3d.view.land.tiles.filter(t => t.laser && t.on).length, sea3d.view.gl.getError(), (document.getElementById('speed') || {}).textContent])"
+        print("Hamilton: %s" % g.run(look), flush=True)
+        shelf(d)
+        g.run("location.reload()")
+        time.sleep(3)
+        g.to("/3d")
+        time.sleep(d.a.sea3d)
+        d.shot("sea3d-from-the-card")
+        print("... and from the card: %s" % g.run(look), flush=True)
+        sh("sm set-virtual-disk false", check=False)
     bad = [s for s in g.said if "favicon" not in s]
     print("The page's complaints: %s" % ("\n  ".join([""] + bad) if bad else "none"))
     assert not any("Error" in s and "Failed to load" not in s for s in bad)
+
+
+def photos(folder):
+    """Aerial photos as the T-Deck's map builder writes them on a card for the whole North Island to zoom 16: as many files, with a few photos in each. -> how many files, and
+    eight photos of one of them"""
+    from PIL import Image
+    b, n, some = io.BytesIO(), 0, []
+    Image.new("RGB", (256, 256), (40, 110, 60)).save(b, "JPEG", quality=75)
+    for z in range(8, 17):
+        def at(lat, lon):
+            return int((lon + 180) / 360 * 2 ** z) // 64, int((1 - math.asinh(math.tan(math.radians(lat))) / math.pi) / 2 * 2 ** z) // 64
+        (x0, y0), (x1, y1) = at(-34.4, 172.7), at(-41.6, 178.5)
+        os.makedirs(os.path.join(folder, "maps", "aerial", str(z)))
+        for cx in range(x0, x1 + 1):
+            for cy in range(y0, y1 + 1):
+                if z > 13 and (cx + cy) % 2:                # (sea)
+                    continue
+                index, body = bytearray(4096 * 8), b.getvalue()
+                for i in range(16):
+                    struct.pack_into("<II", index, (i * 64 + i) * 8, 32 + len(index), len(body))
+                rest = bytes(index) + body
+                with open(os.path.join(folder, "maps", "aerial", str(z), "%d_%d.tdp" % (cx, cy)), "wb") as f:
+                    f.write(b"TDPK" + struct.pack("<HBBII", 1, z, 1, cx, cy) + b"builder." + struct.pack("<II", zlib.crc32(rest), 16) + rest)
+                n, some = n + 1, ["%d/%d/%d" % (z, cx * 64 + i, cy * 64 + i) for i in range(8)]
+    return n, some
+
+
+def shelf(d):
+    """A memory card of the tablet's own, Android's pretended one of 512 MB. Photos that a computer has written on it are used as they are; the biggest maps go there, and are
+    used from it; and it comes out and goes in again"""
+    sh("sm set-virtual-disk true", check=False)
+    end, disk = time.monotonic() + 60, ""
+    while not disk and time.monotonic() < end:
+        time.sleep(2)
+        disk = (re.search(r"disk:\S+", sh("sm list-disks", check=False)) or [""])[0]
+    if not disk:
+        print("There is no pretended memory card on this Android", flush=True)
+        return
+    sh("sm partition %s public" % disk)
+    card = lambda: d.ask("/api/tab/card")["card"]                                                   # noqa: E731
+    v = d.until(card, lambda v: v["card"], 90, "the memory card")
+    print("The card: %s" % json.dumps(v["card"]), flush=True)
+    volume, name = d.until(lambda: re.findall(r"(public:\S+) mounted (\S+)", sh("sm list-volumes public", check=False)), bool, 30, "its volume")[0]
+    with tempfile.TemporaryDirectory() as tmp:
+        n, some = photos(tmp)
+        adb("push", os.path.join(tmp, "maps"), "/storage/%s/" % name, timeout=300)
+    t = time.monotonic()
+    a = d.until(lambda: d.ask("/api/maps")["aerial"], lambda a: a and a["files"] == n, 60, "the photos that a computer wrote")
+    print("%d files of photos (to zoom %d) read from the card in %.1f s" % (n, a["zmax"], time.monotonic() - t), flush=True)
+    took = []
+    for i in range(12):
+        if i % 3 == 0:
+            time.sleep(2.2)                                 # (it looks whether they are the same files still)
+        t = time.monotonic()
+        got = d.ask("/tab/tiles/aerial?t=" + ",".join(some), raw=True)
+        took.append(round((time.monotonic() - t) * 1000))
+        assert len(got) > 8 * 300, len(got)
+    print("Eight photos at a time from it, in ms: %s" % took, flush=True)
+    t = time.monotonic()
+    d.ask("/api/tab/card", {"op": "use"})
+    v = d.until(card, lambda v: not v["job"]["running"], 900, "the maps on the card")
+    where = {m["kind"]: m["where"] for m in v["maps"]}
+    assert v["job"]["error"] is None and (where["3d"], where["ground"], where["aerial"]) == ("card", "card", "computer"), v
+    print("The big maps are on the card in %.0f s: %s" % (time.monotonic() - t, ", ".join("%s %.0f MB" % (m["name"], m["bytes"] / 1e6) for m in v["maps"])), flush=True)
+    assert d.ask("/api/maps/3d")["map"], "the 3D map isn't there from the card"
+    sh("sm unmount %s" % volume)
+    v = d.until(card, lambda v: not v["here"], 60, "the card out")
+    assert {m["where"] for m in v["maps"]} == {"away"} and d.ask("/api/maps/3d")["away"] and not d.ask("/api/maps")["aerial"], v
+    sh("sm mount %s" % volume)
+    d.until(card, lambda v: v["here"], 90, "the card in again")
+    assert d.ask("/api/maps/3d")["map"] and d.ask("/api/maps")["aerial"]["files"] == n
+    print("Out of its slot and in again", flush=True)
 
 
 def released(d, apk):

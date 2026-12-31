@@ -111,6 +111,8 @@ jobs:
       - run: python tests/test_page.py
       - name: The ground by laser in the 3D map
         run: python tests/test_ground.py
+      - name: The biggest maps on a memory card
+        run: python tests/test_shelf.py
       # (its sounds; and that none of them goes into a radio: the app's own Sfx.java and Sound.java, on a pretended Android, with the JDK that is there)
       - run: python tests/test_sound.py
       - run: python tests/test_look.py

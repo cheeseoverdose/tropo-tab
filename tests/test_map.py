@@ -68,6 +68,33 @@ def card(folder):
     return folder
 
 
+COLOURS = {12: (40, 170, 60), 13: (200, 50, 40), 14: (40, 70, 200), 15: (230, 210, 50)}         # (each zoom's photos)
+
+
+def photos(folder, half=False):
+    """A card whose photos go to zoom 13 everywhere, and to 15 for some 8 km round PLACE; half: of zoom 13 only the western half has come so far"""
+    def number(lat, lon, z):
+        return (lon + 180) / 360 * 2 ** z, (1 - math.asinh(math.tan(math.radians(lat))) / math.pi) / 2 * 2 ** z
+    for z in range(8, 16):
+        b = io.BytesIO()
+        Image.new("RGB", (256, 256), COLOURS.get(z, (90, 90, 90))).save(b, "JPEG", quality=95)
+        (x0, y0), (x1, y1), blocks = (map(int, number(-36.4, 175.3, z))), (map(int, number(-37.4, 176.5, z))), {}
+        if z > 13:
+            n, (x, y) = 1 << z - 13, map(int, number(*PLACE, 13))
+            x0, y0, x1, y1 = n * x - n // 2, n * y - n // 2, n * x + 3 * n // 2 - 1, n * y + 3 * n // 2 - 1
+        elif z == 13 and half:
+            x1 = 2 * int(number(-37, 175.9, 12)[0]) - 1
+        for y in range(y0, y1 + 1):
+            for x in range(x0, x1 + 1):
+                blocks.setdefault((x // 64, y // 64), {})[(x, y)] = b.getvalue()
+        for (cx, cy), tiles in blocks.items():
+            path = os.path.join(folder, "maps", "aerial", str(z), "%d_%d.tdp" % (cx, cy))
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            with open(path, "wb") as f:
+                f.write(t.block(z, cx, cy, tiles, 1))
+    return folder
+
+
 class TestTheC(unittest.TestCase):
     @unittest.skipUnless(shutil.which("node"), "needs node")
     def test_it_is_the_same(self):
@@ -134,7 +161,8 @@ class TestMaps(Pages):
     def there(self, pg, m="gmap"):
         """Until the map has all it wants for what is in sight"""
         self.until(pg, "(() => { const q = mapFast.state(), k = %s.pack, w = k && %s.wanted(); return (q.on ? !%s.missing && !q.need && !q.asked && !q.come && !q.naming "
-                       ": q.on === false && !%s.queue.length) && !%s.dirty && (!k || w.want.every(([x, y]) => k.tile(w.z, x, y))); })()" % ((m,) * 5), 60)
+                       ": q.on === false && !%s.queue.length) && !%s.dirty && (!k || w.want.every(([x, y]) => k.tile(w.z, x, y)) && w.under.every(([x, y, d]) => k.tile(w.z - d, x >> d, y >> d))); })()"
+                       % ((m,) * 5), 60)
         time.sleep(0.3)
 
     def go(self, pg, r, lat=PLACE[0], lon=PLACE[1], m="gmap"):
@@ -183,6 +211,43 @@ class TestMaps(Pages):
                 self.assertGreater(a.std(), 3, "there is nothing on it: %s, %d" % (layer, r))
                 self.assertLess(off.mean(), 7, (layer, r))
                 self.assertLess((off > 70).mean(), 0.012, (layer, r))
+
+    def test_photos_closer_in_one_part(self):
+        """Photos that go closer in one part than in the rest: they are there everywhere, however close one looks, and the map doesn't run off to that part"""
+        for half in (False, True):
+            h = self.tablet(cards=[photos(os.path.join(self.tmp.name, "card-%d" % half), half)])
+            a = h.ask("/api/maps")[1]["aerial"]
+            self.assertEqual((a["zmin"], a["zmax"], a["whole"], a["gaps"]), (8, 15, 13, half))
+            self.assertEqual(a["lines"][-1], "Sharp to about 15 m to a dot. In one part: to about 4 m.")
+            self.assertLess(a["box"][0], 175.31)
+            self.assertGreater(a["box"][2], 175.86 if half else 176.49)
+            pg, bad = self.page(h, "/")
+            self.until(pg, "typeof tropoTab !== 'undefined'")
+            pg.evaluate("go('s-gps')")
+            self.until(pg, "!!(gmap && gmap.topo) && mapFast.state().on && !!TropoMap.lib.AERIAL.info")
+            self.go(pg, 300, -36.7, 175.6)
+            pg.evaluate("gmap.pickLayer('aerial')")
+            self.there(pg)
+            r, lat, lon = pg.evaluate("[gmap.view.r, ...TropoMap.lib.ungrid(gmap.view.x, gmap.view.y)]")
+            self.assertEqual((r, round(lat, 3), round(lon, 3)), (300, -36.7, 175.6))
+            # (how close: meters a dot; where; and which zooms' photos are to be seen in the middle of the map, by how much of it)
+            for r, lat, lon, zooms in ((3, *PLACE, {15: 1}), (1, -36.6, 175.6, {13: 1}), (3, -36.6, 175.6, {13: 1}), (6, -36.6, 175.6, {13: 1}), (20, -36.6, 175.6, {13: 1}), (12, *PLACE, {14: 1}),
+                                       (3, -36.6, 176.2, {12 if half else 13: 1}), (12, -36.6, 176.2, {12 if half else 13: 1}), (3, PLACE[0], 175.716, {15: .1, 13: .1})):
+                self.go(pg, r, lat, lon)
+                p = self.picture(pg, "part-%d-%g-%g-%g" % (half, r, lat, lon))
+                p = p[p.shape[0] // 4:p.shape[0] * 3 // 4, p.shape[1] // 4:p.shape[1] * 3 // 4]
+                of = {z: float((np.abs(p - np.array(c)).max(axis=2) < 14).mean()) for z, c in COLOURS.items()}
+                self.assertGreater(sum(of[z] for z in zooms), 0.97, (half, r, lat, lon, of))
+                self.assertTrue(all(of[z] >= min(n, .97) for z, n in zooms.items()), (half, r, lat, lon, of))
+            # From somewhere without any it goes to them, all of them
+            pg.evaluate("gmap.pickLayer('topo')")
+            self.go(pg, 40, -39.0, 175.6)
+            pg.evaluate("gmap.pickLayer('aerial')")
+            self.there(pg)
+            lat, lon = pg.evaluate("TropoMap.lib.ungrid(gmap.view.x, gmap.view.y)")
+            self.assertAlmostEqual(lat, -36.9, delta=0.1)
+            self.assertAlmostEqual(lon, 175.6 if half else 175.9, delta=0.1)
+            self.assertEqual(bad, [])
 
     def test_under_a_finger(self):
         """Dragged, stepped in and out, the APRS page's after the GPS page's, the chip taken away: the map goes with the finger and is whole again"""

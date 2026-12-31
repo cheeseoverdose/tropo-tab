@@ -124,6 +124,7 @@ is different here:
 | Bluetooth for the Kestrel DROP | The tablet's own |
 | A USB or Pi camera | The tablet's own, back or front; what it sees is on the Camera page for as long as that is open |
 | Maps loaded from the T-Deck's card in a reader | The T-Deck's card in the tablet's slot: the sea-floor map whole, and the aerial photos as close in as the tablet has room for: always to zoom 13 (some 15 m to a dot), and each zoom after it, four times the one before, while 2.5 GB stay free. On the map they stay however close one goes, soft beyond what there is |
+| The maps on the Pi's own card | On the tablet, or on a microSD card of the tablet's own that stays in its slot: [**GPS > Memory card**](#a-memory-card-for-the-biggest-maps). One tap moves the aerial photos, the 3D map and the sea floor there, and they are used straight from it. A card that was written on a computer, with the T-Deck's map builder and its `--out` on the card, is used as it is, so photos far too big for the tablet need no loading at all |
 | The topo map: contour lines, DOC's tracks and huts, the streams near those | The whole of the land on it: every river, stream, canal and drain with its name along it (some 370,000 of them), the coast and 40,000 lakes, ponds and wide rivers as they lie, bush, mānuka, pines, scrub and mangroves with where each ends, and every road, the state highways by their numbers. DOC's tracks are all there (5,400 km of them, where the radio's map has 3,300), along DOC's own full lines, with their names; those it has closed are in pink and say so, and so do its huts. The contour lines are fine for 4 km round every one of them. The sea has its depths where they are known: the harbours' channels and flats, a colour for each step down to 1,000 m and more, depth lines every metre close in, in dashes where that is an estimate and not a survey, how deep the pinnacles' tops are, and the names of bays, reefs, rocks, points and marine reserves. **ⓘ** in the map's corner says what the colours are |
 | The 3D sea floor | It is the **3D map** here, as it has land in it too. The same map, fetched once over Wi-Fi (323 MB) and kept, opening at Whitianga. In it is the ground of Hamilton from Te Rapa to Rototuna by laser, a height every metre (73 MB more, by themselves as well): under **Layers**, Go to, Hamilton. The aerial photos that are on the tablet lie over it, as sharp as they are, and the light on the ground brings out every bank, kerb and drain. With **Aerial photos on land** off it is coloured by how high it is, and with **Land in real colours** off as well it is in plain grey. Round Slipper Island and the Aldermen, where nobody has surveyed, its depths down to about 23 m are from satellite and aerial photos and in whole metres: a narrow rock can come up much higher than they show. It is drawn in a way the tablet's chip can keep up with: each square of the ground painted once, and only shown while the map moves (`web/sea3d-light.js`). The foot of **Layers** says how fast that goes. It has fewer numbers on it than the Pi's: a depth over 50 m, and a pinnacle or a reef whose top is deeper than 60, only when it is zoomed right in, to about a kilometre across |
 | The Summary: the radio, GPS and what is new | It begins with what one wants to know before going out: the wind, the swell and the rain now, the tide, the day's fishing and the sun, for the place that Weather is set to. Each leads to its page. With no internet it has the last forecast for as long as that reaches, and what the tablet works out by itself |
@@ -138,6 +139,29 @@ programs.
 It keeps running with the screen off while the radio is plugged in, with a notice in the bar at the top; it stops by itself 15
 minutes after you leave it with nothing plugged in and nothing to do. **Stop** on the notice, or in More > Tablet, stops it at
 once. It says so when the battery is down to 15 % with the radio plugged in.
+
+### A memory card for the biggest maps
+
+The tablet has 16 GB, and the aerial photos of the North Island alone, two metres to a dot, are some 10 GB. They can be on a microSD card of the tablet's own, together with the 3D map and the
+sea floor: any card, 32 GB or more, as it comes from the shop. In the tablet's slot, **GPS > Memory card > Keep the big maps on it** moves what the tablet has, and from then on the card stays there.
+
+The photos are best put on it on a computer first, with [the T-Deck's map builder](https://github.com/cheeseoverdose/tropo-deck/blob/main/docs/maps.md#build-the-aerial-photos-as-well-if-you-like)
+and the tablet's card in the computer, as drive `E:` here. First, if you like, a part that is to go closer than the rest, such as the ground by laser in Hamilton, where the 3D map can show a metre to a dot (a
+few minutes):
+
+```
+python tools\mappack\build_mappack.py --aerial --bbox 175.17,-37.78,175.34,-37.69 --min-zoom 17 --max-zoom 17 --out E:\
+```
+
+Then all of the island, two metres to a dot:
+
+```
+python tools\mappack\build_mappack.py --aerial --islands north --max-zoom 16 --out E:\
+```
+
+That is a long download, half a million photos. It can be stopped and started again, the card is of use at any point of it, and what was downloaded for the T-Deck's card isn't fetched a second time. (`--min-zoom` of
+the part is one more than the rest goes to, so that neither touches the other's files.) Where the photos don't go as close as one looks, the closest there are stand in: outside such a part, and while the
+download has only come half way.
 
 ## Where you are
 
@@ -407,6 +431,9 @@ pictures against each other. What is worked out of a square when it comes in is 
 browser (`tools/sea3d/reader.c`, WebAssembly), which takes a fifth of the time and comes to the same. `tools/sea3d/build.sh` makes
 `web/sea3d-wasm.js` of it; the tests say so when that has been forgotten.
 
+Where the biggest maps are is `tropotab/shelf.py`'s affair. On a card they are in the folder that Android gives the app there, which it may write in without asking. Each is copied, read back from the card and held against what was
+written, and only then taken off the tablet; a card that is too small or forgets what it is given is found out that way. With the card out its maps are gone and nothing fetches them a second time.
+
 The ground by laser is more squares of that map, finer than its own. `tools/ground/make.py` makes them of LINZ's LiDAR (a height of the bare ground every metre), and they lie beside the map on
 [its branch](https://github.com/cheeseoverdose/tropo-pi/tree/map-3d), in `ground/`. `tropotab/ground.py` fetches them by the app's own list (`ground.json`: the commit, and every file's SHA-256) and gives them out in the
 place of the map's where both have one, so the page sees one map; the Pi's stays as it is. `web/sea3d-ground.js` lays the photos on them: the web map's tiles under a square go side by side into one picture, and from that onto the
@@ -494,9 +521,10 @@ python3 tests/run_here.py --firmware ../tropo      # the page, at the address it
 | `tests/pi_suite.py` | Tropo Pi's own tests, on the stand-ins |
 | `tests/test_words.py` | that nothing on the page still says "the Pi" |
 | `tests/test_page.py` | the page in Chrome, as a finger uses it: the bar, the camera, Tropo Chat with a pretend P4, a T-Deck's card loaded and both its maps then on the map, the 3D map against the Pi's picture of it, its reading in C against the Pi's |
+| `tests/test_shelf.py` | the biggest maps on a memory card: moved, used from there, the card out and in again, one that is too small, one that forgets, one pulled out half way, and one written on a computer |
 | `tests/test_ground.py` | the ground by laser in the 3D map: fetched, damaged on the way, fetched again, and put into the map; photos whose colours say where on Earth they are, each lying within a cell or two of there at every size of cell; and what is seen without photos |
 | `tests/test_look.py` | how all the pages look, measured, upright and on their side: every word against what is behind it, how large what one presses is, nothing wider than the screen, and the colours that say good, watch and bad as colour-blind eyes see them |
-| `tests/test_map.py` | the flat maps as the tablet draws them against the Pi's own drawing, near and far in every layer; dragged, pinched, the chip taken away and given back; and the C by itself, against the JavaScript and the Python it takes the place of |
+| `tests/test_map.py` | the flat maps as the tablet draws them against the Pi's own drawing, near and far in every layer; photos that go closer in one part than in the rest; dragged, pinched, the chip taken away and given back; and the C by itself, against the JavaScript and the Python it takes the place of |
 | `tests/test_topo.py` | the topo map's streams, bush, roads and lakes, from what pretend map services give to what is seen: all of it there, no line where two cells meet, the names along the rivers; how deep the sea is, in the same way; DOC's two lists of tracks put together, and the tracks as drawn, open and closed; that the heights are fine round each of them; and the map without them |
 | `tests/test_position.py` | where you are when no radio says: the tablet's own receiver, a phone's sentences over a network, and which goes first |
 | `tests/test_weather.py` | the tides against LINZ's own tables, and all that is asked of NOAA, RainViewer, Rainbow Weather, NASA and the DX Info Centre, of pretend ones (`pretend_weather.py`) that answer as those do; and in `rain_try.js` how the radar's pictures are worked on |
@@ -533,7 +561,7 @@ python3 tests/run_here.py --firmware ../tropo      # the page, at the address it
 - **A T-Beam Supreme by Bluetooth**, on the same air (`tests/pretend_tbeam.py`): its firmware's own code on its own Bluetooth stack, built for a computer.
   Heard, a wrong code refused, paired, its settings read and changed, its track copied; its Bluetooth off and on, its power gone and back, with the screen off too.
 
-**Not yet**: its sounds on the real tablet, and with a radio's audio cable in its headset jack: what keeps them out of it was tried on a pretended Android (`tests/sfx`), which behaves as badly as Android might. Star fix under a real sky, and how long a look the SM-T380's cameras allow. The Weather tab's wind, sea, algae, satellite and ducting maps from the real services, which can't be reached from where this was written:
+**Not yet**: a memory card for the biggest maps in the real tablet (on a simulated Android it was). Its sounds on the real tablet, and with a radio's audio cable in its headset jack: what keeps them out of it was tried on a pretended Android (`tests/sfx`), which behaves as badly as Android might. Star fix under a real sky, and how long a look the SM-T380's cameras allow. The Weather tab's wind, sea, algae, satellite and ducting maps from the real services, which can't be reached from where this was written:
 they were built from what those say of themselves, and tried with pretend ones. Nor writing to a real radio (a codeplug, firmware), a real T-Beam Supreme or T-Deck (on the cable or by Bluetooth), or T-Display P4, the headset jack or a real Kestrel.
 Back the codeplug up before the first one is written, and leave installing firmware to the Pi or RadioFoundry's web page
 until that has been tried.

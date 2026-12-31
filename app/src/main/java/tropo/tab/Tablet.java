@@ -156,7 +156,7 @@ public final class Tablet {
         }
     }
 
-    /** The memory card in the slot and USB sticks: [{"path", "name", "usb"}], where the app may read them */
+    /** The memory card in the slot and USB sticks: [{"path", "name", "usb", "own"}], where the app may read them; own: the folder there that is the app's, to write in */
     public static String cards(Context c) {
         JSONArray out = new JSONArray();
         StorageManager m = (StorageManager) c.getSystemService(Context.STORAGE_SERVICE);
@@ -169,7 +169,7 @@ public final class Tablet {
             if (at <= 0) continue;
             String name = v.getDescription(c);
             try {
-                out.put(new JSONObject().put("path", f.getPath().substring(0, at)).put("name", name)
+                out.put(new JSONObject().put("path", f.getPath().substring(0, at)).put("name", name).put("own", f.getPath())
                         .put("usb", name != null && name.toLowerCase(java.util.Locale.ROOT).contains("usb")));
             } catch (JSONException e) {
                 throw new IllegalStateException(e);

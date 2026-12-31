@@ -401,11 +401,20 @@
     const x0 = Math.floor(Math.min(...xs)), x1 = Math.floor(Math.max(...xs)), y0 = Math.floor(Math.min(...ys)), y1 = Math.floor(Math.max(...ys));
     for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
       if (K.has(z, x, y)) { want.push([x, y]); continue; }
-      if (K !== SEA) continue;
+      if (K !== SEA) { const d = K.further(z, x, y); if (d) under.push([x, y, d]); continue; }
       for (let d = 1; d <= z - SEA_DETAIL + 1; d++) if (SEA.has(z - d, x >> d, y >> d)) { under.push([x, y, d]); break; }
     }
     want.sort((a, b) => Math.hypot(a[0] - cx, a[1] - cy) - Math.hypot(b[0] - cx, b[1] - cy));
     return { z, want, under, all: (x1 - x0 + 1) * (y1 - y0 + 1), at: [x0, x1, y0, y1] };
+  };
+  // The photos can go closer in one part than in the rest (cards.py, reach()): everywhere else the closest there is stands in, as it does past the last zoom. How many
+  // zooms further out that is, for a tile they don't have; 0: nothing there but sea
+  Pack.prototype.further = function (z, x, y) {
+    const { whole, gaps } = this.info;
+    if (!(z >= whole)) return 0;
+    for (let d = 1; z - d >= whole; d++) if (this.has(z - d, x >> d, y >> d)) return d;
+    const d = z - whole + 1, px = x >> d, py = y >> d;          // (where that zoom isn't all there yet, none of the four that make up a tile of the one before is)
+    return gaps && this.has(whole - 1, px, py) && ![0, 1, 2, 3].some(i => this.has(whole, 2 * px + (i & 1), 2 * py + (i >> 1))) ? d : 0;
   };
   P.drawPack = function () {
     if (on === false) return was.drawPack.call(this);
@@ -418,7 +427,10 @@
     };
     let missing = 0;
     for (const [x, y, i] of under) {
-      if (!from(x, y, i)) missing++;
+      if (!from(x, y, i)) {
+        missing++;
+        for (let j = i + 1; j <= i + 5 && z - j >= K.info.zmin; j++) if (from(x, y, j)) break;
+      }
       const key = (z - i) + "/" + (x >> i) + "/" + (y >> i);
       if (!keys.includes(key)) keys.push(key);
     }

@@ -12,7 +12,7 @@ import threading
 import time
 import traceback
 
-from . import air, boards, cards, detail, door, droid, fields, foretell, ground, jobs, log, own, page, patches, paths, position, proc, screen, serialport, settings, starfix, tiles, update, weather, webp, worker
+from . import air, boards, cards, detail, door, droid, fields, foretell, ground, jobs, log, own, page, patches, paths, position, proc, screen, serialport, settings, shelf, starfix, tiles, update, weather, webp, worker
 
 PORTS = range(8088, 8099)           # the panel's own address on the tablet: the first of these that is free
 OTHERS = 8080                       # ... and on its Wi-Fi, while it is open to other devices
@@ -157,11 +157,28 @@ class Panel:
         # Where you are, when the radio doesn't say: put in where all of the Pi's programs look for the radio's
         self.position = position.Position(tp.bridge_status, tp.gps_db)
         tp.bridge_status = radio_panel.bridge_status = self.position.status
-        # The aerial photos: whoever loads them, they come as close in as the tablet has room for
-        begin, lines = tp.AERIAL.start, tp.AERIAL.lines
-        tp.AERIAL.start = lambda files: begin(cards.photos(files, cards.room(tp.AERIAL)))
-        tp.AERIAL.lines = lambda: lines() + ["Sharp to about %d m to a dot." % max(1, round(156543 * 0.79 / 2 ** z)) for z in [(tp.AERIAL._read() or {}).get("zmax")] if z]
-        self.loader = cards.Loader({"sea": tp.SEA, "aerial": tp.AERIAL})
+        # The biggest maps: in the tablet, or on a memory card of its own. Whoever loads one, it goes where the tablet keeps it; and the aerial photos come as close
+        # in as there is room for
+        import sea3d_store
+        self.shelf = shelf.Shelf(tp, self.ground, lambda: self.loader.busy() or sea3d_store.busy() or self.ground.busy())
+        for kind, pack in (("sea", tp.SEA), ("aerial", tp.AERIAL)):
+            self._kept(kind, pack)
+        lines, read = tp.AERIAL.lines, tp.AERIAL._read
+
+        def _read(now=True):
+            got = read(now)
+            if got and "whole" not in got:      # (it keeps what it gives out, so once is enough)
+                got.update(cards.reach(got["have"]))
+            return got
+
+        def sharp():
+            got, dot = tp.AERIAL._read(), lambda z: max(1, round(156543 * 0.79 / 2 ** z))
+            if not got:
+                return []
+            near = " In one part: to about %d m." % dot(got["zmax"]) if dot(got["zmax"]) < dot(got["whole"]) else ""
+            return ["Sharp to about %d m to a dot.%s" % (dot(got["whole"]), near)]
+        tp.AERIAL._read, tp.AERIAL.lines = _read, lambda: lines() + sharp()
+        self.loader = cards.Loader({"sea": tp.SEA, "aerial": tp.AERIAL}, self.shelf)
         # The panel asking itself (a camera photo sent on) needs no pass
         ask = tp.inner
 
@@ -172,6 +189,23 @@ class Panel:
             finally:
                 self.door.inside.yes = False
         tp.inner = inner
+
+    def _kept(self, kind, pack):
+        begin, end, off = pack.start, pack.finish, pack.remove
+
+        def start(files):
+            self.shelf.hold(kind)
+            try:
+                return begin(cards.photos(files, cards.room(pack), self.shelf.leave(kind)) if kind == "aerial" else files)
+            except Exception:
+                self.shelf.release(kind)
+                raise
+
+        def finish(*a, **kw):
+            end(*a, **kw)
+            self.shelf.release(kind)
+            return pack.info()
+        pack.start, pack.finish, pack.remove = start, finish, lambda: self.shelf.remove(kind, off)
 
     def _looked(self):
         """Before each request: somebody looks at the page while it asks how things are"""
@@ -218,12 +252,15 @@ class Panel:
         maps3d, file3d, get3d = V["api_sea3d"], V["sea3d_file"], V["api_sea3d_fetch"]
 
         def api_sea3d():
+            self.shelf.look()
             j, got = maps3d().get_json(), self.ground.here()
             if j.get("map") and got:
                 j["map"]["v"] += "-" + got.v
-            return jsonify(dict(j, ground=self.ground.view()))
+            return jsonify(dict(j, ground=self.ground.view(), away=self.shelf.away("3d")))
 
         def api_sea3d_fetch():
+            if self.shelf.away("3d"):
+                raise ValueError("The 3D map is on the tablet's memory card. Put it back in its slot")
             r = get3d()
             threading.Thread(target=self.ground.fetch, daemon=True, name="ground").start()
             return r
@@ -270,7 +307,7 @@ class Panel:
             return r
 
         for name, kind in (("tab.css", "text/css"), ("tab.js", "text/javascript"), ("tab-head.js", "text/javascript"), ("sound.js", "text/javascript"), ("tab-sound.js", "text/javascript"),
-                           ("tab-unit.js", "text/javascript"), ("tab-boards.js", "text/javascript"), ("tab-air.js", "text/javascript"), ("tab-own.js", "text/javascript"), ("tab-save.js", "text/javascript"),
+                           ("tab-unit.js", "text/javascript"), ("tab-boards.js", "text/javascript"), ("tab-air.js", "text/javascript"), ("tab-shelf.js", "text/javascript"), ("tab-own.js", "text/javascript"), ("tab-save.js", "text/javascript"),
                            ("tab-gps.js", "text/javascript"), ("tab-weather.js", "text/javascript"), ("tab-rain.js", "text/javascript"), ("rain-worker.js", "text/javascript"), ("tab-kestrel.js", "text/javascript"),
                            ("tab-field.js", "text/javascript"), ("tab-wind.js", "text/javascript"), ("tab-sea.js", "text/javascript"), ("tab-today.js", "text/javascript"),
                            ("sunmoon.js", "text/javascript"), ("bites.js", "text/javascript"), ("tab-fish.js", "text/javascript"), ("tab-front.js", "text/javascript"), ("fish.json", "application/json"),
@@ -309,6 +346,8 @@ class Panel:
             j = request.get_json(force=True) or {}
             if any(k.startswith("air") for k in j):
                 raise ValueError("That is set in More > Radio by Bluetooth")           # (/api/tab/air)
+            if "card" in j:
+                raise ValueError("That is set in GPS > Memory card")                   # (/api/tab/card)
             if "boot" in j:
                 droid.at_boot(bool(j.pop("boot")))
             if j:
@@ -381,6 +420,28 @@ class Panel:
                 else:
                     raise ValueError("op: look, pair, cable, use, forget or set")
             return ok(**self.air.view())
+
+        packs = V["api_maps"]
+
+        def api_map_packs():
+            self.shelf.look()
+            return packs()
+        V["api_maps"] = api_map_packs
+
+        @app.route("/api/tab/card", methods=["GET", "POST"])
+        def api_tab_card():
+            """The tablet's own memory card for the biggest maps (shelf.py). POST {"op": use, go (on, after what went wrong) or stop}"""
+            if request.method == "POST":
+                if self.door.known() != "app":
+                    return jsonify(ok=False, error="The memory card is set on the tablet itself"), 403
+                op = (request.get_json(force=True) or {}).get("op")
+                if op == "use":
+                    self.shelf.use()
+                elif op == "stop":
+                    self.shelf.stop()
+                else:
+                    raise ValueError("op: use or stop")
+            return ok(card=self.shelf.view())
 
         @app.route("/tab/tiles/<any(sea, aerial):name>")
         def tab_tiles(name):
@@ -547,7 +608,7 @@ class Panel:
         v = {"app": by == "app", "about": self.tablet.about, "now": {k: n[k] for k in (
             "battery", "charging", "battery_c", "free_mb", "may", "bluetooth", "jack", "listen", "uptime")},
             "cables": [{k: c[k] for k in ("name", "chip", "product", "allowed")} for c in n["cables"]],
-            "maps": self.loader.view(), "set": settings.all(), "boot": droid.at_boot(), "update": self.updates.view(),
+            "maps": dict(self.loader.view(), card=self.shelf.view()), "set": settings.all(), "boot": droid.at_boot(), "update": self.updates.view(),
             "net": {k: self.tablet.network()[k] for k in ("online", "free")}, "own": self.tablet.own(), "kestrel": self.kestrel(), "sun": self.weather.told(),
             "gps": dict(self.position.own_state, live=self.position.tablet(), acc=(self.position.own or {}).get("acc")),
             "others": {"on": others, "addresses": ["http://%s:%d" % (a, OTHERS) for a in n["addresses"]] if others else []}}
@@ -615,6 +676,8 @@ class Panel:
                 net = droid.network()
                 if not net["online"] or (last is not None and time.monotonic() - last < 3600):
                     continue
+                if self.shelf.job["running"]:           # (the maps are moving: nothing new comes to them meanwhile)
+                    continue
                 last = time.monotonic()
                 self.fetching = "maps and firmware"
                 for get in (fw_store.fetch, nzart_store.fetch, sat_store.fetch):
@@ -623,7 +686,8 @@ class Panel:
                     self.updates.look()
                 if self.boards.new and self.boards.due():       # (once it has been asked for: there is a LilyGO radio about, then)
                     self.boards.look()
-                if net["free"]:
+                self.shelf.look()
+                if net["free"] and not self.shelf.away("3d") and not self.shelf.away("ground"):
                     self.fetching = "the 3D map"
                     sea3d_store.fetch()
                     self.ground.fetch()
@@ -646,7 +710,7 @@ class Panel:
         """Something that Android isn't to put to sleep, but for what the cable keeps it awake for"""
         import radio_panel
         import sea3d_store
-        return bool(self.tp.sender.busy() or radio_panel.jobs.running() or radio_panel.link.session or self.loader.busy() or
+        return bool(self.tp.sender.busy() or radio_panel.jobs.running() or radio_panel.link.session or self.loader.busy() or self.shelf.job["running"] or
                     self.updates.get["running"] or self.fetching or droid.program_wanted("sstv") or sea3d_store.busy() or self.ground.busy() or
                     self.guest is not None or self.position.busy())
 
@@ -655,6 +719,7 @@ class Panel:
         import radio_panel
         while True:
             try:
+                self.shelf.look()
                 says = self.tp.bridge_status()
                 st, lily, by = says.get("gps") or {}, False, False
                 self.drop.add(says.get("reading"))

@@ -520,7 +520,7 @@ def gps_state():
 
 
 def cards():
-    return [{"path": p, "name": "SD card", "usb": False} for p in _given().get("cards", [])]
+    return [{"path": p, "name": "SD card", "usb": False, "own": os.path.join(p, "Android", "data", "tropo.tab", "files")} for p in _given().get("cards", []) if os.path.isdir(p)]
 
 
 def program_start(name):

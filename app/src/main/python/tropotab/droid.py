@@ -262,7 +262,7 @@ def gps_state():
 
 
 def cards():
-    """The memory cards the app may read: [{"path", "name", "usb"}]"""
+    """The memory cards the app may read: [{"path", "name", "usb", "own": the folder on it that the app may write in}]"""
     return json.loads(str(_call(_j("Tablet").cards, _ctx())))
 
 

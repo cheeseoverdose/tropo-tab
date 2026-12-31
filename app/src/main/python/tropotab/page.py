@@ -136,6 +136,10 @@ SAYS = {
     "sea3d/app.js": [
         ("The Pi isn't answering. Are you still on its Wi-Fi?", "Tropo Tab isn't answering"),
         ('["The Pi isn\'t answering", "Are you still on its Wi-Fi?"]', '["Tropo Tab isn\'t answering", "Is it still running?"]'),
+        # (it can be on a memory card of the tablet's own, and that out of its slot: shelf.py)
+        ('    $("get").disabled = f.running || j.read_only || !j.size;', '    $("none").querySelector("h2").textContent = j.away ? "The 3D map is on the memory card" : "The 3D map isn\'t on the tablet yet";\n'
+         '    if (j.away) {\n      $("get").hidden = bar.hidden = true;\n      left.className = "bad";\n      left.textContent = "That card isn\'t in the tablet. Put it back in its slot, and the map is there again.";\n      return;\n    }\n'
+         '    $("get").disabled = f.running || j.read_only || !j.size;'),
         ("The Pi gets it by itself while it has the internet: plug it into your router by ` +\n      \"Ethernet. After that it "
          "works anywhere.", "The tablet gets it by itself while it is on your home Wi-Fi. ` +\n      \"After that it works anywhere."),
         ("This version of the Pi doesn't come with one. Update the Pi in More, Raspberry Pi.",
@@ -172,7 +176,7 @@ SAYS = {
 DIFFS = {"panel.html": "panel.diff"}
 SEVERAL = re.compile(r"\b(the|The|this|This) Pi\b(?!-)")
 HEAD = '<link rel="stylesheet" href="/tab.css">\n<script src="/tab-head.js"></script>\n<script src="/sound.js"></script>\n'
-TAIL = '<script src="/tab.js"></script>\n<script src="/tides.js"></script>\n<script src="/sunmoon.js"></script>\n<script src="/bites.js"></script>\n<script src="/tab-weather.js"></script>\n<script src="/tab-rain.js"></script>\n<script src="/tab-field.js"></script>\n<script src="/tab-wind.js"></script>\n<script src="/tab-sea.js"></script>\n<script src="/tab-today.js"></script>\n<script src="/tab-fish.js"></script>\n<script src="/tab-front.js"></script>\n<script src="/tab-kestrel.js"></script>\n<script src="/starfix.js"></script>\n<script src="/tab-star.js"></script>\n<script src="/tab-screen.js"></script>\n<script src="/tab-gps.js"></script>\n<script src="/tab-unit.js"></script>\n<script src="/tab-boards.js"></script>\n<script src="/tab-air.js"></script>\n<script src="/tab-own.js"></script>\n<script src="/tab-sound.js"></script>\n'
+TAIL = '<script src="/tab.js"></script>\n<script src="/tides.js"></script>\n<script src="/sunmoon.js"></script>\n<script src="/bites.js"></script>\n<script src="/tab-weather.js"></script>\n<script src="/tab-rain.js"></script>\n<script src="/tab-field.js"></script>\n<script src="/tab-wind.js"></script>\n<script src="/tab-sea.js"></script>\n<script src="/tab-today.js"></script>\n<script src="/tab-fish.js"></script>\n<script src="/tab-front.js"></script>\n<script src="/tab-kestrel.js"></script>\n<script src="/starfix.js"></script>\n<script src="/tab-star.js"></script>\n<script src="/tab-screen.js"></script>\n<script src="/tab-gps.js"></script>\n<script src="/tab-unit.js"></script>\n<script src="/tab-boards.js"></script>\n<script src="/tab-air.js"></script>\n<script src="/tab-shelf.js"></script>\n<script src="/tab-own.js"></script>\n<script src="/tab-sound.js"></script>\n'
 
 
 def words(text):

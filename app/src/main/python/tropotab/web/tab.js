@@ -162,6 +162,7 @@
     $("tab-boot").checked = j.boot;
     if (window.tropoOwn) tropoOwn.tab(j);
     if (window.tropoUnit) tropoUnit.tab(j.set);
+    if (window.tropoShelf) { tropoShelf.draw(j.maps.card); tropoShelf.look = () => look(true); }
     if (window.tropoWx) tropoWx.tab(j);
     if (window.tropoSounds) tropoSounds.tab(j);
     if (window.tropoGps) tropoGps.tab(j);
@@ -174,7 +175,7 @@
     loading = true;
     try { draw(await api("/api/tab" + (cur === "s-wx" && tropoWx.part() === "kes" && !document.hidden ? "?on=wx" : ""))); } catch (e) { /* the status line says so */ }
     loading = false;
-    const l = T && T.maps.load, fast = l && l.running || T && T.update.get.running;
+    const l = T && T.maps.load, fast = l && l.running || T && (T.update.get.running || T.maps.card.job.running);
     tabT = setTimeout(look, document.hidden ? 15000 : fast ? 700 : ["s-pi", "s-gps", "s-wx", "s-fish", "s-cam", "s-msg"].includes(cur) ? 3000 : 10000);
   }
 
@@ -226,7 +227,7 @@
       hid($(id + "-bar"), !on); hid($(id + "-stop"), !on); hid($("tab-load-" + k), l.running);
       if (on) { $(id + "-bar").firstChild.style.width = l.total ? 100 * l.done / l.total + "%" : "0"; txt($(id + "-st"), "Loading"); }
       const got = cards.some(c => c[k]), note = on ? (l.total ? mbs(l.done) + " of " + mbs(l.total) : "Reading the card…") : mine && l.error ? l.error :
-        got ? "The card in the tablet has the " + NAME[k] + "." : cards.length ? "The card in the tablet doesn't have the " + NAME[k] + " (looked in maps/" + k + ")." : "";
+        got ? "The card in the tablet has the " + NAME[k] + "." : cards.length && !TropoMap.lib[k === "sea" ? "SEA" : "AERIAL"].info && !T.maps.card.set ? "The card in the tablet doesn't have the " + NAME[k] + " (looked in maps/" + k + ")." : "";
       txt($(id + "-now"), note); hid($(id + "-now"), !note);
     }
     if (mapJob && !l.running) {

@@ -65,9 +65,17 @@ class TestUnit(unittest.TestCase):
         self.until(pg, "document.getElementById('tab-unit-note').textContent.includes(%r)" % says, s)
 
     def pick(self, pg, name):
-        if not pg.evaluate("document.getElementById('tab-unit-f').open"):
-            pg.locator("#tab-unit-f > summary").tap()
-        pg.locator("#tab-unit button", has=pg.locator("b", has_text=name)).first.tap()
+        on = "[...document.querySelectorAll('#tab-unit button.on b')].some(b => b.textContent === %r)" % name
+        for _ in range(3):                      # (on a slow computer what comes in above it can move it from under the finger)
+            if not pg.evaluate("document.getElementById('tab-unit-f').open"):
+                pg.locator("#tab-unit-f > summary").tap()
+            pg.locator("#tab-unit button", has=pg.locator("b", has_text=name)).first.tap()
+            try:
+                pg.wait_for_function(on, timeout=4000)
+                return
+            except Exception:
+                pass
+        self.fail("%s was tapped three times and isn't on" % name)
 
     def seen(self, pg):
         o = pg.evaluate(SEEN)
