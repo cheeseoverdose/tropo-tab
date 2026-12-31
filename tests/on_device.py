@@ -146,9 +146,9 @@ def works(d, radio):
         assert len(m["levels"]) > 2 and len(b) == m["places"]["bytes"] + 4, (of, m["places"], len(b))
     assert len(d.ask("/maps/north-island.topo", raw=True)) > 7000000
     step("the topo map's detail out of the app: the land's, the sea's, DOC's tracks and the heights, made on %s" % m["made"])
-    # What the page of LilyGO's radios says of the USB port, on which there is nothing here: asked of Android itself
+    # What the page of LilyGO's radios says of the USB port, asked of Android itself: none of those, and nothing else but the pretend cable
     v = d.ask("/api/tab/boards")
-    assert v["others"] == [] and len(v["boards"]) == 4 and not any(b["cable"]["in"] for b in v["boards"]) and v["job"] is None, v
+    assert {o["product"] for o in v["others"]} <= {"a DM-32UV programming cable"} and len(v["boards"]) == 4 and not any(b["cable"]["in"] for b in v["boards"]) and v["job"] is None, v
     d.ask("/api/status", headers={"Cookie": "tab=nobody"}, code=403, raw=True)
 
     if radio:
