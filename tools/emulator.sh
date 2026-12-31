@@ -26,7 +26,9 @@ ram=2048                        # as the tablet has; the newer Androids don't ge
 [ "$api" -lt 31 ] || ram=4096
 camera=emulated                 # (Android 9's makes the emulator itself fall over when it is opened: "Unknown format: 0x18")
 [ "$api" != 28 ] || camera=none
-echo no | "$bin/avdmanager" create avd --force -n tab -k "$image" -c 128M > /dev/null
+card=128M                       # (Android 14's test puts the biggest maps on it)
+[ "$api" != 34 ] || card=800M
+echo no | "$bin/avdmanager" create avd --force -n tab -k "$image" -c $card > /dev/null
 cat >> "$ANDROID_AVD_HOME/tab.avd/config.ini" <<-END
 	hw.lcd.width=800
 	hw.lcd.height=1280

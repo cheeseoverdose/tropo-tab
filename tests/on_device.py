@@ -753,7 +753,6 @@ def looks(d, radio):
         time.sleep(d.a.sea3d)
         d.shot("sea3d-from-the-card")
         print("... and from the card: %s" % g.run(look), flush=True)
-        sh("sm set-virtual-disk false", check=False)
     bad = [s for s in g.said if "favicon" not in s]
     print("The page's complaints: %s" % ("\n  ".join([""] + bad) if bad else "none"))
     assert not any("Error" in s and "Failed to load" not in s for s in bad)
@@ -785,17 +784,13 @@ def photos(folder):
 
 
 def shelf(d):
-    """A memory card of the tablet's own, Android's pretended one of 512 MB. Photos that a computer has written on it are used as they are; the biggest maps go there, and are
-    used from it; and it comes out and goes in again"""
-    sh("sm set-virtual-disk true", check=False)
-    end, disk = time.monotonic() + 60, ""
-    while not disk and time.monotonic() < end:
-        time.sleep(2)
-        disk = (re.search(r"disk:\S+", sh("sm list-disks", check=False)) or [""])[0]
+    """A memory card of the tablet's own: the one in the emulator's slot, 800 MB (tools/emulator.sh). Photos that a computer has written on it are used as they are; the biggest
+    maps go there, and are used from it; and it comes out and goes in again"""
+    disk = re.search(r"disk:\S+", sh("sm list-disks", check=False))
     if not disk:
-        print("There is no pretended memory card on this Android", flush=True)
+        print("There is no memory card in this emulator", flush=True)
         return
-    sh("sm partition %s public" % disk)
+    sh("sm partition %s public" % disk[0])                  # (new, as from the shop)
     card = lambda: d.ask("/api/tab/card")["card"]                                                   # noqa: E731
     v = d.until(card, lambda v: v["card"], 90, "the memory card")
     print("The card: %s" % json.dumps(v["card"]), flush=True)
