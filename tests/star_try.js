@@ -3,7 +3,8 @@
 "use strict";
 const fs = require("fs"), path = require("path"), web = path.join(__dirname, "../app/src/main/python/tropotab/web"), S = require(path.join(web, "starfix.js"));
 const stars = JSON.parse(fs.readFileSync(path.join(web, "stars.json"))); S.work({ stars });
-S.plumb(JSON.parse(fs.readFileSync(path.join(web, "plumb.json"))));        // (gravity leans in every made-up night, too: what the tablet feels is not quite where the maps have down)
+const lean = n => { const b = fs.readFileSync(path.join(__dirname, "../app/src/main/assets", n + ".lean")); return S.leanMap(b.buffer.slice(b.byteOffset, b.byteOffset + b.length)); };
+S.plumb(lean("new-zealand"), lean("world"));         // (gravity leans in every made-up night, too: what the tablet feels is not quite where the maps have down)
 let seed = 4; const any = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; }, bell = () => Math.sqrt(-2 * Math.log(1 - any())) * Math.cos(2 * Math.PI * any());
 const W = 2560, H = 1920, LENS = { front: 2.3 / 1.12e-3, back: 3.0 / 1.12e-3 }, BY = { front: 270, back: 90 };
 const PLAN = { low: [[0], [180]], medium: [[0], [90], [180], [270]], high: [[0], [90], [180], [270], [360, [5, 0]], [450, [0, 5]]],
@@ -50,7 +51,10 @@ for (const [name, side, blur, count] of [["sharp", "front", 1.1, 0], ["soft", "b
 out.plumb = [["Hamilton", -37.787, 175.283], ["Whitianga", -36.833, 175.7], ["Kaikoura", -42.4, 173.68], ["Invercargill", -46.413, 168.347]].map(([name, lat, lon]) => {
   const l = S.plumbAt(lat, lon), from = { lat: lat + l[0] / 3600, lon: lon + l[1] / 3600 / Math.cos(lat * S.RAD) }, to = S.upright(from); return { name, north: l[0] * 30.887, east: l[1] * 30.887, was: S.kmBetween(from, { lat, lon }), is: S.kmBetween(to, { lat, lon }) };
 });
-out.away = [S.plumbAt(-33.87, 151.2), S.plumbAt(-36.8, 180.2), S.upright({ lat: 40.7, lon: -74 })];
+// ... and beyond New Zealand, the Chathams by either way of saying where they are, and with no map at all
+out.away = [[-33.87, 151.21], [-43.95, -176.56], [-43.95, 183.44], [-18.14, 178.44], [40.71, -74.01], [40.01, -105.27], [27.71, 85.32], [90, 0], [-90, 77]].map(p => { const l = S.plumbAt(...p); return l && [...l, l.coarse]; });
+out.near = [S.plumbAt(-37.787, 175.283).coarse, S.plumbAt(-46.413, 168.347).coarse, S.upright({ lat: 27.71, lon: 85.32 }).coarse];
+{ const all = [lean("new-zealand"), lean("world")]; out.meet = [[-37.787, 175.283], [-41.29, 174.78], [-43.53, 172.64], [-36.6, 176.4]].map(p => all.map(m => { S.plumb(m); return [...S.plumbAt(...p)]; })); S.plumb(); out.none = [S.plumbAt(-37.787, 175.283), S.upright({ lat: 0, lon: 0 })]; S.plumb(...all); }
 // Two whole readings at one spot, the tablet warmed by a hand between them so that its chip is out by another amount, averaged; and one of them from somewhere else
 { const one = [], two = [], N = +(process.argv[2] || 16); let inside = 0, last;
   for (let k = 0; k < N; k++) {

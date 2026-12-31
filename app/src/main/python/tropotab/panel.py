@@ -249,7 +249,6 @@ class Panel:
                            ("tab-field.js", "text/javascript"), ("tab-wind.js", "text/javascript"), ("tab-sea.js", "text/javascript"), ("tab-today.js", "text/javascript"),
                            ("sunmoon.js", "text/javascript"), ("bites.js", "text/javascript"), ("tab-fish.js", "text/javascript"), ("tab-front.js", "text/javascript"), ("fish.json", "application/json"),
                            ("tab-screen.js", "text/javascript"), ("tab-star.js", "text/javascript"), ("starfix.js", "text/javascript"), ("starfix-worker.js", "text/javascript"), ("stars.json", "application/json"),
-                           ("plumb.json", "application/json"),
                            ("tides.js", "text/javascript"), ("tides.json", "application/json"),
                            ("wx-coast.json", "application/json"), ("sea3d.css", "text/css"), ("sea3d-light.js", "text/javascript"), ("sea3d-reader.js", "text/javascript"),
                            ("sea3d-wasm.js", "text/javascript"), ("map-fast.js", "text/javascript"), ("map-worker.js", "text/javascript"),

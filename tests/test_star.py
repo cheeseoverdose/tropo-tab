@@ -3,6 +3,7 @@
 # with somebody who turns the tablet, is in test_page.py
 
 import json
+import math
 import os
 import shutil
 import socket
@@ -47,7 +48,49 @@ class Sums(unittest.TestCase):
             self.assertAlmostEqual(p["east"], east, delta=45, msg=p)
             self.assertGreater(p["was"], 0.08, p)
             self.assertLess(p["is"], 0.005, p)
-        self.assertEqual(r["away"], [None, None, None])             # (Sydney, the open sea, New York)
+        # ... beyond New Zealand, against the slope of EGM2008's own heights (seconds of arc): Sydney, the Chathams twice, Suva, New York, Boulder, Kathmandu; and at the poles something, too
+        for p, north, east in zip(r["away"], (-6.7, -4.6, -4.6, -15.8, -2.3, 0.5, -50.6), (1.8, 1.8, 1.8, 12.3, -5.8, 23.4, -19.2)):
+            self.assertLess(math.hypot(p[0] - north, p[1] - east), 1.5, p)
+            self.assertIs(p[2], True)
+        self.assertEqual([len(p) for p in r["away"][-2:]], [3, 3])
+        self.assertEqual((r["near"], r["none"]), ([False, False, True], [None, None]))
+        for nz, world in r["meet"]:                                 # (New Zealand's map and the world's are of the same Earth)
+            self.assertLess(math.hypot(nz[0] - world[0], nz[1] - world[1]), 3, (nz, world))
+
+    def test_leaning(self):
+        """A piece of the maps of how gravity leans, as the page is given it: the finest there is, the same as the whole of it says, over the date line and at the poles as well"""
+        from tropotab import lean
+        assets = os.path.join(HERE, "..", "app", "src", "main", "assets")
+        with mock.patch.dict(os.environ, {"TROPOTAB_LEAN_" + n.upper().replace("-", "_"): os.path.join(assets, n + ".lean") for n in lean.MAPS}), mock.patch.dict(lean._open, clear=True):
+            whole = {}
+            for n in lean.MAPS:
+                with open(os.path.join(assets, n + ".lean"), "rb") as f:
+                    whole[n] = f.read()
+                rows, cols = lean.HEAD.unpack_from(whole[n])[1:3]
+                self.assertEqual(len(whole[n]), 32 + 2 * rows * cols)
+
+            def at(b, lat, lon):
+                _, rows, cols, south, west, step, unit = lean.HEAD.unpack_from(b)
+                r, c = (lat * 3600 - south) / step, (lon * 3600 - west) % 1296000 / step
+                i, j = min(int(r), rows - 2), min(int(c), cols - 2)
+                self.assertTrue(0 <= i and r <= rows - 1 and 0 <= j and c <= cols - 1, (lat, lon, rows, cols, r, c))
+                g = lambda i, j, k: struct.unpack_from("b", b, 32 + 2 * (i * cols + j) + k)[0]                                       # noqa: E731
+                return [((1 - r + i) * ((1 - c + j) * g(i, j, k) + (c - j) * g(i, j + 1, k)) + (r - i) * ((1 - c + j) * g(i + 1, j, k) + (c - j) * g(i + 1, j + 1, k))) * unit / 1000 for k in (0, 1)]
+            for lat, lon, name in ((-37.787, 175.283, "new-zealand"), (-43.53, 172.64, "new-zealand"), (-33.6, 179.4, "new-zealand"), (-33.87, 151.21, "world"),
+                                   (-16.8, 179.99, "world"), (-16.8, -179.99, "world"), (-16.8, 180.0, "world"), (0.0, 0.0, "world"), (90.0, 12.0, "world"), (-90.0, -180.0, "world"), (27.71, 85.32, "world")):
+                b = lean.piece(lat, lon)
+                self.assertLess(len(b), 40000)
+                self.assertEqual(lean.HEAD.unpack_from(b)[5:], lean.HEAD.unpack_from(whole[name])[5:], (lat, lon))
+                for dlat, dlon in ((0, 0), (0.024, 0), (-0.024, 0.02), (0.01, -0.024)):
+                    if abs(lat + dlat) <= 90:
+                        for x, y in zip(at(b, lat + dlat, lon + dlon), at(whole[name], lat + dlat, lon + dlon)):
+                            self.assertAlmostEqual(x, y, places=6, msg=(lat, lon, dlat, dlon))
+            # A map that is damaged, or isn't in the app: the next one does
+            with open(os.path.join(self.id().replace(".", "_") + ".lean"), "wb") as f:
+                f.write(whole["new-zealand"][:5000])
+            self.addCleanup(os.remove, f.name)
+            with mock.patch.dict(os.environ, TROPOTAB_LEAN_NEW_ZEALAND=os.path.abspath(f.name)), mock.patch.dict(lean._open, clear=True):
+                self.assertEqual(lean.HEAD.unpack_from(lean.piece(-37.787, 175.283))[5], 300)
 
     def test_catalogue(self):
         with open(os.path.join(HERE, "..", "app", "src", "main", "python", "tropotab", "web", "stars.json"), encoding="utf-8") as f:

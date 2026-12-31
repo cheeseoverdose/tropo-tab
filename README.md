@@ -167,9 +167,11 @@ The fix is kept with its photos, and goes on the GPS page's map with a circle th
 - What turning can't show is an error that grows with the slope of what the tablet lies on. **High** and **Super high** ask for a book under one edge for a photo or two: the stars say by how much
   the tablet was really lifted, and so how true the chip is. That is kept, and every fix after it is better for it.
 - **Down isn't quite down.** Hills draw a plumb line to them and deep sea lets it go, and the tilt chip feels that too: it moves a fix by 280 m at half the towns of New Zealand, by 180 m at Hamilton
-  and by 730 m at Kaikōura. How much it leans is known all over the country and is on the tablet (`web/plumb.json`, by `tools/plumb.py` from LINZ's NZGeoid2016), but it differs from place to place,
-  and the place is what is looked for. So a rough place comes first, without it; by that the lean is looked up; and the place is put right, with the photos there are. A rough place that is a kilometre
-  out does for that: the lean there is right to 16 m at half the places. Away from New Zealand it isn't known, and the fix says so.
+  and by 730 m at Kaikōura. How much it leans is known, but it differs from place to place, and the place is what is looked for. So a rough place comes first, without it; by that the lean is looked up;
+  and the place is put right, with the photos there are. A rough place that is a kilometre out does for that: the lean there is right to 16 m at half the places.
+- **The maps of how it leans** are on the tablet, 20 MB of them (`assets/*.lean`; `tools/plumb.py` makes them, and `lean.py` gives the page the piece it wants). New Zealand's is all of LINZ's
+  NZGeoid2016, with a point every 1.8 km. The whole world's is used everywhere else. It has one every 9 km, from the US National Geospatial-Intelligence Agency's EGM2008, and is within 18 m of all that
+  EGM2008 knows at 19 of 20 places. How far that is from the truth differs, most in mountains where few have measured; a fix by it says that it is the coarser one, and is a little less sure of itself.
 - **A second reading**, with the button under a fix that is done: all of it once more at the same spot, and the two averaged. Each finds for itself how far out the tilt chip is, so it does no harm
   if the tablet was in somebody's hand between them. If the two are further apart than they should be, the fix is that much less sure of itself.
 - **The time**: each second it is out moves the place 370 m to the east or west. Android's own clock may be two seconds out, so it is compared with the internet's (NTP) whenever there is

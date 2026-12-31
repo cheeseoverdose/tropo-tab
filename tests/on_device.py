@@ -146,6 +146,11 @@ def works(d, radio):
         assert len(m["levels"]) > 2 and len(b) == m["places"]["bytes"] + 4, (of, m["places"], len(b))
     assert len(d.ask("/maps/north-island.topo", raw=True)) > 7000000
     step("the topo map's detail out of the app: the land's, the sea's, DOC's tracks and the heights, made on %s" % m["made"])
+    # How gravity leans, for Star fix, the same way: New Zealand's own map in Hamilton, the world's in Kathmandu
+    for lat, lon, step_ in ((-37.787, 175.283, 60), (27.71, 85.32, 300)):
+        b = d.ask("/star/lean?lat=%s&lon=%s" % (lat, lon), raw=True)
+        assert b[:8] == b"LEANMAP1" and int.from_bytes(b[24:28], "little") == step_ and len(b) == 32 + 2 * int.from_bytes(b[8:12], "little") * int.from_bytes(b[12:16], "little"), (lat, lon, b[:32])
+    step("how gravity leans, out of the app: New Zealand's map and the world's")
     # What the page of LilyGO's radios says of the USB port, asked of Android itself: none of those, and nothing else but the pretend cable
     v = d.ask("/api/tab/boards")
     assert {o["product"] for o in v["others"]} <= {"a DM-32UV programming cable"} and len(v["boards"]) == 4 and not any(b["cable"]["in"] for b in v["boards"]) and v["job"] is None, v

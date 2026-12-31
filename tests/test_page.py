@@ -2111,8 +2111,14 @@ class StarFix(Pages):
     """More > Star fix, with somebody who turns and lifts the tablet as it asks (fake_tablet.py), under the sky that was over a place at a time"""
     HERE_ = (-36.75, 175.8)
 
-    def night(self, level, side, **kw):
-        poses = json.loads(subprocess.run(["node", os.path.join(HERE, "star_try.js"), "poses", level, side, *map(str, self.HERE_)], capture_output=True, text=True, check=True).stdout)
+    def setUp(self):
+        super().setUp()
+        p = mock.patch.dict(os.environ, {"TROPOTAB_LEAN_" + n.upper().replace("-", "_"): os.path.join(HERE, "..", "app", "src", "main", "assets", n + ".lean") for n in ("new-zealand", "world")})
+        p.start()
+        self.addCleanup(p.stop)
+
+    def night(self, level, side, where=None, **kw):
+        poses = json.loads(subprocess.run(["node", os.path.join(HERE, "star_try.js"), "poses", level, side, *map(str, where or self.HERE_)], capture_output=True, text=True, check=True).stdout)
         return dict({"poses": poses, "takes": 0.3, "hand": 0.5}, **kw)
 
     def did(self, h):
@@ -2184,6 +2190,19 @@ class StarFix(Pages):
         self.until(pg, "document.getElementById('sf-card').hidden && !document.querySelector('#sf-list a') && document.querySelector('.sf-pin').hidden", 10)
         self.assertEqual(h.ask("/api/tab/star")[1]["fixes"], [])
         self.assertEqual([b for b in bad if "400" not in b], [])           # (400: there is no clock to ask, and half a second was too long)
+
+    def test_abroad(self):
+        """Under the Himalaya, where a plumb line leans more than nearly anywhere: put right by the world's map of that, and said so"""
+        where = (27.71, 85.32)
+        h = self.tablet(own=True, os=True, online=False, stars=self.night("medium", "front", where))
+        pg, bad = self.begun(h, "medium", "front")
+        self.until(pg, "!tropoStar.busy && !!tropoStar.state().shown", 90)
+        r = pg.evaluate("tropoStar.state().shown.f.result")
+        km = "([lat, lon]) => StarFix.kmBetween(tropoStar.state().shown.f.result%s, { lat, lon })"
+        self.assertLess(pg.evaluate(km % "", list(where)), min(3, r["within"]), r)
+        self.assertAlmostEqual(math.hypot(*r["plumb"]), 1660, delta=70)
+        self.assertIs(r["coarse"], True)
+        self.assertRegex(pg.locator("#sf-why").inner_text(), r"would have moved the fix by 1\.[67] km\. That is taken off, by a map of the whole world, which is coarser than New Zealand's own\.")
 
     def test_second_reading(self):
         """A whole reading more at the same spot, asked for under the first one's fix: the two averaged, surer than either, and kept as a fix of its own"""

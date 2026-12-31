@@ -6,7 +6,7 @@
 //   findStars(grey, W, H)          the dots in a picture, to a small part of one: [{ x, y, light }], the brightest first
 //   makeFinder, identify           which stars they are, with no idea where the camera looked, and just how it looked: { ok, pairs, R, lens }
 //   solvePlace(shots, known)       the place, how sure it is, and how far out the tilt chip was
-//   plumb(map)                     how much a plumb line leans, all over New Zealand (plumb.json): given once, and each place is put right by it
+//   plumb(map, map...)             how much a plumb line leans (leanMap() of a .lean file, or of a piece of one), the finest first: each place is put right by it
 //   average(readings)              several whole readings at one spot, as one place
 "use strict";
 (root => {
@@ -400,27 +400,39 @@ const DRIFT_FROM = 5;              // so many pictures can say how it drifts
 const TILT_GRAIN = 0.00015;        // how much one steady reading may differ from the next, before the pictures say
 const FLOOR_KM = 0.7;              // what no picture shows (19 of 20): how the Earth's pull leans near hills (some 9" here), and a fifth of a second of the clock
 const FLOOR_PLUMB_KM = 0.3;        // ... where it is known how much it leans, and that is taken off
+const FLOOR_WORLD_KM = 0.4;        // ... and where only the world's map knows, which has a point every 9 km, and in some mountains few measurements behind it
 
 const gravity = lat => { const s = Math.sin(lat) ** 2; return 9.780327 * (1 + 0.0053024 * s - 0.0000058 * 4 * s * (1 - s)); };
 
 /* Straight up isn't quite where the maps have it: hills draw a plumb line to them, and deep sea lets it go. The tilt chip feels that too, so what the sums give is the
-   place whose plumb line, on a smooth Earth, would point where this one does: 280 m from the true one at half the towns of New Zealand, 730 m at Kaikoura. By how much it
-   leans is known all over the country (plumb.json, by tools/plumb.py). But that differs from place to place, and the place is what is looked for. So, as the user put it
-   (31 December 2026): first a rough place without it, then how much it leans there, and the place put right by that. A kilometre wide of the mark it is still right to 16 m
-   at half the places, so the rough one will do, and the same photos: it is looked up a second time where the first look has put it. Away from New Zealand nothing is known
-   of it, and nothing done. */
-let PLUMB = null;
-function plumb(m) { const bytes = s => Int8Array.from(atob(s), c => c.charCodeAt(0)); PLUMB = m ? { ...m, north: bytes(m.north), east: bytes(m.east) } : null; }
-/* How far to the north and to the east the plumb line of a place points, in seconds of arc; null where that isn't known */
+   place whose plumb line, on a smooth Earth, would point where this one does: 280 m from the true one at half the towns of New Zealand, 730 m at Kaikoura, 2 km under
+   the Himalaya. By how much it leans is known all over the world, and closer in New Zealand (tools/plumb.py makes maps of it). But that differs from place to place, and
+   the place is what is looked for. So, as the user put it (31 December 2026): first a rough place without it, then how much it leans there, and the place put right by that.
+   A kilometre wide of the mark it is still right to 16 m at half the places, so the rough one will do, and the same photos: it is looked up a second time where the first
+   look has put it. */
+let PLUMBS = [];
+/* A map of it, or a piece of one, as a .lean file has it: its rows from the south, each point with a byte for the north and one for the east */
+function leanMap(buf) {
+  const v = new DataView(buf), n = k => v.getInt32(k, true); if (buf.byteLength < 32 || String.fromCharCode(...new Uint8Array(buf, 0, 8)) !== "LEANMAP1" || buf.byteLength !== 32 + 2 * n(8) * n(12)) throw new Error("not a map of plumb lines");
+  return { rows: n(8), cols: n(12), lat: n(16) / 3600, lon: n(20) / 3600, step: n(24) / 3600, unit: n(28) / 1000, at: new Int8Array(buf, 32) };
+}
+function plumb(...maps) { PLUMBS = maps.filter(Boolean); }                // the finest first; none: nothing is known of it
+/* How far to the north and to the east the plumb line of a place points, in seconds of arc; null where that isn't known. coarse: only by the world's map */
 function plumbAt(lat, lon) {
-  const m = PLUMB; if (!m) return null; const r = (lat - m.lat) / m.step, c = (lon - m.lon) / m.step, i = Math.floor(r), j = Math.floor(c), u = r - i, v = c - j; if (!(i >= 0 && j >= 0 && i < m.rows - 1 && j < m.cols - 1)) return null;
-  const k = i * m.cols + j, at = g => ((1 - u) * ((1 - v) * g[k] + v * g[k + 1]) + u * ((1 - v) * g[k + m.cols] + v * g[k + m.cols + 1])) * m.unit; return [at(m.north), at(m.east)];
+  for (const m of PLUMBS) {
+    const r = (lat - m.lat) / m.step, c = (((lon - m.lon) % 360 + 360) % 360) / m.step; if (!(r >= 0 && r <= m.rows - 1 && c <= m.cols - 1)) continue;
+    const i = Math.min(Math.floor(r), m.rows - 2), j = Math.min(Math.floor(c), m.cols - 2), u = r - i, w = c - j, k = 2 * (i * m.cols + j), d = 2 * m.cols, g = m.at, at = k => ((1 - u) * ((1 - w) * g[k] + w * g[k + 2]) + u * ((1 - w) * g[k + d] + w * g[k + d + 2])) * m.unit;
+    return Object.assign([at(k), at(k + 1)], { coarse: m.step > 0.05 });
+  }
+  return null;
 }
 /* From where the plumb line points to the place itself, and how far that is: [north, east] in metres */
 function upright(p) {
   let at = p, l = null; for (let k = 0; k < 2; k++) { l = plumbAt(at.lat, at.lon); if (!l) return null; at = { lat: p.lat - l[0] / 3600, lon: p.lon - l[1] / 3600 / Math.cos(at.lat * RAD) }; }
-  return { ...at, by: l.map(v => v * SEC * EARTH_KM * 1000) };
+  return { ...at, by: [...l].map(v => v * SEC * EARTH_KM * 1000), coarse: l.coarse };
 }
+
+const floor = l => !l.every(Boolean) ? FLOOR_KM : l.some(p => p.coarse) ? FLOOR_WORLD_KM : FLOOR_PLUMB_KM;       // of places put right by a map, or null for one that wasn't
 
 function solvePlace(shots, known) {
   const use = shots.filter(s => s.sol && s.sol.ok && s.felt);
@@ -484,7 +496,7 @@ function solvePlace(shots, known) {
     return { shot: s, alone, top: h(t), camera: h(c), slope: [Math.asin(u[0]) / RAD, Math.asin(u[1]) / RAD], left: Math.hypot(...left[i]) * EARTH_KM, believe: believe[i] };
   });
   const own = 2.45 * widest * wide;
-  return { lat, lon, rough, plumb: up && up.by, own, within: Math.hypot(own, up ? FLOOR_PLUMB_KM : FLOOR_KM), photos: n, off, gain, gainSd: [5, 6, 7, 8].map(c => Math.sqrt(cov[c][c])), drift, offDeg: Math.hypot(off[0], off[1]) / RAD, grainDeg: grain / RAD, turned: turned(each), each, lens };
+  return { lat, lon, rough, plumb: up && up.by, coarse: !!up && up.coarse, own, within: Math.hypot(own, floor([up])), photos: n, off, gain, gainSd: [5, 6, 7, 8].map(c => Math.sqrt(cov[c][c])), drift, offDeg: Math.hypot(off[0], off[1]) / RAD, grainDeg: grain / RAD, turned: turned(each), each, lens };
 }
 
 /* Several whole readings at one spot, as one: [{ lat, lon, own, plumb }], where own is how sure each is by itself (km, 19 of 20), without what they have in common: the clock,
@@ -493,7 +505,7 @@ function solvePlace(shots, known) {
 function average(list) {
   const o = list[0]; let w = 0, x = 0, y = 0; for (const p of list) { const k = 1 / Math.max(0.05, p.own) ** 2; w += k; x += k * ((p.lon - o.lon + 540) % 360 - 180); y += k * (p.lat - o.lat); }
   const at = { lat: o.lat + y / w, lon: (o.lon + x / w + 540) % 360 - 180 }, far = Math.max(1, ...list.map(p => kmBetween(p, at) / Math.max(0.05, p.own))), own = far / Math.sqrt(w);
-  return { ...at, own, within: Math.hypot(own, list.every(p => p.plumb) ? FLOOR_PLUMB_KM : FLOOR_KM) };
+  return { ...at, own, within: Math.hypot(own, floor(list.map(p => p.plumb && p))) };
 }
 
 const toLatLon = v => { const u = unit(v); return { lat: Math.asin(u[2]) / RAD, lon: Math.atan2(u[1], u[0]) / RAD }; };
@@ -597,6 +609,6 @@ function pretend(o) {
   return { dots, felt };
 }
 
-root.StarFix = { RAD, EARTH_KM, frameAt, apparent, wanderers, refraction, mul, apply, flip, unit, dot, cross, turn, findStars, makeFinder, identify, project, unproject, solvePlace, kmBetween, gravity, plumb, plumbAt, upright, average, work, axesOf, pretend };
+root.StarFix = { RAD, EARTH_KM, frameAt, apparent, wanderers, refraction, mul, apply, flip, unit, dot, cross, turn, findStars, makeFinder, identify, project, unproject, solvePlace, kmBetween, gravity, leanMap, plumb, plumbAt, upright, average, work, axesOf, pretend };
 if (typeof module !== "undefined" && module.exports) module.exports = root.StarFix;
 })(typeof self !== "undefined" ? self : globalThis);

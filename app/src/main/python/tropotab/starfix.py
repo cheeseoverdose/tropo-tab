@@ -14,7 +14,7 @@ import struct
 import threading
 import time
 
-from . import droid, paths
+from . import droid, lean, paths
 
 FOLDER = os.path.join(paths.DATA, "stars")
 FILE = os.path.join(FOLDER, "star.json")
@@ -404,6 +404,13 @@ def routes(app, ok, door, star):
         r = Response(open(star.raw(k), "rb").read(), mimetype="application/octet-stream")
         r.headers["Cache-Control"] = "no-store"
         return r
+
+    @app.route("/star/lean")
+    def star_lean():
+        """How a plumb line leans round a place, as far as it is known (lean.py)"""
+        mine()
+        b = lean.piece(request.args.get("lat", type=float), request.args.get("lon", type=float))
+        return Response(b, mimetype="application/octet-stream", headers={"Cache-Control": "no-store"}) if b else abort(404)
 
     @app.route("/star/<when>/<name>.jpg")
     def star_photo(when, name):

@@ -48,7 +48,7 @@
       <p class="note">The turning matters most. A tilt sensor can be a degree out, which is 111 km. Turning the tablet shows how far out it is, and cancels it.</p>
       <p class="note">Hills and deep sea pull "down" a little sideways, which moves a fix by a few hundred metres. The tablet works out roughly where it is first, looks up how much that is there, and puts the fix right. For the closest fix of all, take a second reading at the same spot when the first is done. The two are averaged.</p>
       <p class="note">With the back camera the tablet lies on its screen, so go by the beeps. One: turn it a quarter turn. Two: turn it half-way round. Three: put the book under one end, then under a long side. A low tone: that photo was no good, so leave it where it is.</p>
-      <p class="note">How gravity leans: LINZ, Toitū Te Whenua Land Information New Zealand (CC BY 4.0).</p></div>
+      <p class="note">How gravity leans: LINZ, Toitū Te Whenua Land Information New Zealand (CC BY 4.0), and beyond New Zealand EGM2008, of the US National Geospatial-Intelligence Agency.</p></div>
     <div class="card" id="sf-old"><h2>Your fixes</h2><p class="note first" id="sf-none">None yet.</p><div class="rows" id="sf-list"></div></div></section>`);
   $("s-more").after(page);
   // While it goes on: nothing but dark red, as bright light spoils a night's eyes, and the photo
@@ -111,7 +111,9 @@
   }
   const work = (m, over) => new Promise((ok, no) => { const id = ++asked; waits.set(id, [ok, no]); worker().postMessage({ id, ...m }, over || []); });
   let stars = null;
-  const sky = () => stars = stars || Promise.all(["/stars.json", "/plumb.json"].map(u => fetch(u).then(r => { if (!r.ok) throw new Error("The stars couldn't be read"); return r.json(); }))).then(async ([s, p]) => { await work({ stars: s }); F.work({ stars: s }); F.plumb(p); return s; }).catch(e => { stars = null; throw e; });
+  const sky = () => stars = stars || fetch("/stars.json").then(r => { if (!r.ok) throw new Error("The stars couldn't be read"); return r.json(); }).then(async s => { await work({ stars: s }); F.work({ stars: s }); return s; }).catch(e => { stars = null; throw e; });
+  /* How a plumb line leans round a place: a piece of the tablet's maps of that (lean.py), which are more than a page should hold. True: that is known now, and wasn't before */
+  async function leaning(at) { if (F.upright(at)) return false; try { const r = await fetch(`/star/lean?lat=${at.lat}&lon=${at.lon}`); if (!r.ok) return false; F.plumb(F.leanMap(await r.arrayBuffer())); return true; } catch (e) { return false; } }
   const nameOf = (s, k) => s[k][3] || "";
 
   // --- Sounds: few and plain, as the screen may be face down ---------------------------------------------------------------------------------------------------------
@@ -240,9 +242,11 @@
     if (use.some(s => s.lift) && use.length > 3 && r.grainDeg > 0.05) for (const k of [90, 180, 270]) { const by = (lies(b) + k) % 360, q = with_(by); if (q.grainDeg < r.grainDeg / 4) { r = q; r.by = by; } }
     return r;
   }
+  /* ... roughly first, and then put right by how gravity leans there */
+  async function place(b) { const r = solve(b); return r && await leaning(r.rough) ? solve(b) : r; }
   /* One more whole reading at the same spot: the average of that and of those before it */
-  const both = (f, r) => { const one = p => ({ lat: p.lat, lon: p.lon, own: p.own || p.within, plumb: p.plumb || null, photos: p.photos }), all = [...(f.result.readings || [one(f.result)]), one(r)]; return { ...r, ...F.average(all), photos: all.reduce((n, p) => n + p.photos, 0), readings: all }; };
-  const short = r => r && { lat: r.lat, lon: r.lon, within: r.within, own: r.own, rough: r.rough, plumb: r.plumb && r.plumb.map(v => Math.round(v)), photos: r.photos, off: r.off, gain: r.gain, gainSd: r.gainSd, drift: r.drift, grain: r.grainDeg, turned: r.turned, by: r.by, slope: r.each.map(e => e.slope.map(v => +v.toFixed(3))), left: r.each.map(e => +e.left.toFixed(3)) };
+  const both = (f, r) => { const one = p => ({ lat: p.lat, lon: p.lon, own: p.own || p.within, plumb: p.plumb || null, coarse: !!p.coarse, photos: p.photos }), all = [...(f.result.readings || [one(f.result)]), one(r)]; return { ...r, ...F.average(all), photos: all.reduce((n, p) => n + p.photos, 0), readings: all }; };
+  const short = r => r && { lat: r.lat, lon: r.lon, within: r.within, own: r.own, rough: r.rough, plumb: r.plumb && r.plumb.map(v => Math.round(v)), coarse: r.coarse, photos: r.photos, off: r.off, gain: r.gain, gainSd: r.gainSd, drift: r.drift, grain: r.grainDeg, turned: r.turned, by: r.by, slope: r.each.map(e => e.slope.map(v => +v.toFixed(3))), left: r.each.map(e => +e.left.toFixed(3)) };
   const record = b => ({ id: b.id, at: b.at, level: b.level, side: b.side, version: 1, cam: b.cam, set: b.exposure, clock: b.clock, ahead: ahead(), light: b.light, faulty: !!b.faulty, result: b.result || null, said: b.said,
     shots: (b.said ? b.shots.concat(b.lost.slice(-4)).sort((p, q) => p.n - q.n) : b.shots).filter(s => s.sol).map(s => ({ ...s, done: undefined, sol: undefined, all: undefined, found: undefined, seen: s.all ? s.all.length : 0, ok: s.sol.ok, why: s.sol.why, named: s.sol.ok ? s.sol.pairs.map(p => [p.i, p.k]) : [], R: s.sol.ok ? s.sol.R : null, lens: s.sol.ok ? s.sol.lens : null })) });
   const keep = b => op("keep", { fix: record(b) });
@@ -253,7 +257,7 @@
     tones("hush"); clearTimeout(poll); hid(run_, false); run_.className = ""; document.body.classList.add("star-on"); hid($("sr-done"), true); $("sr-dots").innerHTML = ""; $("sr-pic").innerHTML = ""; txt($("sr-n"), practice ? "Practice" : before ? "Star fix, reading " + ((before.result.readings || [1]).length + 1) : "Star fix"); say("Getting ready"); if (APP) APP.keepOn(true);
     let end = null;
     try {
-      let [s] = await Promise.all([load(), sky()]); alive(b);
+      let [s] = await Promise.all([load(), sky()]); if (practice) await leaning(PRETEND); alive(b);
       if (!practice && (s.clock.checked === null || s.clock.checked > 3600)) { say("Getting ready", "Comparing the clock with the internet's."); await Promise.race([op("clock").catch(() => {}), wait(5000)]); s = await load(); alive(b); }
       b.cam = s.cams[side]; b.clock = s.clock; if (!b.cam) throw new Error("This tablet has no such camera");
       let dim = 1, focus = 0; const set = async () => { b.exposure = settings(b.cam, lv, dim); await op("set", { ns: b.exposure.ns, iso: b.exposure.iso, near: focus }); };
@@ -285,11 +289,11 @@
         was = p.stay ? { ...p } : p;
         if (!todo.length) {                                   // all of them: are they good, and is that sure enough?
           say("Working it out", "Naming the last stars."); while (b.shots.some(x => !x.sol)) { await Promise.all(b.shots.map(x => x.done)); alive(b); } await again(b); alive(b);
-          const r = solve(b); for (const x of b.shots.filter(x => !x.sol.ok)) { stood(b, x); if (extra < EXTRA) { extra++; todo.push({ turn: 90, lift: x.lift, why: "One more, as one photo had too few stars." }); } }
+          const r = await place(b); alive(b); for (const x of b.shots.filter(x => !x.sol.ok)) { stood(b, x); if (extra < EXTRA) { extra++; todo.push({ turn: 90, lift: x.lift, why: "One more, as one photo had too few stars." }); } }
           dots(); if (!todo.length && r && r.within > lv.good && extra < EXTRA) { extra++; todo.push({ turn: 90, why: "One more, to be surer." }); }
         }
       }
-      say("Working it out"); await Promise.all(b.shots.map(x => x.done)); await again(b); if (!practice) { await load(); b.clock = S.clock; } alive(b); const r = solve(b); if (!r) throw new Error("There were too few stars for a fix"); b.solved = r; b.result = before ? both(before, short(r)) : short(r); tones("done");
+      say("Working it out"); await Promise.all(b.shots.map(x => x.done)); await again(b); if (!practice) { await load(); b.clock = S.clock; } alive(b); const r = await place(b); if (!r) throw new Error("There were too few stars for a fix"); b.solved = r; b.result = before ? both(before, short(r)) : short(r); tones("done");
       if (!practice) { await keep(b); if (r.gainSd.every((v, i) => i === 2 || v < 0.004)) op("learn", { side, gain: r.gain, sd: r.gainSd, by: r.by }).catch(() => {}); }
       end = b;
     } catch (e) {
@@ -311,8 +315,8 @@
     const few = f.shots.filter(s => s.ok).map(s => s.named.length), notes = [];
     if (practice) { const a = f.shots[0], reads = Math.round(a.readings / Math.max(0.1, a.took / 1000)); notes.push(`The made-up sky was the one over ${PRETEND.name}. The answer came out ${km(Math.max(0.05, F.kmBetween(r, PRETEND)))} from it.`, `The camera took ${a.frames} looks of ${seconds(a.exp)} for each photo, and the tilt sensor was read ${reads} times a second. Below is what the camera saw in this light: it should be a plain picture, with no stripes.`); }
     else if (r) { const many = r.readings; if (many) notes.push(`The average of ${many.length} readings, ${r.photos} photos in all. They came out ${km(Math.max(0.05, ...many.flatMap((p, i) => many.slice(i + 1).map(q => F.kmBetween(p, q)))))} apart.`);
-      if (r.plumb) notes.push(`Hills and deep sea pull "down" a little sideways there, which would have moved the fix by ${km(Math.max(0.05, Math.hypot(...r.plumb) / 1000))}. That is taken off.`);
-      else if ("plumb" in r) notes.push("Hills and deep sea pull \"down\" a little sideways. How much is only known for New Zealand, so it isn't taken off here.");
+      if (r.plumb) notes.push(`Hills and deep sea pull "down" a little sideways there, which would have moved the fix by ${km(Math.max(0.05, Math.hypot(...r.plumb) / 1000))}. That is taken off${r.coarse ? ", by a map of the whole world, which is coarser than New Zealand's own" : ""}.`);
+      else if ("plumb" in r) notes.push("Hills and deep sea pull \"down\" a little sideways. How much wasn't known for there, so it isn't taken off.");
       const lean = Math.hypot(r.off[0], r.off[1]) * 57.3, slope = Math.max(...r.slope.filter((_, i) => !f.shots.filter(s => s.ok)[i].lift).map(s => Math.hypot(...s)), 0); notes.push(`${many ? "In the last one, " : ""}${few.length} photos, ${Math.min(...few)} to ${Math.max(...few)} stars named in each. The tilt sensor was ${lean.toFixed(2)}° out, and the turning cancelled that.`);
       if (slope > 0.8 && !f.shots.some(s => s.lift) && r.gainSd[0] > 0.006) notes.push(`What it lay on slopes by ${slope.toFixed(1)}°. Something more level gives a better fix, and so does High.`); if (f.shots.some(s => s.checked === null)) notes.push(f.ahead ? `The clock was corrected by the ${f.ahead} s you gave.` : "The clock hadn't been compared with the internet's, so it may be further out to the east or west."); }
     else notes.push(/[.?!]$/.test(f.said || "") ? f.said : (f.said || "It was stopped") + ".", "Its photos are below, and Copy readings has all that was measured.");
