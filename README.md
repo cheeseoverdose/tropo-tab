@@ -142,27 +142,20 @@ once. It says so when the battery is down to 15 % with the radio plugged in.
 
 ### A memory card for the biggest maps
 
-The tablet has 16 GB, and the aerial photos of the North Island alone, two metres to a dot, are some 10 GB. They can be on a microSD card of the tablet's own, together with the 3D map and the
-sea floor: any card, 32 GB or more, as it comes from the shop. In the tablet's slot, **GPS > Memory card > Keep the big maps on it** moves what the tablet has, and from then on the card stays there.
+The tablet has 16 GB, and has room for an overview of the aerial photos only. All of the North Island's, and closer ones of its cities, can be on a microSD card of the tablet's own, together with
+the 3D map and the sea floor: any card, 8 GB or more, as it comes from the shop. In the tablet's slot, **GPS > Memory card > Keep the big maps on it** moves what the tablet has, and from then on
+the card stays there.
 
-The photos are best put on it on a computer first, with [the T-Deck's map builder](https://github.com/cheeseoverdose/tropo-deck/blob/main/docs/maps.md#build-the-aerial-photos-as-well-if-you-like)
-and the tablet's card in the computer, as drive `E:` here. (Its first line has to say **map builder 5** or later: older ones fetch the sea as well, and use up a month's allowance of photos on it.) First, if you
-like, a part that is to go closer than the rest, such as the ground by laser in Hamilton, where the 3D map can show a metre to a dot (a
-few minutes):
-
-```
-python tools\mappack\build_mappack.py --aerial --bbox 175.17,-37.78,175.34,-37.69 --min-zoom 17 --max-zoom 17 --out E:\
-```
-
-Then all of the island, two metres to a dot:
+The photos are best put on it on a computer first, with [the T-Deck's map builder](https://github.com/cheeseoverdose/tropo-deck/blob/main/docs/maps.md#a-card-for-tropo-tab)
+and the tablet's card in the computer, as drive `E:` here. (Its first line has to say **map builder 6** or later.)
 
 ```
-python tools\mappack\build_mappack.py --aerial --islands north --max-zoom 16 --out E:\
+python tools\mappack\build_mappack.py --tab --out E:\
 ```
 
-That is a long download, half a million photos or more: 12 to 19 hours. It can be stopped and started again, the card is of use at any point of it, and what was downloaded for the T-Deck's card isn't fetched a second time. (`--min-zoom` of
-the part is one more than the rest goes to, so that neither touches the other's files.) Where the photos don't go as close as one looks, the closest there are stand in: outside such a part, and while the
-download has only come half way.
+That is the island as the T-Deck's card has it, four metres to a dot, of which nothing is fetched a second time that this computer has already; two metres to a dot in the cities and within 5 km of them,
+the towns and the country left as they are; and one metre where the 3D map has the ground by laser, in the north of Hamilton. Some 33,000 photos to fetch, the better part of an hour. It can be stopped
+and started again. Where the photos don't go as close as one looks, the closest there are stand in.
 
 ## Where you are
 
