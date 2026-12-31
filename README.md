@@ -77,7 +77,8 @@ there, until a radio is unplugged or Tropo starts again; All stays.
 tablet fetches the newest image from [tropo-deck](https://github.com/cheeseoverdose/tropo-deck/releases)'s releases (the P4's is the one named
 [Tropo P4](https://github.com/cheeseoverdose/tropo-deck/releases/tag/p4)), keeps it for when there is no internet, writes it by way of the program
 that the chip has in its ROM, and reads it back. A radio that has Tropo on it already keeps its callsign, settings, tracks and messages; other
-firmware is wiped with what it kept. It has been tried with pretend radios, and with the ROMs of both chips in Espressif's emulator.
+firmware is wiped with what it kept. Pressed while it sees no radio, *Install* says what to try for the one that is chosen, and what else is on the
+USB port. It has been tried with pretend radios, and with the ROMs of both chips in Espressif's emulator.
 
 **The T-Beam Supreme** needs [Tropo Beam](https://github.com/cheeseoverdose/tropo-deck/blob/main/docs/tbeam-supreme.md) on it. It goes
 in with an ordinary USB cable through the same adapter, comes off either end first, and takes its power from the tablet but doesn't

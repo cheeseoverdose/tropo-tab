@@ -78,7 +78,7 @@ class TestBoards(unittest.TestCase):
             self.assertEqual(bytes(b.flash[at:at + n]).count(0xFF), n, hex(at))
         self.assertEqual((b.log[0], b.log[-1], b.runs), ("program", "program", NEW[:7]))
         v = self.view()
-        self.assertEqual((v["radio"], v["boards"][0]["new"]["subject"]), ({"board": "T-BEAM-SUPREME", "firmware": NEW[:7], "newest": True}, "The T-Beam on the tablet's Bluetooth"))
+        self.assertEqual((v["radio"], v["boards"][0]["new"]["subject"]), ({"board": "T-BEAM-SUPREME", "firmware": NEW[:7], "newest": True, "air": False}, "The T-Beam on the tablet's Bluetooth"))
         self.assertTrue(v["boards"][0]["here"] and not v["boards"][1]["here"])
         # The program first, what starts it after it
         self.assertEqual([x[1] for x in b.log if x[0] == "wrote"], [0x10000, 0x8000, 0])
@@ -98,7 +98,7 @@ class TestBoards(unittest.TestCase):
         self.h.ask("/api/tab/boards", {"look": True})
         while self.view()["radio"]["newest"] is None:
             time.sleep(0.05)
-        self.assertEqual(self.view()["radio"], {"board": "T-BEAM-SUPREME", "firmware": OLD[:7], "newest": False})
+        self.assertEqual(self.view()["radio"], {"board": "T-BEAM-SUPREME", "firmware": OLD[:7], "newest": False, "air": False})
         j = self.done(install="T-BEAM-SUPREME")
         self.assertEqual((j["error"], j["result"]["runs"], b.runs), (None, True, NEW[:7]), j)
         self.right(b, self.new["tropo-supreme.bin"])
@@ -196,7 +196,7 @@ class TestP4(TestBoards):
         self.assertIn("An ESP32-P4, revision 1.3, aa:bb:dd:ee:ff:02", "\n".join(j["log"]))
         self.assertEqual(self.lines(b)[-1], ("0", "0"))
         v = self.view()
-        self.assertEqual((v["radio"], v["boards"][3]["new"]["name"], v["boards"][3]["here"]), ({"board": "T-DISPLAY-P4", "firmware": NEW[:7], "newest": True}, "Tropo P4 1.8", True))
+        self.assertEqual((v["radio"], v["boards"][3]["new"]["name"], v["boards"][3]["here"]), ({"board": "T-DISPLAY-P4", "firmware": NEW[:7], "newest": True, "air": False}, "Tropo P4 1.8", True))
 
     def test_a_newer_one_on_a_p4(self):
         """Its settings, tracks and messages stay, and only what differs is written: most of it is the same here"""
@@ -284,14 +284,14 @@ class TestBoardsPage(unittest.TestCase):
         pg.evaluate("go('s-more')")
         pg.locator('#s-more a[data-go="s-tbfw"]').tap()
         self.until(pg, "document.getElementById('bd-new').textContent.startsWith('Newest: 29 December')", 10)
-        self.assertEqual((text("state"), text("how"), pg.locator("#bd-go").is_disabled()), ("No radio connected", "Plug it in with a USB-C cable that carries data, then choose which radio it is.", True))
+        self.assertEqual((text("state"), text("how"), pg.locator("#bd-go").is_disabled()), ("No radio connected", "Plug it in with a USB-C cable that carries data, then choose which radio it is.", False))
         self.assertIn("\u201cThe T-Beam on the tablet's Bluetooth\u201d", text("new"))
         keep("none")
         b = pretend_board.Board(h.files, inside=(0, 8), board="T-DECK")
         self.addCleanup(b.close)
         h.given(usb=[b.usb()])
         self.until(pg, "document.getElementById('bd-state').textContent === 'Radio without Tropo' && !document.getElementById('bd-go').disabled", 10)
-        self.assertEqual(text("go"), "Install on the T-Beam Supreme")
+        self.assertEqual((text("go"), pg.locator("#bd-help").is_visible()), ("Install on the T-Beam Supreme", False))
         pg.locator("#bd-go").tap()                                                              # the wrong one
         self.until(pg, "document.getElementById('bd-title').textContent === \"It didn't install\"", 40)
         self.assertIn("doesn't look like a T-Beam Supreme", text("end"))
@@ -325,6 +325,91 @@ class TestBoardsPage(unittest.TestCase):
         self.until(pg, "document.getElementById('bd-state').textContent === 'T-Display P4 connected' && document.getElementById('bd-title').textContent === 'Done'", 60)
         self.assertEqual((text("step"), text("how")), ("Now running Tropo %s." % NEW[:7], "Up to date (Tropo %s)." % NEW[:7]))
         keep("p4-done")
+        self.assertEqual(bad, [])
+
+
+    def test_when_no_radio_is_seen(self):
+        """Install pressed with nothing that it could go onto: what to try, for the radio that is chosen, and what is on the USB port; until the radio is there"""
+        shop = pretend_board.Shop()
+        self.addCleanup(shop.close)
+        shop.put({"tropo-supreme.bin": pretend_board.image(NEW[:7], size=400000), "tropo-deck.bin": pretend_board.image(NEW[:7], mb=16)}, NEW, "The T-Deck too")
+        with mock.patch.dict(os.environ, shop.env):
+            h = self.tablet(online=True)
+        pg, bad = self.page(h, "/")
+        self.until(pg, "typeof tropoUnit !== 'undefined' && !!S")
+        go, tile, said = pg.locator("#bd-go"), lambda n: pg.locator("#bd-which button", has_text=n), lambda: pg.locator("#bd-help").inner_text()        # noqa: E731
+        pg.evaluate("go('s-tbfw')")
+        self.until(pg, "document.getElementById('bd-new').textContent.startsWith('Newest: 29 December')", 10)
+        tile("T-Deck").tap()
+        self.assertEqual((go.inner_text(), pg.locator("#bd-help").is_visible()), ("Install on the T-Deck", False))
+        go.tap()
+        self.assertTrue(said().startswith("The tablet doesn’t see the T-Deck\n"), said())
+        self.assertIn("hold the trackball pressed in, press the reset button on its side", said())
+        self.assertIn("On the tablet\u2019s USB port now: nothing.", said())
+        self.assertEqual((pg.locator("#bd-help li").count(), h.ask("/api/tab/boards")[1]["job"]), (4, None))
+        if os.environ.get("KEEP"):
+            pg.screenshot(path=os.path.join(os.environ["KEEP"], "boards-help.png"), full_page=True)
+        # The steps are those of the radio that is chosen
+        tile("T-Display P4").tap()
+        self.assertEqual(pg.locator("#bd-help li").count(), 5)
+        self.assertIn("The tablet doesn’t see the T-Display P4\n", said())
+        self.assertIn("farther from the headphone socket", said())
+        tile("T-Deck").tap()
+        # Something that is no radio of these
+        h.given(usb=[], usb_others=[{"vid": 0x46D, "pid": 0xC31C, "product": "USB Keyboard"}])
+        self.until(pg, "document.getElementById('bd-help').textContent.includes('On the tablet\u2019s USB port now: USB Keyboard (046D:C31C), which isn’t one of these radios.')", 10)
+        h.given(usb=[{"name": "/dev/none"}], usb_others=[])
+        self.until(pg, "document.getElementById('bd-help').textContent.includes('a DM-32UV programming cable (1A86:7523)')", 10)
+        # There it is: the page goes on by itself. A radio that it can't be says so when it is pressed
+        b = pretend_board.Board(h.files, inside=(0, 8), board="T-DECK")
+        self.addCleanup(b.close)
+        h.given(usb=[b.usb()])
+        self.until(pg, "document.getElementById('bd-state').textContent === 'Radio without Tropo' && document.getElementById('bd-help').hidden", 10)
+        tile("T-Display P4").tap(force=True)
+        self.assertEqual((pg.locator("#toast").inner_text(), go.inner_text()), ("What is on the cable isn’t a T-Display P4.", "Install on the T-Deck"))
+        go.tap()
+        self.until(pg, "document.getElementById('bd-title').textContent === 'Done'", 60)
+        self.until(pg, "document.getElementById('bd-state').textContent === 'T-Deck connected'", 20)
+        tile("T-Beam Supreme").tap(force=True)
+        self.assertEqual((pg.locator("#toast").inner_text(), go.inner_text()), ("The T-Deck is on the cable. Unplug it first.", "Install again"))
+        self.assertEqual(bad, [])
+
+    def test_android_has_not_been_asked(self):
+        """Its question went by unseen, or got a No: Install has it asked again, and goes on once the answer is Yes"""
+        shop = pretend_board.Shop()
+        self.addCleanup(shop.close)
+        shop.put({"tropo-deck.bin": pretend_board.image(NEW[:7], mb=16)}, NEW, "The T-Deck")
+        with mock.patch.dict(os.environ, shop.env):
+            h = self.tablet(online=True)
+        pg, bad = self.page(h, "/")
+        self.until(pg, "typeof tropoUnit !== 'undefined' && !!S")
+        b = pretend_board.Board(h.files, inside=(0, 8), board="T-DECK")
+        self.addCleanup(b.close)
+        h.given(usb=[dict(b.usb(), allowed=False)])
+        pg.evaluate("go('s-tbfw')")
+        self.until(pg, "document.getElementById('bd-state').textContent === 'Radio plugged in' && document.getElementById('bd-new').textContent !== ''", 10)
+        self.assertIn("tap Install and it asks again", pg.locator("#bd-how").inner_text())
+        pg.locator("#bd-which button", has_text="T-Deck").tap()
+        self.assertEqual(pg.evaluate("asked.filter(a => String(a).includes('askCable')).length"), 0)
+        pg.locator("#bd-go").tap()
+        self.until(pg, "asked.filter(a => String(a).includes('askCable')).length === 1", 5)
+        self.until(pg, "document.getElementById('bd-step').textContent.startsWith('Android asks')", 10)
+        h.given(usb=[b.usb()])
+        self.until(pg, "document.getElementById('bd-title').textContent === 'Done'", 60)
+        self.assertEqual(bad, [])
+
+    def test_no_firmware_and_no_internet(self):
+        h = self.tablet(online=False)
+        pg, bad = self.page(h, "/")
+        self.until(pg, "typeof tropoUnit !== 'undefined' && !!S")
+        b = pretend_board.Board(h.files, inside=(0, 8), board="T-DECK")
+        self.addCleanup(b.close)
+        h.given(usb=[b.usb()])
+        pg.evaluate("go('s-tbfw')")
+        self.until(pg, "document.getElementById('bd-state').textContent === 'Radio without Tropo'", 10)
+        pg.locator("#bd-go").tap()
+        self.assertIn("The firmware isn’t on the tablet yet\n", pg.locator("#bd-help").inner_text())
+        self.assertFalse(pg.locator("#bd-help ol").is_visible())
         self.assertEqual(bad, [])
 
 

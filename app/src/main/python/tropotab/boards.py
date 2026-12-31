@@ -13,7 +13,7 @@ import struct
 import threading
 import time
 
-from . import droid, esp32, paths, serialport, update
+from . import air, droid, esp32, paths, serialport, update
 
 REPO = "cheeseoverdose/tropo-deck"
 # Where a board's firmware is: the newest release has the T-Beams' and the T-Deck's; the T-Display P4's, built from a branch of its own, is always under one name
@@ -172,10 +172,12 @@ class Boards:
         return [c for c in droid.usb_list() if PORTS[chip](c)]
 
     def view(self):
-        gps, job = self.panel.bridge_status().get("gps") or {}, self.panel.jobs.job
+        says, job = self.panel.bridge_status(), self.panel.jobs.job
+        gps = says.get("gps") or {}
         r = gps.get("radio") if gps.get("state") in ("connected", "copying", "up to date") else None
         other = bool(r) and not r.get("lily")           # (a DM-32UV's programming cable can have the P4's chip in it)
         r = r if r and r.get("lily") and r.get("board") in BOARDS else None
+        apart = [{"vid": c.get("vid"), "pid": c.get("pid"), "product": "a DM-32UV programming cable"} for c in droid.usb_list() if other or not any(f(c) for f in PORTS.values())]
         out = []
         for k, b in BOARDS.items():
             c, f, n = [] if other else self.cables(b["chip"]), self.of(k), self.new.get(b["at"])
@@ -183,8 +185,9 @@ class Boards:
                         "here": bool(f and os.path.exists(os.path.join(FOLDER, f["sha256"][:16] + ".bin"))),
                         "new": {x: n[x] for x in ("name", "date", "subject", "sha")} if n else None, "error": self.error.get(b["at"])})
         n = r and self.new.get(BOARDS[r["board"]]["at"])
-        return {"boards": out, "online": bool(droid.network()["online"]), "checked": self.checked, "looking": self.looking,
-                "radio": {"board": r["board"], "firmware": r.get("firmware"), "newest": is_it(r.get("firmware"), n["sha"]) if n else None} if r else None,
+        # ("air": it is there by Bluetooth, and firmware goes by the cable. "others": what is on the USB port and is no radio)
+        return {"boards": out, "online": bool(droid.network()["online"]), "checked": self.checked, "looking": self.looking, "others": apart + droid.usb_others(),
+                "radio": {"board": r["board"], "firmware": r.get("firmware"), "newest": is_it(r.get("firmware"), n["sha"]) if n else None, "air": air.is_air(says.get("cable"))} if r else None,
                 "job": job.as_dict() if job is not None and job.kind == "board" else None}
 
     # --- Onto it ---
@@ -209,6 +212,7 @@ class Boards:
                 raise ValueError("That is firmware for another chip")
         except (update.UpdateError, ValueError) as e:
             raise self.panel.JobError(str(e))
+        self._allowed(job, b)
         self.panel.cable.take_all("job")
         ser = None
         try:
@@ -238,6 +242,19 @@ class Boards:
                 return {"version": what["version"], "runs": True}
             time.sleep(0.5)
         return {"version": what["version"], "runs": False, "answers": board != "T-BEAM-1W", "button": not by_itself, "p4": b["chip"] == esp32.P4}
+
+    def _allowed(self, job, b):
+        """Not before Android lets the app use the cable: its question is on the screen now (the page has it asked again when Install is pressed)"""
+        end = time.monotonic() + 60
+        while True:
+            there = self.cables(b["chip"])
+            if any(c["allowed"] for c in there):
+                return
+            if time.monotonic() > end:
+                raise self.panel.JobError("The %s isn't connected any more. Plug it in and install again" % b["name"] if not there else
+                                          "Android didn't get an answer. Install again, and tap OK when it asks whether Tropo Tab may use the cable")
+            job.step = "Android asks whether Tropo Tab may use the cable. Tap OK"
+            time.sleep(0.3)
 
     @staticmethod
     def _open(name, chip):

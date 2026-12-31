@@ -3,6 +3,7 @@ package tropo.tab;
 import android.app.PendingIntent;
 import android.content.Context;
 import android.content.Intent;
+import android.hardware.usb.UsbConstants;
 import android.hardware.usb.UsbDevice;
 import android.hardware.usb.UsbManager;
 import android.os.Build;
@@ -69,6 +70,31 @@ public final class Usb {
                 out.put(new JSONObject().put("name", name(p)).put("vid", d.getVendorId()).put("pid", d.getProductId())
                         .put("chip", p.getDriver().getClass().getSimpleName().replace("SerialDriver", ""))
                         .put("product", product == null ? "" : product).put("allowed", m.hasPermission(d)));
+            } catch (JSONException e) {
+                throw new IllegalStateException(e);
+            }
+        }
+        return out.toString();
+    }
+
+    /** What else is on the tablet's USB port, that list() leaves out because nothing Tropo knows answers there: a memory stick, a keyboard, or a radio
+     *  whose firmware makes something else of its plug: [{"vid", "pid", "product"}]. For a page that has to say why it doesn't see a radio */
+    public static String others(Context c) {
+        JSONArray out = new JSONArray();
+        UsbManager m = manager(c);
+        if (m == null) return out.toString();
+        List<String> known = new ArrayList<>();
+        for (UsbSerialDriver d : drivers(m)) known.add(d.getDevice().getDeviceName());
+        for (UsbDevice d : m.getDeviceList().values()) {
+            if (known.contains(d.getDeviceName()) || d.getDeviceClass() == UsbConstants.USB_CLASS_HUB) continue;
+            try {
+                String product = null;
+                try {
+                    product = d.getProductName();
+                } catch (SecurityException e) {
+                    // not allowed to ask it
+                }
+                out.put(new JSONObject().put("vid", d.getVendorId()).put("pid", d.getProductId()).put("product", product == null ? "" : product));
             } catch (JSONException e) {
                 throw new IllegalStateException(e);
             }

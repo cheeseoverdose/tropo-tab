@@ -105,6 +105,11 @@ def usb_list():
     return json.loads(str(_call(_j("Usb").list, _ctx()))) + standin.ports(files_dir(), _debug())
 
 
+def usb_others():
+    """What else is on the tablet's USB port, none of which is a cable or a radio to it: [{"vid", "pid", "product"}]"""
+    return json.loads(str(_call(_j("Usb").others, _ctx())))
+
+
 def usb_open(name, baud, bits, stop, parity, dtr=True, rts=True):
     """The cable open, its two control lines as they are to be: .read(n, ms), .write(bytes, ms), .waiting(), .forget(), .drain(),
     .unsent(), .set(baud, bits, stop, parity), .lines(dtr, rts), .close()"""

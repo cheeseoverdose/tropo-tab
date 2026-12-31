@@ -58,6 +58,10 @@ def usb_list():
             for u in _given().get("usb", [])]
 
 
+def usb_others():
+    return _given().get("usb_others", [])
+
+
 class _Port:
     def __init__(self, name):
         self.fd = os.open(name, os.O_RDWR | os.O_NOCTTY | os.O_NONBLOCK)
