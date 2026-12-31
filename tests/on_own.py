@@ -673,6 +673,7 @@ def main():
             page(d)
             web(d)
             step(o.film(d))
+            o.heard(d, o.Page())
         itself_updated(d, a.apk)
         held_again(d)
         rescued(d)
