@@ -397,5 +397,12 @@ jobs:
           cd apk
           python3 -m py_compile tropo-os-install.py
           sha256sum tropo-tab.apk tropo-os.zip tropo-os-install.py > SHA256SUMS
-          gh release create "v$GITHUB_RUN_NUMBER" tropo-tab.apk tropo-os.zip tropo-os-install.py SHA256SUMS \
-            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Tropo Tab 1.$GITHUB_RUN_NUMBER" --notes "$WHAT"
+          # (Some 190 MB go up here, and now and then GitHub loses one on the way: gh then takes its half-made release
+          # back, so it can simply be tried again)
+          for n in 1 2 3; do
+            gh release create "v$GITHUB_RUN_NUMBER" tropo-tab.apk tropo-os.zip tropo-os-install.py SHA256SUMS \
+              --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Tropo Tab 1.$GITHUB_RUN_NUMBER" \
+              --notes "$WHAT" && exit 0
+            sleep 60
+          done
+          exit 1
