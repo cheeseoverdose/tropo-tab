@@ -147,15 +147,15 @@ the 3D map and the sea floor: any card, 16 GB or more, as it comes from the shop
 the card stays there.
 
 The photos are best put on it on a computer first, with [the T-Deck's map builder](https://github.com/cheeseoverdose/tropo-deck/blob/main/docs/maps.md#a-card-for-tropo-tab)
-and the tablet's card in the computer, as drive `E:` here. (Its first line has to say **map builder 8** or later.)
+and the tablet's card in the computer, as drive `E:` here. (Its first line has to say **map builder 9** or later.)
 
 ```
 python tools\mappack\build_mappack.py --tab --out E:\
 ```
 
 That is the island as the T-Deck's card has it, four metres to a dot, of which nothing is fetched a second time that this computer has already; one metre to a dot in the cities, in Cambridge,
-Huntly and Ngāruawāhia, and within 5 km of them, the other towns and the country left as they are; and half a metre in the north of Hamilton, where the 3D map has the ground by laser. Some 170,000 photos to
-fetch, about four hours. With `--max-zoom 18` it is half a metre in all of those places: half a million more, twelve hours, 10 GB, and a card of 32 GB. That can be added later. It can be stopped and started
+Huntly and Ngāruawāhia, and within 5 km of them, the other towns and the country left as they are; and half a metre in Hamilton and within 5 km of it. Some 195,000 photos to
+fetch, four and a half hours. With `--max-zoom 18` it is half a metre in all of those places: half a million more, twelve hours, 10 GB, and a card of 32 GB. That can be added later. It can be stopped and started
 again. Where the photos don't go as close as one looks, the closest there are stand in.
 
 ## Where you are
