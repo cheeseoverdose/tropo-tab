@@ -43,6 +43,7 @@ def held():
 
 
 def press(name, s=2.0):
+    sh("input keyevent 224")                                    # (half a minute without a touch, and its screen is off)
     sh("input keyevent %d" % KEYS[name])
     time.sleep(s)
 
@@ -697,6 +698,7 @@ def main():
         if a.kestrel == "only":
             return
         time.sleep(5)
+        sh("input keyevent 224")
         d.shot("held")
         held_there(d)
         controls(d)

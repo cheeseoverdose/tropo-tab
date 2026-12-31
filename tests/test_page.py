@@ -2359,7 +2359,7 @@ class ScreenFilm(Pages):
             pg.locator("#cap-voice").tap()
             pg.locator("#cap-film").tap()
             self.until(pg, "/1:1\\d\\s+Stop/.test(document.getElementById('cap-b').textContent)", 5)
-            self.assertEqual(pg.evaluate("asked[asked.length - 1]"), "record true")
+            self.assertEqual(pg.evaluate("asked.filter(a => a !== 'keepOn').pop()"), "record true")
             pg.evaluate("go('s-gps')")
             self.assertTrue(b.is_visible())
             if os.environ.get("KEEP"):
