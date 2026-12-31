@@ -171,13 +171,18 @@ class Panel:
                 got.update(cards.reach(got["have"]))
             return got
 
+        def dot(z):
+            m = 156543 * 0.79 / 2 ** z
+            return "about %d m" % round(m) if m > 0.8 else "half a metre" if m > 0.35 else "about %d cm" % (round(m * 20) * 5)
+
         def sharp():
-            got, dot = tp.AERIAL._read(), lambda z: max(1, round(156543 * 0.79 / 2 ** z))
+            got = tp.AERIAL._read()
             if not got:
                 return []
-            near = " In one part: to about %d m." % dot(got["zmax"]) if dot(got["zmax"]) < dot(got["whole"]) else ""
-            return ["Sharp to about %d m to a dot.%s" % (dot(got["whole"]), near)]
-        tp.AERIAL._read, tp.AERIAL.lines = _read, lambda: lines() + sharp()
+            near = " Closer in some places: down to %s." % dot(got["zmax"]) if got["zmax"] > got["whole"] else ""
+            return ["Sharp to %s to a dot.%s" % (dot(got["whole"]), near)]
+        # (the map builder says of a card that is closer in some places how close, in its own words, which is said here)
+        tp.AERIAL._read, tp.AERIAL.lines = _read, lambda: [re.sub(r" \(to zoom \d+\)$", "", t) for t in lines()] + sharp()
         self.loader = cards.Loader({"sea": tp.SEA, "aerial": tp.AERIAL}, self.shelf)
         # The panel asking itself (a camera photo sent on) needs no pass
         ask = tp.inner

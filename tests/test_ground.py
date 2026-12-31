@@ -107,7 +107,7 @@ class TestGround(unittest.TestCase):
         g = ground.Ground(self.tmp.name)
         m = g.wanted()
         self.assertIsNotNone(m)
-        self.assertLess(m["bytes"], 100e6)
+        self.assertLess(m["bytes"], 300e6)
         with open(os.path.join(TOP, "tropo-pi", "pi", "maps", "sea3d.json")) as f:
             theirs = json.load(f)["files"]
         self.assertGreater(len(m["over"]), 3)

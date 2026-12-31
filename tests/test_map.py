@@ -218,7 +218,7 @@ class TestMaps(Pages):
             h = self.tablet(cards=[photos(os.path.join(self.tmp.name, "card-%d" % half), half)])
             a = h.ask("/api/maps")[1]["aerial"]
             self.assertEqual((a["zmin"], a["zmax"], a["whole"], a["gaps"]), (8, 15, 13, half))
-            self.assertEqual(a["lines"][-1], "Sharp to about 15 m to a dot. In one part: to about 4 m.")
+            self.assertEqual(a["lines"][-1], "Sharp to about 15 m to a dot. Closer in some places: down to about 4 m.")
             self.assertLess(a["box"][0], 175.31)
             self.assertGreater(a["box"][2], 175.86 if half else 176.49)
             pg, bad = self.page(h, "/")
