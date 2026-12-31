@@ -29,8 +29,10 @@ BOARDS = {"T-BEAM-SUPREME": {"name": "T-Beam Supreme", "file": "tropo-supreme.bi
 SUPREME = (8, 0)
 MOST, PIECE = 16 << 20, 1 << 19
 BAUD = 3000000              # (an ESP32-S3's USB port has no speed: this only keeps the tablet from waiting for one that it reckons with)
-BUTTON = {esp32.S3: "Hold BOOT (on a T-Deck, press the trackball), press RST, let go of BOOT, then install again.",
-          esp32.P4: "On the side with the Ethernet socket, use the lower pair of buttons: hold BOOT, press Reset, let go of BOOT, then install again."}
+# How each is put in update mode by hand: a T-Deck by its power switch, as its reset button is a small one and hard to find (Meshtastic's guide has it so, too)
+HAND = {"T-DECK": "Unplug the cable and switch the T-Deck off. Hold the trackball pressed in, switch it on, plug the cable in and let go. Then install again.",
+        "T-DISPLAY-P4": "On the side with the Ethernet socket, use the lower pair of buttons: hold BOOT, press Reset, let go of BOOT, then install again."}
+BUTTON = "Hold BOOT, press RST, let go of BOOT, then install again."
 FOLDER = os.path.join(paths.DATA, "boards")
 
 
@@ -217,7 +219,7 @@ class Boards:
         ser = None
         try:
             job.step = "Connecting to the radio"
-            rom, ser = self._reach(job, b["chip"])
+            rom, ser = self._reach(job, b["chip"], HAND.get(board, BUTTON))
             try:
                 self._fits(job, rom, b, what, anyway)
             except self.panel.JobError:
@@ -268,7 +270,7 @@ class Boards:
         s.open()
         return s
 
-    def _reach(self, job, chip):
+    def _reach(self, job, chip, hand=BUTTON):
         """The chip in its ROM's program: (it, the port). An ESP32-S3 may leave the cable and come back for that, as another device to Android"""
         end, knocks, why, allow, fast = time.monotonic() + 25, 0, None, False, True
         while time.monotonic() < end:
@@ -304,7 +306,7 @@ class Boards:
             time.sleep(0.4)
         if why is not None and not knocks:
             raise self.panel.JobError("The cable can't be opened: %s" % why)
-        raise self.panel.JobError("The radio didn't go into update mode by itself. " + BUTTON[chip], code="button")
+        raise self.panel.JobError("The radio didn't go into update mode by itself. " + hand, code="button")
 
     def _fits(self, job, rom, b, what, anyway):
         """Whether that firmware is for the chip that is there: JobError if not"""

@@ -24,9 +24,8 @@
       <p class="note" data-for="p4">It is for the P4 with the TFT screen and the SX1262 radio.</p>
       <p class="note">Updating keeps your callsign, settings, tracks and messages. Other firmware, such as <span id="bd-eg">Meshtastic</span>, is erased with everything on it.</p>
       <p class="note">It takes a few minutes. If the cable comes out, plug it back in and install again.</p>
-      <p class="note" data-for="s3">If the radio isn't found: hold BOOT (on a T-Deck, press the trackball), press RST, let go of BOOT, and install. Press RST again afterwards if the screen stays dark.</p>
-      <p class="note" data-for="p4">If the P4 isn't found: on the side with the Ethernet socket, use the lower pair of buttons. Hold BOOT, press Reset, let go of BOOT, and install.</p>
-      <p class="note" data-for="p4">If its screen stays dark afterwards: unplug it, switch its battery off, press Reset, wait a few seconds and switch it on.</p></div></section>`);
+      <p class="note" data-for="s3">If the screen stays dark afterwards: press RST, or unplug the radio and switch it off and on.</p>
+            <p class="note" data-for="p4">If its screen stays dark afterwards: unplug it, switch its battery off, press Reset, wait a few seconds and switch it on.</p></div></section>`);
   $("s-fw").after(sec);
   // The way there from the radio's own page, which says what runs on it
   const own = make(`<div class="card" id="bd-own"><h2>Firmware</h2><p class="note" style="margin-top:0"></p><div class="btns"><button>Update firmware</button></div></div>`);
@@ -44,8 +43,8 @@
 
   // What to try when a radio is plugged in and isn't seen, in the order in which it is quickest to try
   const tries = id => ["Switch " + (id === P4 ? "it" : "the radio") + " on. Its screen should be lit.", ...(id === P4 ? ["Use the USB-C socket farther from the headphone socket."] : []), "Try another USB cable. Some only charge and carry no data.",
-    "Put the USB-C adapter on the tablet\u2019s end of the cable.", "Still not seen? Leave the cable in and " + (id === "T-DECK" ? "hold the trackball pressed in, press the reset button on its side, then let go of the trackball." :
-    id === P4 ? "use the lower pair of buttons on the side with the Ethernet socket: hold BOOT, press Reset, then let go of BOOT." : "hold BOOT, press RST, then let go of BOOT.") + " Its screen goes dark. That is normal."];
+    "Put the USB-C adapter on the tablet\u2019s end of the cable.", "Still not seen? " + (id === "T-DECK" ? "Unplug the cable and switch the T-Deck off. Hold the trackball pressed in, switch it on, plug the cable in and let go." : "Leave the cable in and " +
+    (id === P4 ? "use the lower pair of buttons on the side with the Ethernet socket: hold BOOT, press Reset, then let go of BOOT." : "hold BOOT, press RST, then let go of BOOT.")) + " Its screen stays dark. That is normal."];
   function why(on, b) {
     if (help === "cable" && b.cable.in || help === "net" && (b.bytes || B.online)) help = null;
     const o = B.others.map(x => (x.product || "something without a name") + " (" + [x.vid, x.pid].map(n => n.toString(16).toUpperCase().padStart(4, "0")).join(":") + ")").join(", ");
@@ -77,7 +76,7 @@
     const show = !!j && (run || Date.now() / 1000 - j.finished < 3600); hid($("bd-job"), !show); if (!show) return;
     txt($("bd-title"), run ? "Installing" : j.error ? "It didn't install" : "Done"); txt($("bd-step"), run ? j.step + (j.progress === null ? "" : ", " + Math.round(100 * j.progress) + " %") : j.error ? "" : j.result.runs ? "Now running Tropo " + j.result.version + "." : "Tropo " + j.result.version + " is installed.");
     hid($("bd-step"), !run && !!j.error); hid($("bd-bar"), !run || j.progress === null); $("bd-bar").firstChild.style.width = 100 * (j.progress || 0) + "%";
-    const key = !run && !j.error && j.result.p4 ? "Reset" : "RST", end = run ? "" : j.error ? j.error : j.result.runs ? "" : (j.result.answers ? "It hasn't started yet. " : "") + "If its screen stays dark, press " + key + ".";
+    const key = !run && !j.error && j.result.p4 ? "Reset" : "RST", end = run ? "" : j.error ? j.error : j.result.runs ? "" : (j.result.answers ? "It hasn't started yet. " : "") + "If its screen stays dark, " + (on === "T-DECK" ? "unplug it and switch it off and on." : "press " + key + ".");
     txt($("bd-end"), end); hid($("bd-end"), !end); $("bd-end").classList.toggle("warn", !!j.error); hid($("bd-any"), run || j.code !== "other"); txt($("bd-log"), j.log.join("\n"));
     if (was && was !== j.id + run && !run) toast(j.error ? "It didn't install" : "Installed"); was = j.id + run;
   }

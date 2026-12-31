@@ -132,7 +132,7 @@ class TestBoards(unittest.TestCase):
         b = self.board(stays=True)
         j = self.done(install="T-BEAM-SUPREME")
         self.assertEqual(j["code"], "button")
-        self.assertIn("Hold BOOT (on a T-Deck, press the trackball)", j["error"])
+        self.assertIn("Hold BOOT, press RST, let go of BOOT", j["error"])
         b.press()
         j = self.done(install="T-BEAM-SUPREME")
         self.assertEqual((j["error"], j["result"]["runs"], b.runs, b.log[-1]), (None, True, NEW[:7], "program"), j)
@@ -344,7 +344,7 @@ class TestBoardsPage(unittest.TestCase):
         self.assertEqual((go.inner_text(), pg.locator("#bd-help").is_visible()), ("Install on the T-Deck", False))
         go.tap()
         self.assertTrue(said().startswith("The tablet doesn’t see the T-Deck\n"), said())
-        self.assertIn("hold the trackball pressed in, press the reset button on its side", said())
+        self.assertIn("Unplug the cable and switch the T-Deck off. Hold the trackball pressed in, switch it on, plug the cable in and let go. Its screen stays dark.", said())
         self.assertIn("On the tablet\u2019s USB port now: nothing.", said())
         self.assertEqual((pg.locator("#bd-help li").count(), h.ask("/api/tab/boards")[1]["job"]), (4, None))
         if os.environ.get("KEEP"):
