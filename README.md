@@ -143,19 +143,19 @@ once. It says so when the battery is down to 15 % with the radio plugged in.
 ### A memory card for the biggest maps
 
 The tablet has 16 GB, and has room for an overview of the aerial photos only. All of the North Island's, and closer ones of its cities, can be on a microSD card of the tablet's own, together with
-the 3D map and the sea floor: any card, 8 GB or more, as it comes from the shop. In the tablet's slot, **GPS > Memory card > Keep the big maps on it** moves what the tablet has, and from then on
+the 3D map and the sea floor: any card, 16 GB or more, as it comes from the shop. In the tablet's slot, **GPS > Memory card > Keep the big maps on it** moves what the tablet has, and from then on
 the card stays there.
 
 The photos are best put on it on a computer first, with [the T-Deck's map builder](https://github.com/cheeseoverdose/tropo-deck/blob/main/docs/maps.md#a-card-for-tropo-tab)
-and the tablet's card in the computer, as drive `E:` here. (Its first line has to say **map builder 6** or later.)
+and the tablet's card in the computer, as drive `E:` here. (Its first line has to say **map builder 7** or later.)
 
 ```
 python tools\mappack\build_mappack.py --tab --out E:\
 ```
 
-That is the island as the T-Deck's card has it, four metres to a dot, of which nothing is fetched a second time that this computer has already; two metres to a dot in the cities and within 5 km of them,
-the towns and the country left as they are; and one metre where the 3D map has the ground by laser, in the north of Hamilton. Some 33,000 photos to fetch, the better part of an hour. It can be stopped
-and started again. Where the photos don't go as close as one looks, the closest there are stand in.
+That is the island as the T-Deck's card has it, four metres to a dot, of which nothing is fetched a second time that this computer has already; and one metre to a dot in the cities, in Cambridge,
+Huntly and Ngāruawāhia, and within 5 km of them, the other towns and the country left as they are. Some 160,000 photos to fetch, about four hours. With `--max-zoom 18` they go to half a metre there: half a million more, twelve hours,
+10 GB, and a card of 32 GB. That can be added later. It can be stopped and started again. Where the photos don't go as close as one looks, the closest there are stand in.
 
 ## Where you are
 
