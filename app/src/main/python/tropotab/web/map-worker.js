@@ -1,7 +1,7 @@
 // map-worker.js - the flat map's work, away from the page: its squares (the water, the contour lines, the lines), in C
 // (tools/map/map.c), as TropoMap.render() has the browser draw them; its names, tracks and pins, by TropoMap's own hands, on a
 // canvas of this worker's; and the tiles of the T-Deck's own maps, fetched several at a time and made into pictures here. The topo map
-// has more in it here than on the Pi: every stream, the bush, the roads, the sea's depths (detail.py, tools/topo), where the app has them.
+// has more in it here than on the Pi: every stream, the bush, the roads, all of DOC's tracks, the sea's depths (detail.py, tools/topo), where the app has them.
 // web/map-fast.js asks, and shows what comes. Two of these run beside the page: whatever they do, the map goes on moving.
 "use strict";
 importScripts("/map.js", "/map-wasm.js");
@@ -88,17 +88,19 @@ function spread() {
   all = { rings: p.rings, nRings: rings.length, lines: p.lines, nLines: more.length, base: Object.assign({}, B, { points: B.points.concat(rest.towns.map(t => { const [x, y] = TropoMap.lib.grid(t.lat, t.lon); return { kind: BM.TOWN, cls: t.cls, x, y, h: 0, name: t.name, la: t.lat, lo: t.lon }; })) }) };
 }
 
-// --- The detail: the North Island's own cells of it, fetched as they are wanted and kept while there is room. What a cell is: tools/topo/detail.py; two files of them, the land's and the
-// sea's (tools/topo/depths.py) ---
+// --- The detail: the North Island's own cells of it, fetched as they are wanted and kept while there is room. What a cell is: tools/topo/detail.py; three files of them, the land's, the
+// sea's (tools/topo/depths.py) and DOC's tracks (tools/topo/tracks.py) ---
 const CANAL = 4, ROAD = 8, ALONG = 12, LAND = 16, WATER = 17, NATIVE = 18, FORESTRY = 19, SCRUB = 20, MANUKA = 21, FELLED = 22, MANGROVE = 23;
 // (those of the sea: areas, and lines of so many metres, a survey's or an estimate's, and a survey's in between)
 const KNOWN = 32, DRIES = 33, DEEP = 40, SURE = 0, BETWEEN = 1, ABOUT = 4;
+// DOC's tracks: a walk, a tramping track, a route; and CLOSED more where it is. How long the dashes of each are, and the gaps between
+const WALK = 0, TRAMP = 1, ROUTE = 2, CLOSED = 4, DASHES = { [WALK]: [4.5, 1.8], [TRAMP]: [3, 2.5], [ROUTE]: [1.6, 2.8] };
 // What grows there: what it is filled with, and the line where it ends. The mangroves stand in what is water at high tide: over that
 const GREEN = [[SCRUB, "#202c23", "#3d5042"], [FELLED, "#2a251a", "#65573a"], [FORESTRY, "#2a2f15", "#7a7a3c"], [MANUKA, "#22371f", "#5f8049"], [NATIVE, "#143323", "#3f7a4f"]], MARSH = "#1c4a40";
 // The sea where its depth is known: to 2 m, what dries at low water, and from 2, 5, 10, 20, 30, 50, 100, 200, 500, 1000 and 2000 m (the file says which depths those are)
 const SHALLOW = "#2f7389", DRY = "#4c4a36", DEEPER = ["#28657f", "#225873", "#1b4b66", "#163f58", "#12344b", "#0f2a3f", "#0c2234", "#0a1b2a", "#081522", "#06111b", "#050e16"], LINE = "#8ccbe6";
 const CELLS = 12 << 20;                 // bytes of them kept
-let D = null, SEA = null, desk = 0, fits = 0, list = 0;     // the heads of the two; where a cell's lines are written for the C, how many bytes fit there, and where it lists them
+let D = null, SEA = null, WAYS = null, desk = 0, fits = 0, list = 0;        // the heads of the three; where a cell's lines are written for the C, how many bytes fit there, and where it lists them
 const cells = new Map(), coming = new Map();
 const unpacked = b => new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream("deflate-raw"))).arrayBuffer();
 async function pieces(of, keys) {
@@ -115,13 +117,13 @@ async function head(of) {
 }
 async function detail() {
   if (typeof DecompressionStream === "undefined") return;
-  const land = await head("land");
-  if (!land) return;
-  try { SEA = await head("sea"); } catch (e) { SEA = null; }
+  const [land, sea, ways] = await Promise.all(["land", "sea", "tracks"].map(of => head(of).catch(() => null))), huts = [ways, land].map(m => m && m.huts).find(h => h && h.length);
+  WAYS = ways;
   // (DOC's whole list, where it has one: the basemap's huts are those that were in it when that was made)
-  if (land.huts.length) B.points = B.points.filter(p => p.kind !== BM.HUT).concat(land.huts.map(([x, y, name]) => { const [la, lo] = TropoMap.lib.ungrid(x, y); return { kind: BM.HUT, cls: 2, x, y, h: 0, name, la, lo }; }));
+  if (huts) B.points = B.points.filter(p => p.kind !== BM.HUT).concat(huts.map(([x, y, name, shut]) => { const [la, lo] = TropoMap.lib.ungrid(x, y); return { kind: BM.HUT, cls: 2, x, y, h: 0, name: name + (shut ? " (closed)" : ""), la, lo }; }));
+  if (!land) return;
   for (const p of B.points) if (p.kind === BM.HUT) p.cls = 2;           // (all of them from 100 m a dot)
-  D = land;
+  D = land; SEA = sea;
   postMessage({ detail: true, sea: !!SEA });
 }
 const levelAt = (M, r) => M ? M.levels.findIndex(l => r <= l.upto) : -1;
@@ -188,8 +190,9 @@ function through(some, what, f, box) {
 // --- A square, as TropoMap.render() draws it: {key, z, tx, ty, d (dots to a pixel), c (the colours), bare (no contour lines), wide (the rest of the country too)} ---
 async function square(q) {
   const r = RES0 * Math.pow(2, q.z), T = TILE * r, l = q.bare ? -1 : levelAt(D, r), e = 2 * r, box = [q.tx * T - e, q.ty * T - e, (q.tx + 1) * T + e, (q.ty + 1) * T + e];
-  let near = null, deep = [];
+  let near = null, deep = [], ways = null;
   if (l >= 0) try { [near, deep] = await Promise.all([within(D, r, ...box), within(SEA, r, ...box)]); } catch (x) { /* without */ }
+  if (levelAt(WAYS, r) >= 0) try { ways = await within(WAYS, r, ...box); } catch (x) { /* the basemap's */ }
   const px = Math.round(TILE * q.d), k = px / T, d = px / TILE, pad = 30 * r, c = q.c, lc = lineClass(r), R = q.wide && all || at;
   // The detail's own coast, lakes and rivers take the basemap's place where the square lies in it, all of it. Then all is land first, with the bush and the contour
   // lines on it, and the water comes over that: whatever isn't land, or is a lake's or a wide river's. So its edge is drawn once, and not across a river's mouth
@@ -259,14 +262,20 @@ async function square(q) {
     line([BM.ROAD], lc, c.road, 1.2, 4, 3);
     line([BM.HIGHWAY], lc, c.highway, r < 200 ? 1.8 : 1.2);
   }
-  line([BM.TRACK], Math.min(lc, 2), c.track, r < 50 ? 1.8 : 1.3, 3, 2.5);
-  if (lc >= 3) line([BM.TRACK], 3, c.track, 1.2, 2, 2.5);
+  if (ways) {
+    // (a closed one under an open one; the short walks, as on the basemap, not from far out)
+    const w = r <= 4 ? 2.2 : r < 50 ? 1.8 : 1.3, way = (what, [on, off], color) => { if (through(ways, what, (p, n, x, y, u) => C.trace(p, n, x, y, u, w * d, on * d, off * d), box)) C.ink(0, rgba(color)); };
+    for (const [more, color] of [[CLOSED, SHUT], [0, c.track]]) for (const k of lc >= 3 ? [ROUTE, WALK, TRAMP] : [ROUTE, TRAMP]) way(k + more, DASHES[k], color);
+  } else {
+    line([BM.TRACK], Math.min(lc, 2), c.track, r < 50 ? 1.8 : 1.3, 3, 2.5);
+    if (lc >= 3) line([BM.TRACK], 3, c.track, 1.2, 2, 2.5);
+  }
   if (fine && !q.wide && C.rings(at.beyond, 2, at.xy, lc, 0, pad)) C.ink(0, rgba(c.nodata));
   const data = bytes().slice(C.out(), C.out() + px * px * 4).buffer;
   postMessage({ square: q.key, look: q.look, px, data }, [data]);
 }
 
-// --- The names of the rivers and the roads, along them, and of the lakes, where the map's other names leave room: the great ones' from far out, a small stream's from close by ---
+// --- The names of the rivers, the roads and the tracks, along them, and of the lakes, where the map's other names leave room: the great ones' from far out, a small stream's from close by ---
 const WET = "#8ecbf6", PAVED = "#d9d4c6", SHORE = "#d3dcd5", ROCK = "#f3c08a", SHUT = "#f4a7a0", FATHOM = "#b5dcee";
 // The named lines of a cell, their points on the map's grid: [{ what, cls, name, xy }], once
 function named(c) {
@@ -287,12 +296,12 @@ function named(c) {
   return c.named;
 }
 // Called by TropoMap.marks() (page.py), once the towns, the peaks and the huts have theirs. free: whether a box is; placed: those that are taken; width: of a name in a font
-function along(m, some, deep, free, placed, width) {
+function along(m, some, deep, ways, free, placed, width) {
   const ctx = m.ctx, r = m.view.r, by = new Map(), done = new Map(), spots = [], sans = " system-ui, sans-serif";
   const shows = l => l.road ? l.cls === 0 || r <= (l.cls === 1 ? 14 : 6) : l.cls <= (r <= 22 ? 2 : r <= 90 ? 1 : 0);
   const write = (text, x, y, font, color) => { ctx.font = font; ctx.lineJoin = "round"; ctx.lineWidth = 3; ctx.strokeStyle = m.c.halo; ctx.strokeText(text, x, y); ctx.fillStyle = color; ctx.fillText(text, x, y); };
   const box = (x, y, w, h) => { const b = [x, y - h, x + w, y + 3]; if (!free(...b)) return false; placed.push(b); return true; };
-  for (const [x, y, name, size] of D.lakes) {
+  for (const [x, y, name, size] of some ? D.lakes : []) {
     if (size < 26 * r) break;                           // (the largest come first)
     const px = m.sx(x), py = m.sy(y), font = (size > 5000 ? "italic 600 13px" : "italic 11.5px") + sans, w = width(name, font);
     if (px < 0 || py < 0 || px > m.w || py > m.h || w > 2 * size / r || !box(px - w / 2, py + 4, w, 11)) continue;
@@ -300,7 +309,7 @@ function along(m, some, deep, free, placed, width) {
   }
   // What is in the water and by it: a bay's or a channel's name over its place, a rock's or a reef's (or how deep the top of a pinnacle is) beside its cross, an island's or a point's, or a
   // marine reserve's, over its place
-  for (const [x, y, name, how, upto] of SEA ? SEA.names : []) {
+  for (const [x, y, name, how, upto] of some && SEA ? SEA.names : []) {
     if (upto < r) break;                                // (those that show from furthest out come first)
     const px = m.sx(x), py = m.sy(y);
     if (px < 0 || py < 0 || px > m.w || py > m.h) continue;
@@ -320,9 +329,11 @@ function along(m, some, deep, free, placed, width) {
     if (at !== undefined && box(at, py + 4, w, 10)) write(name, at, py + 4, font, ink);
   }
   const W = m.w * r / 2, H = m.h * r / 2, seen = ({ box: b }) => b[0] < m.view.x + W && b[2] > m.view.x - W && b[1] < m.view.y + H && b[3] > m.view.y - H;
-  for (const c of some) for (const l of named(c)) if (shows(l) && seen(l)) { const k = l.road + "/" + l.cls + l.name; if (!by.has(k)) by.set(k, []); by.get(k).push(l); }
+  for (const c of some || []) for (const l of named(c)) if (shows(l) && seen(l)) { const k = l.road + "/" + l.cls + l.name; if (!by.has(k)) by.set(k, []); by.get(k).push(l); }
+  // (a track's from where there is room for it)
+  if (r <= 8) for (const c of ways) for (const l of named(c)) if (seen(l)) { const k = "way/" + l.what + l.name; if (!by.has(k)) by.set(k, []); by.get(k).push({ way: true, cls: 1.4, name: l.name + (l.what & CLOSED ? " (closed)" : ""), shut: !!(l.what & CLOSED), xy: l.xy }); }
   for (const lines of by.values()) {
-    const { road, cls, name } = lines[0], sign = road && cls === 0 && /^SH/.test(name), font = (sign ? "600 10px" : road ? "11px" : cls ? "italic 11.5px" : "italic 600 13px") + sans;
+    const { road, cls, name, way, shut } = lines[0], sign = road && cls === 0 && /^SH/.test(name), font = (sign ? "600 10px" : road ? "11px" : way ? "11px" : cls ? "italic 11.5px" : "italic 600 13px") + sans;
     const w = sign ? 26 : width(name, font) + 6;
     for (const { xy } of lines) {
       const n = xy.length / 2, X = i => m.sx(xy[2 * i]), Y = i => m.sy(xy[2 * i + 1]);
@@ -334,7 +345,7 @@ function along(m, some, deep, free, placed, width) {
         while (go < w && ++j < n) { const x = X(j), y = Y(j), s = Math.hypot(x - xb, y - yb), f = Math.min(1, (w - go) / (s || 1)); xb += (x - xb) * f; yb += (y - yb) * f; go += s * f; }
         if (go < w - 1) break;                          // (what is left of the line is too short)
         const far = Math.hypot(xb - xa, yb - ya) / w;
-        if (far > 0.86) spots.push({ road, cls: sign ? 0.5 : road ? cls + 1.5 : cls, sign, name, font, w, far, xa, ya, xb, yb });
+        if (far > (way ? 0.72 : 0.86)) spots.push({ road, way, shut, cls: sign ? 0.5 : road ? cls + 1.5 : cls, sign, name, font, w, far, xa, ya, xb, yb });
       }
     }
   }
@@ -373,7 +384,7 @@ function along(m, some, deep, free, placed, width) {
       if (!boxes.every(b => free(...b))) continue;
       ctx.save();
       ctx.translate(x0, y0); ctx.rotate(a); ctx.textAlign = "center";
-      write(s.name, 0, 0, s.font, s.deep ? FATHOM : s.road ? PAVED : WET);
+      write(s.name, 0, 0, s.font, s.deep ? FATHOM : s.way ? s.shut ? SHUT : m.c.track : s.road ? PAVED : WET);
       ctx.restore();
     }
     placed.push(...boxes);
@@ -386,7 +397,8 @@ const maps = new Map();
 let sheet = null, pen = null;
 async function names(q) {
   const v = q.view, hw = q.w / 2 * v.r, hh = q.h / 2 * v.r, box = [v.x - hw, v.y - hh, v.x + hw, v.y + hh], l = q.pack ? -1 : levelAt(D, v.r);
-  let some = [], deep = [];
+  let some = [], deep = [], ways = [];
+  if (!q.pack && v.r <= 8) try { ways = await within(WAYS, v.r, ...box); } catch (x) { /* without */ }
   if (l >= 0 && D.levels[l].land) try { [some, deep] = await Promise.all([within(D, v.r, ...box), v.r <= 64 ? within(SEA, v.r, ...box) : []]); } catch (x) { /* without */ }
   let m = maps.get(q.id);
   if (!m) { m = Object.create(TropoMap.prototype); m.widths = new Map(); m.over = {}; maps.set(q.id, m); }
@@ -399,7 +411,7 @@ async function names(q) {
     pen = sheet.getContext("2d", { willReadFrequently: true });
   }
   m.ctx = pen;
-  m.more = l >= 0 && (D.levels[l].land || SEA) ? (...a) => along(m, some, deep, ...a) : null;      // (furthest out only the largest waters)
+  m.more = l >= 0 && (D.levels[l].land || SEA) ? (...a) => along(m, some, deep, ways, ...a) : ways.length ? (...a) => along(m, null, deep, ways, ...a) : null;      // (furthest out only the largest waters)
   pen.setTransform(1, 0, 0, 1, 0, 0); pen.clearRect(0, 0, w, h); pen.setTransform(q.d, 0, 0, q.d, 0, 0);
   m.tracks(); m.trails();
   if (B || m.over.stations.length || m.pack) m.marks();

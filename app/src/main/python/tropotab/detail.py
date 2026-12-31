@@ -1,6 +1,6 @@
-# detail.py - the topo map's detail: the coast, every river, stream, canal and drain, the bush and the roads of the North Island; and how deep the sea is. It comes with the app as two
-# files (tools/topo/detail.py and depths.py make them, and say how they are laid out), which stay where they are in there: the page's workers (web/map-worker.js) are given the cells they
-# ask for, as they lie in them.
+# detail.py - the topo map's detail: the coast, every river, stream, canal and drain, the bush and the roads of the North Island; how deep the sea is; and DOC's tracks. It comes with the
+# app as three files (tools/topo/detail.py, depths.py and tracks.py make them, and say how they are laid out), which stay where they are in there: the page's workers (web/map-worker.js) are
+# given the cells they ask for, as they lie in them.
 
 import json
 import os
@@ -11,7 +11,7 @@ import zipfile
 
 from . import droid
 
-PACKS = {"land": "assets/north-island.twd", "sea": "assets/sea-depths.twd"}
+PACKS = {"land": "assets/north-island.twd", "sea": "assets/sea-depths.twd", "tracks": "assets/tracks.twd"}
 MOST = 96                               # cells to a request
 KEY = re.compile(r"^(\d)/(-?\d{1,4})/(-?\d{1,4})$")
 _lock = threading.Lock()
@@ -64,7 +64,7 @@ class Detail:
 
 
 def has(of):
-    """That map ("land" or "sea"), or None: this app is without it"""
+    """That map ("land", "sea" or "tracks"), or None: this app is without it"""
     with _lock:
         if of not in _open:
             _open[of] = None

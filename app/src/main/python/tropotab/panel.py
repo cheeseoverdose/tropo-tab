@@ -437,13 +437,13 @@ class Panel:
         def tab_rainbow(at, step, z, x, y):
             return rain(lambda: self.weather.bow_tile(at, step, z, x, y))
 
-        @app.route("/tab/detail/<any(land, sea):of>.json")
+        @app.route("/tab/detail/<any(land, sea, tracks):of>.json")
         def tab_detail(of):
             """The topo map's detail (detail.py): what there is; and the cells of it that a worker asks for"""
             m = detail.has(of)
             return Response(json.dumps(m.head), mimetype="application/json", headers={"Cache-Control": "no-store"}) if m else abort(404)
 
-        @app.route("/tab/detail/<any(land, sea):of>")
+        @app.route("/tab/detail/<any(land, sea, tracks):of>")
         def tab_detail_cells(of):
             m = detail.has(of)
             return Response(m.several(request.args.get("c", "")), mimetype="application/octet-stream", headers={"Cache-Control": "no-store"}) if m else abort(404)

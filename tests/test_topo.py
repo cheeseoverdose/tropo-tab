@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # test_topo.py - the topo map's detail: got from map services (tools/topo/fetch.py, here from pretend ones), made of that (tools/topo/detail.py, of an island that isn't there), given out
 # by the tablet's program (tropotab/detail.py) and drawn by the page's workers (web/map-worker.js, tools/map/map.c): the coast, the bush, the streams and the roads with their names, the
-# lakes, the huts; and without it the map as it was.
+# lakes, the huts, DOC's tracks (tools/topo/tracks.py); and without it the map as it was.
 #
 # Needs what test_page.py needs, numpy, and shapely 2.1 or later. KEEP=folder keeps the pictures.
 
@@ -29,6 +29,7 @@ import numpy as np  # noqa: E402
 from PIL import Image  # noqa: E402
 
 import detail as made  # noqa: E402  (tools/topo/detail.py)
+import tracks  # noqa: E402
 from test_page import Pages  # noqa: E402
 
 AT = (-36.45, 176.75)                   # the island's middle: far out at sea, where the height map has nothing
@@ -138,6 +139,99 @@ def unpacked(b):
             q = points()
             groups.setdefault(what, []).append(q if n is None else (names[n - 1] if n else "", q))
     return names, groups
+
+
+def doc(folder):
+    """What tracks.py --fetch would have got: DOC's list that is kept up to date, whose lines leave out the small bends; its older one with all of them; and its huts"""
+    def nztm(*p):
+        return [[x + made.OX, y + made.OY] for x, y in (spot(*q) for q in p)]
+
+    def track(at, name, sub, how, *paths):
+        return {"attributes": {"FlocID": at, "TechObjectName": name, "SubObjectType": sub, "CharValue2": how}, "geometry": {"paths": [nztm(*p) for p in paths]}}
+    bends = lambda x0, x1, y: [(x0 + (x1 - x0) * i / 100, y + 0.008 * math.sin(i)) for i in range(101)]                                 # noqa: E731
+    gone = [[made.OX + 1600000 - made.OX, 5450000], [1601000, 5450000]]                                                          # (the top of the South Island)
+    got = {
+        "tracks": [track("A", "T3 - Tūī Hut To Awa Nui Stm Jctn Tk", "Tramping Track", "OPEN", [(-9, 4), (-6, 4)]), track("B", "Nowhere Falls Walk", "Short Walk", "CLSD", [(2, 4.2), (5, 4.2)]),
+                   track("C", "Middle Ridge Tk", "Route", "OPEN", [(7, -4.2), (9.7, -4.2)]), track("D", "New Tk", "Walking Track", "OPEN", [(-9, -5), (-6, -5)], [(-6, -5), (-5, -4)]),
+                   {"attributes": {"FlocID": "S", "TechObjectName": "South Tk", "SubObjectType": "Route", "CharValue2": "OPEN"}, "geometry": {"paths": [gone]}},
+                   {"attributes": {"FlocID": "N", "TechObjectName": "No Line Tk", "SubObjectType": "Route", "CharValue2": "OPEN"}, "geometry": None}],
+        "tracks-full": [track("A", "Tūī Hut To Awa Nui Stm Jctn Tk", "Tramping Track", "CLSD", bends(-9, -6, 4)), track("B", "Nowhere Falls Walk", "Short Walk", "OPEN", bends(2, 5, 4.2)),
+                        track("C", "Middle Ridge Tk", "Route", "OPEN", bends(7, 9.7, -3.8)), track("E", "Gone Tk", "Route", "OPEN", [(0, 0), (1, 1)])],
+        "huts": [{"attributes": {"TechObjectName": n, "CharValue2": how}, "geometry": dict(zip("xy", nztm(at)[0]))} for n, how, at in (
+            ("T3: Tui Hut (H)", "OPEN", (-8, 5.5)), ("Awa Biv", "CLSD", (4, 3)), ("Awa Hut 2024", "OPEN", (4.02, 3.02)), ("Nowhere Lodge", "OPEN", (0, 3)))],
+        "huts-names": [{"attributes": {"name": n}, "geometry": dict(zip("xy", nztm(at)[0]))} for n, at in (("Tūī Hut ", (-8.02, 5.5)), ("History Of Nowhere Lodge", (0, 3)), (None, (4, 3)))]}
+    for name, l in got.items():
+        with open(os.path.join(folder, name + ".json"), "w", encoding="utf-8") as f:
+            json.dump({"from": "x", "asof": "2026-12-23", "features": l}, f)
+
+
+class Tracks(unittest.TestCase):
+    def test_docs_lists_put_together(self):
+        """Which there are, and whether they are open, from the list that is kept up to date; how each goes from the full one, but where that is another way by now"""
+        with tempfile.TemporaryDirectory(prefix="tropo-topo-") as tmp:
+            doc(tmp)
+            l, day = tracks.lines(tmp)
+            at = lambda *q: [v for v in spot(*q)]                                                                             # noqa: E731
+            self.assertEqual(day, "2026-12-23")
+            self.assertEqual([(k, n, len(p)) for k, n, p in l], [(tracks.TRAMP, "Tūī Hut to Awa Nui Stream Junction Track", 101), (tracks.WALK + tracks.CLOSED, "Nowhere Falls Walk", 101),
+                                                                 (tracks.ROUTE, "Middle Ridge Track", 2), (tracks.WALK, "New Track", 2), (tracks.WALK, "New Track", 2)])
+            np.testing.assert_allclose(l[2][2], [at(7, -4.2), at(9.7, -4.2)], atol=0.2)                    # (it goes 400 m from there now)
+            self.assertEqual(tracks.huts(tmp), [[round(v) for v in at(-8, 5.5)] + ["Tūī"], [round(v) for v in at(4, 3)] + ["Awa Bivvy", 1], [round(v) for v in at(0, 3)] + ["Nowhere Lodge"]])
+            # The file: near to, within a metre of what DOC has
+            path = os.path.join(tmp, "tracks.twd")
+            with mock.patch.object(sys, "argv", ["tracks.py", tmp, path]):
+                tracks.main()
+            from tropotab import detail
+            f = detail.Detail(path)
+            self.assertEqual((f.head["asof"], [v["upto"] for v in f.head["levels"]]), ("2026-12-23", [8, 40, 260]))
+            L, got = f.head["levels"][0], []
+            for r in range(L["row"], L["row"] + L["rows"]):
+                for c in range(L["col"], L["col"] + L["cols"]):
+                    b = f.cell(0, c, r)
+                    for what, lines in (unpacked(b)[1] if b else {}).items():
+                        got += [(what, n, q * L["unit"] + (c * L["cell"], r * L["cell"])) for n, q in lines]
+            self.assertEqual({(w, n) for w, n, _ in got}, {(k, n) for k, n, _ in l})
+            from scipy.spatial import cKDTree
+            for k, n, p in l[:2]:
+                there = np.concatenate([tracks.dense(q, 0.5) for w, m, q in got if m == n])
+                self.assertLess(cKDTree(there).query(p)[0].max(), 1.6, n)
+
+    def test_the_names(self):
+        words = tracks.words_of(["Rocks Ahead Hut Track", "Pakihi Hut to Pakihi Roadend", "Something else"])
+        for a, b in (("T3: Nth-Sth Track (Tuahu to Thompsons)", "North-South Track (Tuahu to Thompsons)"), ("Ngaawapurua/Otutu Tk Junctn To Rocks Ahe", "Ngaawapurua/Otutu Track Junction to Rocks…"),
+                     ("Pakihi Tk - Pakihi Hut to Pakihi Roadend", "Pakihi Track – Pakihi Hut to Pakihi Road End"), ("Waihohonu Track (TNC)", "Waihohonu Track (Tongariro Northern Circuit)"),
+                     ("W/Way To Hut Pk 1396", "Walkway to Hut Point 1396"), ("  Kanohirua Hut  to  Waiawa Hut ", "Kanohirua Hut to Waiawa Hut"), ("Nikau Loop Track 2016", "Nikau Loop Track"), (None, "")):
+            self.assertEqual(tracks.named(a, words), b)
+
+    def test_got(self):
+        """tracks.py --fetch, of a pretend DOC: everything on each of its lists that lies in the box, with the day of the list"""
+        class Lists(http.server.BaseHTTPRequestHandler):
+            def log_message(self, *a):
+                pass
+
+            def do_POST(self):
+                q = dict(urllib.parse.parse_qsl(self.rfile.read(int(self.headers["Content-Length"])).decode()))
+                if q.get("returnIdsOnly"):
+                    j = {"objectIds": list(range(450, 0, -1))}
+                elif "objectIds" in q:
+                    j = {"features": [{"attributes": {"OBJECTID": int(i), "of": self.path.split("/")[1]}} for i in q["objectIds"].split(",")]}
+                else:
+                    j = {"editingInfo": {"dataLastEditDate": 1798000000000}}
+                b = json.dumps(j).encode()
+                self.send_response(200)
+                self.send_header("Content-Length", str(len(b)))
+                self.end_headers()
+                self.wfile.write(b)
+        s = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Lists)
+        threading.Thread(target=s.serve_forever, daemon=True).start()
+        self.addCleanup(s.server_close)
+        self.addCleanup(s.shutdown)
+        with tempfile.TemporaryDirectory(prefix="tropo-topo-") as tmp, mock.patch.object(tracks, "DOC", "http://127.0.0.1:%d" % s.server_port):
+            tracks.fetch(tmp)
+            for name, layer in tracks.LISTS.items():
+                with open(os.path.join(tmp, name + ".json")) as f:
+                    j = json.load(f)
+                self.assertEqual((j["asof"], len(j["features"]), {a["attributes"]["of"] for a in j["features"]}), ("2026-12-23", 450, {layer.split("/")[0]}))
 
 
 class TheFile(unittest.TestCase):
@@ -439,7 +533,11 @@ class OnTheMap(Pages):
             made.main()
         wet = os.path.join(tmp.name, "sea.twd")
         sea(wet)
-        with mock.patch.dict(os.environ, TROPOTAB_DETAIL_LAND=path, TROPOTAB_DETAIL_SEA=wet):
+        doc(tmp.name)
+        ways = os.path.join(tmp.name, "tracks.twd")
+        with mock.patch.object(sys, "argv", ["tracks.py", tmp.name, ways]):
+            tracks.main()
+        with mock.patch.dict(os.environ, TROPOTAB_DETAIL_LAND=path, TROPOTAB_DETAIL_SEA=wet, TROPOTAB_DETAIL_TRACKS=ways):
             h = self.tablet()
         pg, bad = self.page(h, "/", None, (800, 1128))
         self.until(pg, "typeof tropoTab !== 'undefined'")
@@ -487,13 +585,29 @@ class OnTheMap(Pages):
                 lit = part[2:7].max(axis=0) > np.maximum(np.median(part[0]), np.median(part[8])) + 12
                 self.assertTrue(least <= lit.mean() <= most, (r, n, lit.mean()))
         # The names: the river's and the stream's along them, the hut's under it, each where nothing else has its colour
-        for name, x, y, colour in (("Awa Nui River", 2, -4, (142, 203, 246)), ("Puke Stream", 1.5, 1.2, (142, 203, 246)), ("Tūī Hut", -8, 5.5, (255, 180, 84)),
+        for name, x, y, colour in (("Awa Nui River", 2, -4, (142, 203, 246)), ("Puke Stream", 1.5, 1.2, (142, 203, 246)), ("Tūī", -8, 5.5, (255, 180, 84)),
                                    ("SH99", -6, -7.2, (217, 212, 198)), ("Lake Nowhere", 3, -5, (142, 203, 246)), ("Nowhere Bay", 0, 15, (142, 203, 246)),
                                    ("Made-up Reef", 4, 10, (243, 192, 138)), ("a depth", 8, 12, (181, 220, 238)),
                                    ("12 m", 9, 14, (243, 192, 138)), ("Nowhere Marine Reserve", -3, -12, (244, 167, 160))):
             a, dot = self.look(pg, 12, x, y)
             n = int((np.abs(a - np.array(colour)).max(axis=2) < 24).sum())
             self.assertGreater(n, 60, name + " isn't there")
+        # DOC's tracks: by its own full lines, bends and all, in dashes; a closed one in red, and it says so; each with its name; from further out as well, but for the short walks
+        way, shut = (np.array([int(c[i:i + 2], 16) for i in (1, 3, 5)]) for c in (pg.evaluate("gmap.c.track"), re.search(r'SHUT = "(#\w{6})"', worker).group(1)))
+        for r, x, y, of, c, there in ((1.5, -7.5, 4, -9, way, True), (1.5, 3.5, 4.2, 2, shut, True), (30, -7.5, 4, -9, way, True), (30, 3.5, 4.2, 2, shut, True), (100, -7.5, 4, -9, way, True), (100, 3.5, 4.2, 2, shut, False),
+                                      (6, 8.4, -4.2, None, way, True)):
+            a, dot = self.look(pg, r, x, y)
+            on = 0
+            for i in range(-40, 41):
+                u = x + i * min(0.0035 * r, 0.032)                                      # (they are 3 km long)
+                px, py = dot(u, y + (0.008 * math.sin((u - of) / 0.03) if of is not None else 0))
+                on += bool((np.abs(a[py - 4:py + 5, px - 4:px + 5] - c).max(axis=2) < 40).any())
+            self.assertTrue(on > (70 if r < 100 else 30) if there else on == 0, (r, x, y, on))
+        for x, y, c in ((-7.5, 4, way), (3.5, 4.2, shut)):
+            a, dot = self.look(pg, 4, x, y)
+            py, n = dot(x, y)[1], np.abs(a - c).max(axis=2) < 24
+            self.assertGreater(int(n[py - 26:py - 6].sum() + n[py + 6:py + 26].sum()), 60, "a track is without its name at %s, %s" % (x, y))
+        self.assertIn("23 December 2026", pg.evaluate("document.querySelector('#g-mapbox .tm-about').textContent"))
         # What its colours are, and whose it is, is behind the ⓘ: in the colours it is drawn with
         pg.locator("#g-mapbox .tm-credit").tap()
         key = pg.locator("#g-mapbox .tm-detail .tm-key")
@@ -512,7 +626,7 @@ class OnTheMap(Pages):
     def test_without_it(self):
         """No such file in the app: the map as the Pi has it, and nobody complains"""
         h = self.tablet()
-        self.assertEqual([h.ask(a, raw=True)[0] for a in ("/tab/detail/land.json", "/tab/detail/land?c=places", "/tab/detail/sea.json", "/tab/detail/mars.json")], [404] * 4)
+        self.assertEqual([h.ask(a, raw=True)[0] for a in ("/tab/detail/land.json", "/tab/detail/land?c=places", "/tab/detail/sea.json", "/tab/detail/tracks.json", "/tab/detail/mars.json")], [404] * 5)
         pg, bad = self.page(h, "/")
         self.until(pg, "typeof tropoTab !== 'undefined'")
         pg.evaluate("go('s-gps')")
