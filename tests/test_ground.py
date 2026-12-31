@@ -18,6 +18,7 @@ import tempfile
 import threading
 import time
 import unittest
+import zlib
 from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -53,8 +54,19 @@ def square(level, i, j):
     return h, kind
 
 
-def files(more=""):
-    """What the tablet fetches: {name: bytes}"""
+HOUSE = (BOX[0] + 400, BOX[1] + 560, BOX[0] + 440, BOX[1] + 640)       # a house on it, nine metres high
+NINE = 144                                              # (and how its files say nine metres: tools/ground/make.py, STANDS)
+
+
+def standing(level, i, j):
+    """What stands on a square: a byte to a cell"""
+    cell = 1 << level
+    X, Y = np.meshgrid(X0 + i * 512 * cell + (np.arange(js.SIDE) - js.EDGE) * cell, Y0 + (j + 1) * 512 * cell - (np.arange(js.SIDE) - js.EDGE) * cell)
+    return np.where((X >= HOUSE[0]) & (X <= HOUSE[2]) & (Y >= HOUSE[1]) & (Y <= HOUSE[3]), NINE, 0).astype(np.uint8)
+
+
+def files(more="", house=False):
+    """What the tablet fetches: {name: bytes}; with what stands on it, or only the ground"""
     packs = {"2_2.sq": [(0, i, j) for i in (5, 6) for j in (5, 6)] + [(1, i, j) for i in (2, 3) for j in (2, 3)], "top.sq": [(2, 1, 1), (3, 0, 0)]}
     out = {}
     for name, keys in packs.items():
@@ -65,6 +77,12 @@ def files(more=""):
             index += struct.pack("<hhhhffII", *key, 0, float(h.min()), float(h.max()), at + len(data), len(d))
             data += d
         out[name] = b"TROPOSQ1" + struct.pack("<I", len(keys)) + index + data
+        tops = [(k, zlib.compress(b"".join(b"\0" + r.tobytes() for r in standing(*k)), 9)) for k in keys if house and standing(*k).any()]
+        if tops:
+            at = 12 + 24 * len(tops)
+            starts = [at + sum(len(d) for _, d in tops[:n]) for n in range(len(tops))]
+            out[name.replace(".sq", ".up")] = b"TROPOUP1" + struct.pack("<I", len(tops)) + b"".join(
+                struct.pack("<hhhhffII", *k, 0, 0.0, 9.0, a, len(d)) for a, (k, d) in zip(starts, tops)) + b"".join(d for _, d in tops)
     area = {"name": "Made-up Town", "second": "By laser" + more, "place": [BOX[0] + 512, BOX[1] + 512, 1500, 0.3, 0.6, 40], "says": "Laser from a made-up plane",
             "source": ["Made-up Town.", "Nobody measured it."], "credit": "Nobody's", "names": [["The Pool", "", BOX[0] + 700, BOX[1] + 300, "l", 1]], "box": BOX, "colours": COLOURS}
     out["ground.json"] = json.dumps({"areas": [area], "over": {}}).encode()
@@ -107,7 +125,7 @@ class TestGround(unittest.TestCase):
         g = ground.Ground(self.tmp.name)
         m = g.wanted()
         self.assertIsNotNone(m)
-        self.assertLess(m["bytes"], 300e6)
+        self.assertLess(m["bytes"], 400e6)
         with open(os.path.join(TOP, "tropo-pi", "pi", "maps", "sea3d.json")) as f:
             theirs = json.load(f)["files"]
         self.assertGreater(len(m["over"]), 3)
@@ -173,7 +191,7 @@ class TestGround(unittest.TestCase):
 
     def test_in_what_the_map_says(self):
         from tropotab import ground
-        folder, got = self.tmp.name, files()
+        folder, got = self.tmp.name, files(house=True)
         m = its_list(got)
         for n, b in got.items():
             with open(os.path.join(folder, m["files"][n][1][:40]), "wb") as f:
@@ -184,18 +202,41 @@ class TestGround(unittest.TestCase):
         s = g.here()
         rows = s.tiles([[1, 0, 0, -5, 9], [2, 1, 1, -60, 80], [3, 0, 0, -66, 120, 1]])
         self.assertEqual([r for r in rows if len(r) < 7], [[1, 0, 0, -5, 9]])
-        self.assertEqual({tuple(r[:3]) for r in rows if len(r) == 7 and r[6] == 1}, set(s.squares))
+        self.assertEqual({tuple(r[:3]) for r in rows if len(r) == 7 and r[6]}, set(s.squares))
+        self.assertEqual({tuple(r[:3]) for r in rows if len(r) == 7 and r[6] == 2}, set(s.tops))
+        self.assertEqual(set(s.tops), {(0, 5, 6), (1, 2, 3), (2, 1, 1), (3, 0, 0)})
+        high = {tuple(r[:3]): r[4] for r in rows}
+        self.assertAlmostEqual(high[0, 5, 6], s.squares[0, 5, 6][4] + 9, delta=0.01)       # (as high as what stands on it may be)
+        self.assertAlmostEqual(high[0, 6, 6], s.squares[0, 6, 6][4], delta=0.01)
         a = s.about({"title": "It", "places": [["Here", "", 1, 2, 3000, 0, 0], ["All of it", "", 1, 2, 430000, 0, 0]], "surveys": [[0, 0, 1, 1, "A ship"]]})
         self.assertEqual([p[0] for p in a["places"]], ["Here", "Made-up Town", "All of it"])
         self.assertEqual(a["places"][1][9], 40)
         self.assertEqual(a["surveys"][0], BOX + ["Laser from a made-up plane", 3])
-        self.assertEqual(a["ground"], [{"name": "Made-up Town", "box": BOX, "colours": COLOURS}])
+        self.assertEqual(a["ground"], [{"name": "Made-up Town", "box": BOX, "colours": COLOURS, "above": True}])
         self.assertEqual([n[0] for n in s.names([["The Pool", "", 1, 2, "l", 0], ["A Rock", "", 1, 2, "s", 0]])], ["A Rock", "The Pool"])
         self.assertEqual(s.sources([["A ship", "says"]]), [["Made-up Town.", "Nobody measured it. Nobody's."], ["A ship", "says"]])
         self.assertEqual(g.file(s.v, "t/0_5_6.png", None), s.square((0, 5, 6)))
         self.assertTrue(s.square((0, 5, 6)).startswith(b"\x89PNG"))
+        # What stands on a square is in its picture, for who knows of it; anything else that reads pictures passes it over
+        for key, more in (((0, 5, 6), 1), ((0, 6, 6), 0)):
+            b = s.square(key)
+            parts = parts_of(b)
+            self.assertIn(b"".join(struct.pack(">I", len(d)) + k + d + struct.pack(">I", zlib.crc32(k + d)) for k, d in parts), b)
+            self.assertEqual(([k for k, _ in parts].count(b"abVe"), parts[-1][0]), (more, b"IEND"))
+            self.assertEqual(Image.open(io.BytesIO(b)).size, (js.SIDE, 3 * js.SIDE))
+        self.assertEqual(zlib.decompress([d for k, d in parts_of(s.square((0, 5, 6))) if k == b"abVe"][0]), b"".join(b"\0" + r.tobytes() for r in standing(0, 5, 6)))
         for v, name in ((s.v, "t/1_0_0.png"), (s.v, "spots.json"), ("00000000", "t/0_5_6.png")):
             self.assertIsNone(g.file(v, name, None))
+
+
+def parts_of(b):
+    """A PNG's chunks: [(kind, what is in it)]"""
+    at, out = 8, []
+    while at < len(b):
+        n, = struct.unpack_from(">I", b, at)
+        out.append((b[at + 4:at + 8], b[at + 8:at + 8 + n]))
+        at += 12 + n
+    return out
 
 
 def seen_from(x, y):
@@ -246,15 +287,17 @@ STILL = "(() => { const v = sea3d.view, T = v.land; return !v.missing && !v.movi
 
 class OnThePage(test_page.Pages):
     def shown(self, pg, level):
-        """Its dots on squares of a level: (east, north, latitude, longitude), colours; those on level ground, well inside"""
+        """Its dots on squares of a level: (east, north, latitude, longitude), colours; those on level ground, well inside, and off the house"""
         a = np.array(pg.evaluate(DOTS, [level, [*range(9, 520, 29)], [*range(12, 520, 31)]]), float)
         self.assertGreater(len(a), 0)
         x, y = a[:, 0] - BOX[0], a[:, 1] - BOX[1]
         m = 12 << level
         ok = (x > 240 + m) & (y > m) & (x < 1024 - m) & (y < 1024 - m) & (np.hypot(x - 700, y - 300) > 120 + m)
+        ok &= (x < 400 - m) | (x > 440 + m) | (y < 560 - m) | (y > 640 + m)
         return a[ok], a[np.hypot(x - 700, y - 300) < 120 - m]
 
-    def test_photos_on_the_ground(self):
+    def its_island(self, got):
+        """The made-up island in the tablet's folder, and a tablet that knows of ground to come for it: the tablet, the map's version, the list of that ground"""
         made = os.path.join(self.tmp.name, "made")
         os.makedirs(made)
         test_page.island(made)
@@ -262,9 +305,8 @@ class OnThePage(test_page.Pages):
         folder = os.path.join(self.tmp.name, "data", "maps", "3d", v)
         os.makedirs(os.path.dirname(folder))
         os.rename(made, folder)
-        got = files()
-        lists = {"island.json": m, "ground.json": its_list(got)}
-        for name, j in lists.items():
+        its = its_list(got)
+        for name, j in (("island.json", m), ("ground.json", its)):
             with open(os.path.join(self.tmp.name, name), "w") as f:
                 json.dump(j, f)
         with open(os.path.join(folder, "map.json"), "w") as f:
@@ -272,7 +314,87 @@ class OnThePage(test_page.Pages):
         photos(os.path.join(self.tmp.name, "data", "maps", "aerial"), (176.18, -37.36, 176.27, -37.28))
         with mock.patch.dict(os.environ, TROPO_SEA3D=os.path.join(self.tmp.name, "island.json"), TROPOTAB_GROUND=os.path.join(self.tmp.name, "ground.json"),
                              TROPOTAB_GROUND_FROM="http://127.0.0.1:9/%s/%s/%s/%s"):
-            h = self.tablet()
+            return self.tablet(), v, its
+
+    def it_comes(self, got, its):
+        """That ground, as when it has been fetched"""
+        g = os.path.join(self.tmp.name, "data", "maps", "ground")
+        os.makedirs(g, exist_ok=True)
+        for n, b in got.items():
+            with open(os.path.join(g, hashlib.sha256(b).hexdigest()[:40]), "wb") as f:
+                f.write(b)
+        with open(os.path.join(g, "now.json"), "w") as f:
+            json.dump({"files": its["files"]}, f)
+
+    def test_it_opens_where_you_are(self):
+        got = files()
+        h, _, its = self.its_island(got)
+        self.it_comes(got, its)
+
+        def says(f):
+            """What the tablet has of where it is"""
+            return json.dumps({"state": "connected" if f else "off", "live": bool(f), "age": 0.2,
+                               "fix": dict({"speed_kmh": 0.0, "course": None, "sats": 11, "hdop": 0.9, "alt_m": 40}, **f) if f else None})
+
+        def opened(f=None):
+            pg, bad = self.page(h, "/3d", lambda p: p.add_init_script("""{ const ask = window.fetch; window.says = %s;
+                window.fetch = (u, o) => /gps.now/.test(u) ? Promise.resolve(new Response(says, { headers: { "Content-Type": "application/json" } })) : ask(u, o); }"""
+                                                                      % json.dumps(says(f))))
+            self.until(pg, "!!(window.sea3d && sea3d.view && sea3d.view.land.got && sea3d.view.land.laser)")
+            return pg, bad
+
+        def moves(pg, f):
+            pg.evaluate("s => { window.says = s; }", says(f))
+
+        def there(pg, x, y, most=3):
+            """The view's middle is there, on the map's own grid, and the dot is on it"""
+            self.until(pg, "!sea3d.ctl.run && Math.hypot(sea3d.view.cam.x + SCENE.cx - %f, sea3d.view.cam.y + SCENE.cy - %f) < %f" % (x, y, most), 12)
+
+        follows = "document.getElementById('gps').getAttribute('aria-pressed') === 'true'"
+        here, off = (BOX[0] + 500, BOX[1] + 700), (BOX[0] + 640, BOX[1] + 760)
+        # Not known: where the map opens anyway, and from there to you once it is, if nobody has touched it by then
+        pg, bad = opened()
+        first = pg.evaluate("[sea3d.view.cam.x + SCENE.cx, sea3d.view.cam.y + SCENE.cy, sea3d.view.cam.dist]")
+        self.assertGreater(abs(first[0] - here[0]) + abs(first[1] - here[1]), 300)
+        ll = {p: dict(zip(("lat", "lon"), pg.evaluate("([x, y]) => Geo.toLL(x, y)", list(p)))) for p in (here, off)}
+        time.sleep(2)
+        self.assertEqual(pg.evaluate("[sea3d.view.cam.x + SCENE.cx, sea3d.view.cam.y + SCENE.cy, sea3d.view.cam.dist]"), first)
+        # (it asks once it has a picture; of what this made-up map opens at there is none)
+        pg.evaluate("([x, y]) => { Object.assign(sea3d.view.cam, { x: x - SCENE.cx, y: y - SCENE.cy, z: 80, dist: 4000, yaw: 0.5, tilt: 0.6 }); sea3d.dirty(); }", [off[0] - 900, off[1] - 900])
+        self.until(pg, "sea3d.radio.state === 'off'")
+        moves(pg, ll[here])
+        there(pg, *here)
+        self.assertEqual(bad, [])
+        # Known: there from its first picture, near enough to see houses, north up; and it goes with you
+        pg, bad = opened(ll[here])
+        there(pg, *here)
+        c = pg.evaluate("[sea3d.view.cam.dist, sea3d.view.cam.yaw]")
+        self.assertEqual(c, [1500, 0])
+        self.until(pg, follows, 6)
+        moves(pg, ll[off])
+        there(pg, *off, most=6)
+        # Moved away by hand it stays where it was put
+        b = pg.locator("#gl").bounding_box()
+        pg.mouse.move(b["x"] + 300, b["y"] + 500)
+        pg.mouse.down()
+        pg.mouse.move(b["x"] + 420, b["y"] + 640, steps=6)
+        pg.mouse.up()
+        time.sleep(1.5)
+        c = pg.evaluate("[sea3d.view.cam.x, sea3d.view.cam.y]")
+        moves(pg, ll[here])
+        time.sleep(3)
+        self.assertLess(max(abs(p - q) for p, q in zip(pg.evaluate("[sea3d.view.cam.x, sea3d.view.cam.y]"), c)), 1)
+        self.assertFalse(pg.evaluate(follows))
+        self.assertEqual(bad, [])
+        # Somewhere the map doesn't go to: as when it isn't known
+        pg, bad = opened({"lat": -41.3, "lon": 174.8})
+        time.sleep(3)
+        self.assertEqual(pg.evaluate("[sea3d.view.cam.x + SCENE.cx, sea3d.view.cam.y + SCENE.cy, sea3d.view.cam.dist]"), first)
+        self.assertEqual(bad, [])
+
+    def test_photos_on_the_ground(self):
+        got = files(house=True)
+        h, v, lists = self.its_island(got)
         look = "([x, y, dist, tilt]) => { Object.assign(sea3d.view.cam, { x: x - SCENE.cx, y: y - SCENE.cy, z: 80, dist, yaw: 0, tilt }); sea3d.dirty(); }"
         # Before it is here: the map as it was, and what is to come
         self.assertEqual(h.ask("/api/maps/3d")[1]["map"]["v"], v)
@@ -287,13 +409,7 @@ class OnThePage(test_page.Pages):
         self.assertFalse(pg.locator("label[for=s-photo]").is_visible())
         self.assertEqual(bad, [])
         # It has come
-        g = os.path.join(self.tmp.name, "data", "maps", "ground")
-        os.makedirs(g, exist_ok=True)
-        for n, b in got.items():
-            with open(os.path.join(g, hashlib.sha256(b).hexdigest()[:40]), "wb") as f:
-                f.write(b)
-        with open(os.path.join(g, "now.json"), "w") as f:
-            json.dump({"files": lists["ground.json"]["files"]}, f)
+        self.it_comes(got, lists)
         self.until(pg, "/^More ground has come/.test(document.getElementById('groundsay').textContent)", 10)
         with pg.expect_navigation():
             pg.locator("#groundsay button").tap()
@@ -335,7 +451,37 @@ class OnThePage(test_page.Pages):
             pg.evaluate("dy => { const v = sea3d.view, p = v.project(%f - SCENE.cx, %f + dy - SCENE.cy, %f * v.stretch); return sea3d.tap(p[0], p[1]); }" % (BOX[0] + 700, BOX[1] + 400, FLAT), dy)
             self.assertEqual(" ".join(pg.locator("#card .big").inner_text().split()), text)
             self.assertIn("Laser from a made-up plane", pg.locator("#card").inner_text())
+        # The house on it: as high as it is, however much the ground is stretched, and gone and back again by its switch
+        roof = """() => { const T = sea3d.view.land, t = T.tile(0, ...(k => k)([%d, %d].map((v, i) => Math.floor((v - [SCENE.x, SCENE.y][i]) / 512))));
+          return [t.up ? 1 : 0, t.times, t.high[3] * t.step - t.zero - %f, T.tall(%f, %f), T.at(%f, %f).h]; }""" % (    # (its fourth quarter: the bank is in another)
+            HOUSE[0] + 20, HOUSE[1] + 40, FLAT, HOUSE[0] + 20, HOUSE[1] + 40, HOUSE[0] + 20, HOUSE[1] + 40)
+        pg.evaluate(look, [HOUSE[0] + 20, HOUSE[1] + 40, 500, 0.4])
+        time.sleep(0.4)
+        self.until(pg, STILL)
+        up, times, high, tall, at = pg.evaluate(roof)
+        self.assertEqual((up, times, tall), (1, 0.5, 9))
+        self.assertAlmostEqual(high, 4.5, delta=0.05)       # (half as high, in a picture that is stretched to twice that)
+        self.assertAlmostEqual(at, FLAT, delta=0.05)        # (the ground's own height is still what is told)
+        a = pg.evaluate("([x, y]) => { const v = sea3d.view, p = v.project(x - SCENE.cx, y - SCENE.cy, %f * v.stretch); return sea3d.tap(p[0], p[1]); }" % FLAT, [HOUSE[0] + 20, HOUSE[1] + 40])
+        self.assertIn("What stands on it is 9.0 m tall.", pg.locator("#card").inner_text(), a)
+        if os.environ.get("KEEP"):
+            pg.screenshot(path=os.path.join(os.environ["KEEP"], "ground-house.png"))
+        pg.evaluate("(() => { const s = document.getElementById('stretch'); s.value = 4; s.dispatchEvent(new Event('input')); s.dispatchEvent(new Event('change')); })()")
+        self.until(pg, "sea3d.view.land.tiles.filter(t => t.up && t.on && t.used >= sea3d.view.land.frame - 1).every(t => t.times === 0.25) && " + STILL, 20)
+        self.assertAlmostEqual(pg.evaluate(roof)[2], 2.25, delta=0.05)
+        pg.evaluate("(() => { const s = document.getElementById('stretch'); s.value = 2; s.dispatchEvent(new Event('input')); s.dispatchEvent(new Event('change')); })()")
         pg.locator("#shut").tap()
+        pg.locator("#open").tap()
+        self.assertTrue(pg.locator("label[for=s-above]").is_visible())
+        pg.locator("label[for=s-above]").tap()
+        self.until(pg, "sea3d.view.land.tiles.filter(t => t.on && t.used >= sea3d.view.land.frame - 1).every(t => !t.up) && " + STILL, 20)
+        self.assertAlmostEqual(pg.evaluate(roof)[2], 0, delta=0.05)
+        pg.locator("label[for=s-above]").tap()
+        self.until(pg, "sea3d.view.land.tiles.some(t => t.up && t.on) && " + STILL, 20)
+        pg.locator("#open").tap()
+        pg.evaluate(look, [BOX[0] + 700, BOX[1] + 400, 700, 0.2])
+        time.sleep(0.4)
+        self.until(pg, STILL)
         # Without the photos: by how high it is, and with the land not in its real colours in grey
         pg.locator("#open").tap()
         pg.locator("label[for=s-photo]").tap()

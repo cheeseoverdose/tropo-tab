@@ -22,15 +22,17 @@
 #define PER (MESH(128) + MESH(64) + MESH(32) + MESH(16))
 #define ACROSS (S + 4)                  // a row with two cells of nothing at either end
 
-static uint8_t packed[3 * S * (S + 1)], bytes[3 * S * S], nothing[S];
-static uint16_t height[N], even[N], tall[N], mesh[2 * 4 * PER], low[4], high[4];
+static uint8_t packed[3 * S * (S + 1)], bytes[3 * S * S], nothing[S], packed_up[S * (S + 1)], stood[N];
+static uint16_t ground[N], height[N], even[N], tall[N], mesh[2 * 4 * PER], low[4], high[4];
 static uint8_t kind[N], lean[4 * N], holes[4];
 static float off[16], base;
 static uint32_t rows[2][S + 4][ACROSS];
 static float mean[S + 4][ACROSS], many[S + 4][ACROSS];
 
 API(raw) uint8_t *raw(void) { return packed; }
-API(h) uint16_t *h_(void) { return height; }
+API(rawup) uint8_t *rawup(void) { return packed_up; }
+API(up) uint8_t *up_(void) { return stood; }
+API(h) uint16_t *h_(void) { return ground; }
 API(k) uint8_t *k_(void) { return kind; }
 API(even) uint16_t *even_(void) { return even; }
 API(lean) uint8_t *lean_(void) { return lean; }
@@ -48,8 +50,8 @@ static inline float max_(float a, float b) { return a > b ? a : b; }
 static inline float min_(float a, float b) { return a < b ? a : b; }
 
 // --- The file: a grey picture's rows, each as its difference from what is beside it (PNG's filters) ---
-static void unpack(void) {
-  for (int y = 0; y < 3 * S; y++) {
+static void unpack(const uint8_t *packed, uint8_t *bytes, int rows) {
+  for (int y = 0; y < rows; y++) {
     const uint8_t *in = packed + y * (S + 1), how = *in++;
     uint8_t *restrict o = bytes + y * S;
     const uint8_t *restrict up = y ? o - S : nothing;
@@ -71,6 +73,19 @@ static void unpack(void) {
   }
 }
 
+// What stands on the ground, buildings and trees (tools/ground/make.py): how many metres each number of stood[] stands for
+static float stands(int c) { return c <= 120 ? c * 0.05f : c <= 200 ? 6 + (c - 120) * 0.125f : 16 + (c - 200); }
+// height[], which all of the rest goes by, is the ground with that on it, so many times as high as it is (0: without it). The ground stays in ground[]
+static void stand(float step, float times) {
+  float more[256];
+  for (int c = 0; c < 256; c++) more[c] = stands(c) * times / step;
+  for (int i = 0; i < N; i++) {
+    const int g = ground[i];
+    const float h = (float)g + (times > 0 ? more[stood[i]] : 0) + 0.5f;
+    height[i] = g == NONE ? NONE : h > NONE - 1 ? NONE - 1 : (int)h;
+  }
+}
+
 // -> whether every cell has a height; and in *lane whether any is the shipping lane's
 static int heights(int *lane) {
   const uint8_t *hi = bytes, *lo = bytes + N, *what = bytes + 2 * N;
@@ -80,13 +95,13 @@ static int heights(int *lane) {
     for (int x = 0; x < S; x++, i++) {
       const int z = hi[i] << 8 | lo[i];
       run += (z >> 1) ^ -(z & 1);
-      height[i] = (y ? height[i - S] : 0) + run;
+      ground[i] = (y ? ground[i - S] : 0) + run;
     }
   }
   int none = 0, lanes = 0;
   for (int i = 0; i < N; i++) {
     kind[i] = what[i];
-    none |= height[i] == NONE;
+    none |= ground[i] == NONE;
     lanes |= what[i] == LANE;
   }
   whole = !none;
@@ -214,7 +229,10 @@ static void evened(int level, float step, float zero, int whole, int lane) {
 }
 
 // --- What the light needs: how a cell leans, how it stands up from what is round it, and its bush ---
-static void leans(int level, float step) {
+// (where buildings and trees are drawn, how high they are goes in the bush's place: a quarter of a metre of the picture to a step)
+static void leans(int level, float step, float times) {
+  uint8_t more[256];
+  for (int c = 0; c < 256; c++) more[c] = min_(255, stands(c) * times * 4 + 0.5f);
   const float u = step / (float)(1 << level), g = u / 0.9f / 6;
   static int32_t line[3][S + 2];
   for (int y = 0; y < S; y++) {
@@ -229,7 +247,7 @@ static void leans(int level, float step) {
       t[S + 1] = t[S];
     }
     const int32_t *restrict a = line[0], *restrict b = line[1], *restrict e = line[2];
-    const uint8_t *restrict k = kind + y * S;
+    const uint8_t *restrict k = kind + y * S, *restrict t = stood + y * S;
     uint8_t *restrict o = lean + 4 * y * S;
     uint32_t *restrict w = (uint32_t *)o;
     for (int x = 0; x < S; x++) {
@@ -243,7 +261,7 @@ static void leans(int level, float step) {
       const float rise = (float)(4 * (4 * m - ww - ee - nn - ss) + 2 * (nn + ss + ee + ww) - 2 * (nw + ne + sw + se)) * g;
       const uint32_t p = (int)(128 + 127 * (ew / (1 + fabs_(ew)))), q = (int)(128 + 127 * (ns / (1 + fabs_(ns))));
       const uint32_t s = (int)(128 + 127 * (rise > 1 ? 1 : rise < -1 ? -1 : rise));
-      const uint32_t bush = k[x] >= 16 && k[x] < BARE ? k[x] - 16 : 0;
+      const uint32_t bush = k[x] >= 16 && k[x] < BARE ? k[x] - 16 : times > 0 ? more[t[x]] : 0;
       w[x] = (m == NONE ? 0x808080 : p | q << 8 | s << 16) | bush << 24;
     }
   }
@@ -380,23 +398,27 @@ static void talls(float step, float zero) {
 }
 
 // --- What the page calls ---
-API(read) void read_(int level, float step, float zero) {
+// (times: how many times as high as they are the buildings and trees are to be, whose bytes are in rawup() then; 0: there are none)
+API(read) void read_(int level, float step, float zero, float times) {
   int lane;
-  unpack();
+  unpack(packed, bytes, 3 * S);
+  if (times > 0) unpack(packed_up, stood, S);
   const int whole = heights(&lane);
+  stand(step, times);
   evened(level, step, zero, whole, lane);
-  leans(level, step);
+  leans(level, step, times);
   parts();
   meshes(level, step);
   talls(step, zero);
 }
-// What a painting needs once more, from a square's heights and kinds as they were given (h, k)
-API(again) void again(int level, float step, float zero) {
+// What a painting needs once more, from a square's heights and kinds as they were given (h, k; and up)
+API(again) void again(int level, float step, float zero, float times) {
   int none = 0, lane = 0;
   for (int i = 0; i < N; i++) {
-    none |= height[i] == NONE;
+    none |= ground[i] == NONE;
     lane |= kind[i] == LANE;
   }
+  stand(step, times);
   evened(level, step, zero, !none, lane);
-  leans(level, step);
+  leans(level, step, times);
 }

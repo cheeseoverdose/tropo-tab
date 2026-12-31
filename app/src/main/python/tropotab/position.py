@@ -17,7 +17,7 @@ import threading
 import time
 import traceback
 
-from . import droid, settings, still
+from . import droid, settings, still, tracks
 
 LIVE_S = 15.0               # a position older than this isn't where you are now
 RADIO_LIVE_S = 25.0         # the radio on the cable is asked every ten seconds
@@ -335,6 +335,7 @@ class Position:
             db = self.store()
             try:
                 db.add_points(points)
+                tracks.own(db, points)
             finally:
                 db.close()
 

@@ -283,7 +283,7 @@
        <details class="fold" id="g-all">
 -        <summary><span class="h">All days</span><span class="v" id="g-ndays">–</span></summary>
 -        <p class="note" id="g-none" hidden style="margin:0">With the programming cable in the radio, the tablet copies its track by itself, and each day walked shows here.</p>
-+        <summary><span class="h">Tracks</span><span class="v" id="g-ndays">–</span></summary>
++        <summary><span class="h">All tracks</span><span class="v" id="g-ndays">–</span></summary>
 +        <p class="note" id="g-none" hidden style="margin:0">No tracks yet. The tablet copies them from the radio whenever it is connected.</p>
          <div id="g-list" hidden>
 @@ -899,4 +890,4 @@

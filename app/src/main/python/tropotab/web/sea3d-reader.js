@@ -71,6 +71,26 @@ const SquareLight = (() => {
     return out;
   }
 
+  // What stands on the ground of a square, buildings and trees (tools/ground/make.py): a byte to a cell, and how many metres it stands for
+  const stands = c => c <= 120 ? c * 0.05 : c <= 200 ? 6 + (c - 120) * 0.125 : 16 + (c - 200);
+  // A square's heights with that on them, so many times as high as it is
+  function standing(h, up, step, times) {
+    const more = Float32Array.from({ length: 256 }, (_, c) => stands(c) * times / step), out = new Uint16Array(h.length);
+    for (let i = 0; i < h.length; i++) out[i] = h[i] === NONE ? NONE : Math.min(NONE - 1, h[i] + more[up[i]] + 0.5);
+    return out;
+  }
+  // Which way its cells lean then; and how high it is there, in the bush's place, a quarter of a metre of the picture to a step
+  function leansOf(h, k, up, level, step, times) {
+    const out = SquareReader.leans(h, k, level, step), more = Uint8Array.from({ length: 256 }, (_, c) => Math.min(255, stands(c) * times * 4 + 0.5));
+    for (let i = 0; i < up.length; i++) if (!(k[i] >= 16 && k[i] < 251)) out[4 * i + 3] = more[up[i]];
+    return out;
+  }
+  // What reader.js says of a square, said of it with all that on it. h stays the ground
+  function raised(r, up, level, step, zero, times) {
+    const h = standing(r.h, up, step, times), even = SquareReader.even(h, r.k, level, step, zero);
+    return { h: r.h, k: r.k, up, even, lean: leansOf(h, r.k, up, level, step, times), ...SquareReader.parts(h, even, r.k) };
+  }
+
   // From what reader.js says of a square ({h, k, even, lean, mm, holes, off}) to what the tablet draws it with
   function light(r, level, step, zero) {
     const v = r.even, n = S * S, low = new Uint16Array(4), high = new Uint16Array(4), off = new Float32Array(16), holes = new Uint8Array(4);
@@ -99,21 +119,40 @@ const SquareLight = (() => {
     }
     const base = lo <= hi ? Math.round((lo + hi) / 2 * step - zero) : 0, tall = new Float32Array(n);
     for (let i = 0; i < n; i++) tall[i] = v[i] === NONE ? HOLE : v[i] * step - zero - base;
-    return { h: r.h, k: r.k, even: v, lean: r.lean, tall, base, mesh: meshes(v, low, level, step), low, high, off, holes };
+    return { h: r.h, k: r.k, up: r.up || null, even: v, lean: r.lean, tall, base, mesh: meshes(v, low, level, step), low, high, off, holes };
   }
 
-  // A grey PNG's rows as they are in its file, unpacked: each with the number of its filter before it (reader.js, bytes())
-  async function rows(buf) {
-    const v = new DataView(buf), u = new Uint8Array(buf), parts = [];
+  // A grey PNG's rows as they are in its file, unpacked: each with the number of its filter before it (reader.js, bytes()). And, if it is wanted, those of what
+  // stands on that ground, which the tablet has put into the same file as a chunk of its own (ground.py): {raw, up}, up: null where there is none
+  async function rows(buf, wanted) {
+    const v = new DataView(buf), u = new Uint8Array(buf), parts = [], tops = [];
+    const open = async (what, tall) => {
+      const out = new Uint8Array(await new Response(new Blob(what).stream().pipeThrough(new DecompressionStream("deflate"))).arrayBuffer());
+      if (out.length !== tall * S * (S + 1)) throw new Error("not all there");
+      return out;
+    };
     let right = false;
     for (let i = 8; i + 8 <= u.length; i += 12 + v.getUint32(i)) {
       const n = v.getUint32(i), t = v.getUint32(i + 4);
       if (t === 0x49484452) right = v.getUint32(i + 8) === S && v.getUint32(i + 12) === 3 * S && u[i + 16] === 8 && u[i + 17] === 0;
       if (t === 0x49444154) parts.push(u.subarray(i + 8, i + 8 + n));
+      if (t === 0x61625665 && wanted) tops.push(u.subarray(i + 8, i + 8 + n)); // abVe
     }
     if (!right) throw new Error("not the kind of picture expected");
-    const out = new Uint8Array(await new Response(new Blob(parts).stream().pipeThrough(new DecompressionStream("deflate"))).arrayBuffer());
-    if (out.length !== 3 * S * (S + 1)) throw new Error("not all there");
+    const [raw, up] = await Promise.all([open(parts, 3), tops.length ? open(tops, 1) : null]);
+    return { raw, up };
+  }
+  // Those rows as the bytes they stand for (reader.js, bytes(), does it for a picture of its own)
+  function plain(raw, tall) {
+    const out = new Uint8Array(tall * S);
+    for (let y = 0; y < tall; y++) {
+      const f = raw[y * (S + 1)], a = y * (S + 1) + 1, o = y * S, up = o - S;
+      for (let x = 0; x < S; x++) {
+        const l = x ? out[o + x - 1] : 0, t = y ? out[up + x] : 0, c = x && y ? out[up + x - 1] : 0, q = l + t - c;
+        const d = Math.abs(q - l), e = Math.abs(q - t), g = Math.abs(q - c);
+        out[o + x] = raw[a + x] + [0, l, t, (l + t) >> 1, d <= e && d <= g ? l : e <= g ? t : c][f];
+      }
+    }
     return out;
   }
 
@@ -125,37 +164,46 @@ const SquareLight = (() => {
     const c = (await WebAssembly.instantiate(bytes)).instance.exports, of = c.memory.buffer;
     const at = (name, T, n) => new T(of, c[name](), n), take = (name, T, n) => at(name, T, n).slice();
     return {
-      read(raw, level, step, zero) {
+      read({ raw, up }, level, step, zero, times) {
         at("raw", Uint8Array, raw.length).set(raw);
-        c.read(level, step, zero);
-        return { h: take("h", Uint16Array, n), k: take("k", Uint8Array, n), even: take("even", Uint16Array, n), lean: take("lean", Uint8Array, 4 * n),
+        if (up) at("rawup", Uint8Array, up.length).set(up);
+        c.read(level, step, zero, up ? times : 0);
+        return { h: take("h", Uint16Array, n), k: take("k", Uint8Array, n), up: up ? take("up", Uint8Array, n) : null, even: take("even", Uint16Array, n), lean: take("lean", Uint8Array, 4 * n),
           tall: take("tall", Uint16Array, n), base: c.base(), mesh: take("mesh", Uint16Array, 2 * 4 * PER), low: take("low", Uint16Array, 4),
           high: take("high", Uint16Array, 4), off: take("off", Float32Array, 16), holes: take("holes", Uint8Array, 4) };
       },
-      again(h, k, level, step, zero) {
+      again(h, k, up, level, step, zero, times) {
         at("h", Uint16Array, n).set(h);
         at("k", Uint8Array, n).set(k);
-        c.again(level, step, zero);
+        if (up) at("up", Uint8Array, n).set(up);
+        c.again(level, step, zero, up ? times : 0);
         return { even: take("even", Uint16Array, n), lean: take("lean", Uint8Array, 4 * n) };
       },
     };
   }
-  return { light, rows, quick, STEPS, OFF, PER, HOLE };
+  // The same without the C: a square read, and once more what it is painted from
+  function slow({ raw, up }, level, step, zero, times) {
+    const r = SquareReader.heights(plain(raw, 3 * S), level, step, zero);
+    return light(up ? raised(r, plain(up, S), level, step, zero, times) : r, level, step, zero);
+  }
+  function slowAgain(h, k, up, level, step, zero, times) {
+    const v = up ? standing(h, up, step, times) : h;
+    return { even: SquareReader.even(v, k, level, step, zero), lean: up ? leansOf(v, k, up, level, step, times) : SquareReader.leans(v, k, level, step) };
+  }
+  return { light, rows, quick, slow, slowAgain, stands, STEPS, OFF, PER, HOLE };
 })();
 
 if (typeof document === "undefined" && typeof postMessage === "function") {
   const quick = SquareLight.quick(SEA3D_WASM).catch(x => { console.warn(x); return null; });
   onmessage = async e => {
-    const { id, buf, again, h, k, level, step, zero } = e.data;
+    const { id, buf, again, h, k, up, level, step, zero, times } = e.data; // (times: how high the buildings and trees are to be; 0: none)
     try {
       const c = await quick, t0 = performance.now();
       let r;
       if (again) { // (the colours it is painted in have changed: what the painting needs, from what the page has kept)
-        if (c) r = c.again(h, k, level, step, zero);
-        else r = { even: SquareReader.even(h, k, level, step, zero), lean: SquareReader.leans(h, k, level, step) };
-      } else if (c) r = c.read(await SquareLight.rows(buf), level, step, zero);
-      else r = SquareLight.light(SquareReader.heights(await SquareReader.bytes(buf), level, step, zero), level, step, zero);
-      const files = Object.values(r).filter(a => a.buffer).map(a => a.buffer);
+        r = (c ? c.again : SquareLight.slowAgain)(h, k, up, level, step, zero, times);
+      } else r = (c ? c.read : SquareLight.slow)(await SquareLight.rows(buf, times > 0), level, step, zero, times);
+      const files = Object.values(r).filter(a => a && a.buffer).map(a => a.buffer);
       r.took = performance.now() - t0;
       r.quick = !!c;
       postMessage({ id, r }, files);

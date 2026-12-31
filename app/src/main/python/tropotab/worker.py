@@ -33,9 +33,10 @@ def bridge(folder):
     import radio_link
     import tropo_bridge
 
-    from . import droid, patches
+    from . import droid, patches, tracks
     patches.stores()
     patches.clock(radio_link)
+    tracks.noting(radio_link)
     sys.argv = ["tropo_bridge.py", "--gps-db", os.environ["TROPO_GPS_DB"], "--packet-db", os.environ["TROPO_PACKET_DB"],
                 "--dmr-dir", os.environ["TROPO_DMR_DIR"], "--link-dir", os.environ["TROPO_LINK_DIR"]]
     if not droid.owner():               # (somebody else's tablet: its clock is Android's)

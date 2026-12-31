@@ -119,7 +119,8 @@ SAYS = {
         ('Depth stretch <output', 'Height and depth stretch <output'),
         ('Stretching the depth only changes the picture', 'Stretching only changes the picture'),
         ('Island in real colours<input', 'Land in real colours<input'),
-        ('<label class="sw" for="s-water">', '<label class="sw" for="s-photo">Aerial photos on land<input type="checkbox" id="s-photo" checked></label>\n      <div id="rise" hidden></div>\n      '
+        ('<label class="sw" for="s-water">', '<label class="sw" for="s-above">Buildings and trees<input type="checkbox" id="s-above" checked></label>\n      '
+         '<label class="sw" for="s-photo">Aerial photos on land<input type="checkbox" id="s-photo" checked></label>\n      <div id="rise" hidden></div>\n      '
          '<label class="sw" for="s-water">'),
         ('<div id="go" hidden><h2>Go to</h2><div id="golist" class="places"></div>', '<div id="go" hidden><h2>Go to</h2><div id="golist" class="places"></div><p id="groundsay" hidden></p>'),
         ("Depths and land: LINZ (CC BY 4.0).", "Depths, land and aerial photos: LINZ (CC BY 4.0)."),
@@ -131,7 +132,7 @@ SAYS = {
          '<script src="/3d/app.js"></script>'),
     ],
     "sea3d/reader.js": [
-        ("  return { bytes, heights };", "  return { bytes, heights, even, leans };"),
+        ("  return { bytes, heights };", "  return { bytes, heights, even, leans, parts };"),
     ],
     "sea3d/app.js": [
         ("The Pi isn't answering. Are you still on its Wi-Fi?", "Tropo Tab isn't answering"),
@@ -153,16 +154,36 @@ SAYS = {
         ('"Use the radio"', '"Where I am"'),
         ('["The radio isn\'t on the cable", "Plug its programming cable into the Pi, and this map follows it."]',
          '["No position yet", "Plug a radio in, or give the tablet a clear view of the sky if it has a GPS of its own, and this map follows you."]'),
+        # It opens where you are, when the tablet knows that (from as far off as there is something to be seen there), and goes with you until it is dragged away. When it
+        # doesn't know, at Whitianga or the place that was gone to last; and it goes to you once it does, if nobody has touched it by then
+        ("  (async () => {\n    let its;\n", "  let opened = false;\n  (async () => {\n    const mine = api(\"/api/gps/now\", { wait: 2500 }).catch(() => null);\n    let its;\n"),
+        ("    ready = true;\n    dirty();\n    await dress();", "\n".join([
+            "    const j = await mine, f = j && j.fix && j.live ? Geo.toXY(j.fix.lat, j.fix.lon) : null, p = f && { x: f[0] - SCENE.cx, y: f[1] - SCENE.cy };",
+            "    if (p && onMap(p)) {",
+            "      const near = [0, 1, 2].some(l => view.land.under(l, ...f));",
+            "      Object.assign(view.cam, p, { z: 0, dist: near ? 1500 : PLAIN_OFF, yaw: 0, tilt: near ? 1 : PLAIN_TILT });",
+            "      opened = true;",
+            "    }",
+            "    ready = true;\n    dirty();\n    await dress();"])),
+        # (it asks where you are once its first picture is whole: that may be of a few squares only, near by)
+        ("      if (view.land.got < 6 || view.missing) { setTimeout(greet, 150); return; }", "      if (view.land.got < 1 || view.missing) { setTimeout(greet, 150); return; }"),
+        ("      if (performance.now() - touched > 8000 && (asked || !shows && !away(at(me.x, me.y)))) centre();", "\n".join([
+            "      if (opened && touched < 0 && !shows) {",
+            "        follow = { turn: false, soft: 0 };",
+            "        marks();\n        sail();",
+            "      } else if (performance.now() - touched > 8000 && (asked || !shows && (touched < 0 || !away(at(me.x, me.y))))) centre();"])),
         # It opens at Whitianga (until another place has been gone to: that is kept, as on the Pi)
         ("    sites = about.places || [];", '    sites = [["Whitianga", "Mercury Bay", 387600, 5926200, 15000, 0.35, 0.86],\n      '
          '...(about.places || []).filter(p => p[0] !== "Whitianga")];'),
         # The ground by laser, and what lies on it (web/sea3d-ground.js). A place can say how high the ground is that is looked at; and at home, on land, the map doesn't go to you by itself
-        ("water: false, real: true }, kept.show);", "water: false, real: true, photo: true }, kept.show);"),
-        ('for (const k of ["lines", "reserve", "water", "real"]) view.show[k] = show[k];', 'for (const k of ["lines", "reserve", "water", "real", "photo"]) view.show[k] = show[k];'),
-        ('"places", "reserve", "water", "real"]) {', '"places", "reserve", "water", "real", "photo"]) {'),
+        ("water: false, real: true }, kept.show);", "water: false, real: true, photo: true, above: true }, kept.show);"),
+        ('for (const k of ["lines", "reserve", "water", "real"]) view.show[k] = show[k];', 'for (const k of ["lines", "reserve", "water", "real", "photo", "above"]) view.show[k] = show[k];'),
+        ('"places", "reserve", "water", "real"]) {', '"places", "reserve", "water", "real", "photo", "above"]) {'),
         ("z: -60, dist, yaw: p[5], tilt: p[6] };", "z: p[9] === undefined ? -60 : p[9], dist, yaw: p[5], tilt: p[6] };"),
         ("const away = r => !r || unknown(r.kind)", "const away = r => !r || !!r.ground || unknown(r.kind)"),
-        ('else if (r.h > HIGH_WATER) parts.push(big(height, "above the sea"));', 'else if (r.h > HIGH_WATER) parts.push(big(height, r.ground === "water" ? "the water here, above the sea" : "above the sea"));'),
+        ('else if (r.h > HIGH_WATER) parts.push(big(height, "above the sea"));', 'else if (r.h > HIGH_WATER) {\n      const tall = r.ground ? view.land.tall(x + SCENE.cx, y + SCENE.cy) : 0;\n      '
+         'parts.push(big(height, r.ground === "water" ? "the water here, above the sea" : tall ? "the ground here, above the sea" : "above the sea"));\n      '
+         'if (tall) parts.push(el("p", "What stands on it is " + m1(tall) + " m tall."));\n    }'),
         ('    labels = new Labels($("ink"), view);', '    labels = new Labels($("ink"), view);\n    Ground.start({ view, about, its, show, el, api, dirty });'),
         ("        return j.map;", "        return { ...j.map, ground: j.ground };"),
         ('$("place").textContent = its.title || "";', '$("place").textContent = [its.title, ...(its.v.includes("-") && its.ground ? its.ground.names : [])].filter(Boolean).join(" and ");'),
@@ -176,7 +197,7 @@ SAYS = {
 DIFFS = {"panel.html": "panel.diff"}
 SEVERAL = re.compile(r"\b(the|The|this|This) Pi\b(?!-)")
 HEAD = '<link rel="stylesheet" href="/tab.css">\n<script src="/tab-head.js"></script>\n<script src="/sound.js"></script>\n'
-TAIL = '<script src="/tab.js"></script>\n<script src="/tides.js"></script>\n<script src="/sunmoon.js"></script>\n<script src="/bites.js"></script>\n<script src="/tab-weather.js"></script>\n<script src="/tab-rain.js"></script>\n<script src="/tab-field.js"></script>\n<script src="/tab-wind.js"></script>\n<script src="/tab-sea.js"></script>\n<script src="/tab-today.js"></script>\n<script src="/tab-fish.js"></script>\n<script src="/tab-front.js"></script>\n<script src="/tab-kestrel.js"></script>\n<script src="/starfix.js"></script>\n<script src="/tab-star.js"></script>\n<script src="/tab-screen.js"></script>\n<script src="/tab-gps.js"></script>\n<script src="/tab-unit.js"></script>\n<script src="/tab-boards.js"></script>\n<script src="/tab-air.js"></script>\n<script src="/tab-shelf.js"></script>\n<script src="/tab-own.js"></script>\n<script src="/tab-sound.js"></script>\n'
+TAIL = '<script src="/tab.js"></script>\n<script src="/tides.js"></script>\n<script src="/sunmoon.js"></script>\n<script src="/bites.js"></script>\n<script src="/tab-weather.js"></script>\n<script src="/tab-rain.js"></script>\n<script src="/tab-field.js"></script>\n<script src="/tab-wind.js"></script>\n<script src="/tab-sea.js"></script>\n<script src="/tab-today.js"></script>\n<script src="/tab-fish.js"></script>\n<script src="/tab-front.js"></script>\n<script src="/tab-kestrel.js"></script>\n<script src="/starfix.js"></script>\n<script src="/tab-star.js"></script>\n<script src="/tab-screen.js"></script>\n<script src="/tab-gps.js"></script>\n<script src="/tab-tracks.js"></script>\n<script src="/tab-unit.js"></script>\n<script src="/tab-boards.js"></script>\n<script src="/tab-air.js"></script>\n<script src="/tab-shelf.js"></script>\n<script src="/tab-own.js"></script>\n<script src="/tab-sound.js"></script>\n'
 
 
 def words(text):

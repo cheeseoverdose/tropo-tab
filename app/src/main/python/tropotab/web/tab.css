@@ -210,6 +210,16 @@ body.pc #s-wx.on { columns:auto; max-width:1000px; }
   .tab-app #s-gps .tmap, .tab-app #s-aprs .tmap { height:calc(100vh - 190px); min-height:340px; }
   .tab-app #s-aprs.on { grid-template-columns:minmax(0, 1fr) 320px; }
 }
+/* The GPS page's own two cards among the Pi's, beside the map */
+body.pc #s-gps.on { grid-template-rows:repeat(8, auto) 1fr; grid-template-areas:"day map" "three map" "tr map" "all map" "pl map" "gp map" "link map" "sea map" "aerial map"; }
+body.pc #tr-card { grid-area:tr; } body.pc #gp-card { grid-area:gp; }
+/* Whose tracks are here (tab-tracks.js): a radio to a row, that opens to its days */
+#tr-top { display:flex; flex-wrap:wrap; align-items:center; gap:8px 12px; margin-bottom:10px; } #tr-top h2 { flex:1; margin:0; } #tr-now { min-height:46px; padding:8px 14px; }
+.tr-one + .tr-one { margin-top:8px; }
+.tr-r { width:100%; min-height:60px; padding:9px 14px; gap:12px; justify-content:flex-start; text-align:left; font-weight:400; background:var(--tile); box-shadow:none; } .tr-r:disabled { opacity:1; }
+.tr-r > span:first-child { flex:1; min-width:0; } .tr-r b { display:block; font-weight:600; } .tr-r small { display:block; color:var(--dim); font-size:14.5px; line-height:1.3; } .tr-r small.good { color:var(--accent); } .tr-r small.warn { color:var(--warn); }
+.tr-n { flex:none; color:var(--dim); font-size:15.5px; } .tr-r i { flex:none; width:8px; height:8px; margin:-3px 3px 0 0; border:solid var(--dim); border-width:0 2px 2px 0; transform:rotate(45deg); } .tr-r[aria-expanded=true] i { margin-top:5px; transform:rotate(-135deg); } .tr-r:disabled i { display:none; }
+.tr-one .bar { margin:6px 14px 0; max-width:none; } .tr-more { width:100%; min-height:46px; margin-top:4px; }
 /* Not a tablet's: the Pi's updates, its own Wi-Fi, its power (tab.js puts the tablet's cards in their place) */
 .tab-gone { display:none !important; }
 .tab-row { display:flex; align-items:center; gap:12px; padding:11px 0; border-top:1px solid var(--line); }

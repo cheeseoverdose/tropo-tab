@@ -1,10 +1,10 @@
 // sea3d_same.js - the two ways a square of the 3D sea floor is read (web/sea3d-reader.js): in JavaScript, and in C
 // (tools/sea3d/reader.c, as web/sea3d-wasm.js has it). Both read the squares in a folder, and how far apart they come out is
-// printed as JSON, with how long each took. test_page.py asks; by hand, on the real map's:
+// printed as JSON, with how long each took: as they are, and with made-up buildings and trees on them. test_page.py asks; by hand, on the real map's:
 //
 //   node tests/sea3d_same.js FOLDER [every so many of them]
 "use strict";
-const fs = require("fs"), path = require("path");
+const fs = require("fs"), path = require("path"), zlib = require("zlib");
 const TOP = path.dirname(__dirname), WEB = path.join(TOP, "app", "src", "main", "python", "tropotab", "web");
 const script = (text, more = {}) => {
   const m = { exports: {} };
@@ -13,11 +13,28 @@ const script = (text, more = {}) => {
 };
 const [, , folder, every = 1] = process.argv, S = 525, N = S * S;
 const reader = script(fs.readFileSync(path.join(TOP, "tropo-pi", "pi", "sea3d", "reader.js"), "utf8")
-  .replace("return { bytes, heights };", "return { bytes, heights, even, leans };"));
+  .replace("return { bytes, heights };", "return { bytes, heights, even, leans, parts };"));
 const light = script(fs.readFileSync(path.join(WEB, "sea3d-reader.js"), "utf8").replace(/^if \(typeof document.*importScripts.*$/m, ""),
   { SquareReader: reader });
 const half = h => (h & 0x8000 ? -1 : 1) * (h >> 10 & 31 ? (1 + (h & 1023) / 1024) * 2 ** ((h >> 10 & 31) - 15) : 0);
 const signed = b => b << 24 >> 24;
+// The same file with something standing on every other piece of it, 13 cells wide and as high as its number says: in rows as a PNG has them, each by another of its filters
+function built(b) {
+  const at = (x, y) => (x + y * 3) % 26 < 13 && y % 40 > 6 ? (x * 7 + (y >> 4) * 31) % 256 : 0, rows = Buffer.alloc(S * (S + 1));
+  for (let y = 0; y < S; y++) {
+    const f = y % 5;
+    rows[y * (S + 1)] = f;
+    for (let x = 0; x < S; x++) {
+      const l = x ? at(x - 1, y) : 0, t = y ? at(x, y - 1) : 0, c = x && y ? at(x - 1, y - 1) : 0, q = l + t - c;
+      const d = Math.abs(q - l), e = Math.abs(q - t), g = Math.abs(q - c);
+      rows[y * (S + 1) + 1 + x] = at(x, y) - [0, l, t, (l + t) >> 1, d <= e && d <= g ? l : e <= g ? t : c][f];
+    }
+  }
+  const data = zlib.deflateSync(rows), head = Buffer.alloc(8);
+  head.writeUInt32BE(data.length);
+  head.write("abVe", 4, "latin1");
+  return Buffer.concat([b.subarray(0, b.length - 12), head, data, Buffer.alloc(4), b.subarray(b.length - 12)]);
+}
 (async () => {
   const c = await light.quick(script(fs.readFileSync(path.join(WEB, "sea3d-wasm.js"), "utf8")));
   if (!c) throw new Error("this node can't run it");
@@ -27,16 +44,21 @@ const signed = b => b << 24 >> 24;
     out.off[what] = (out.off[what] || 0) + (d > limit ? 1 : 0);
   };
   const files = fs.readdirSync(folder).filter(f => f.endsWith(".png")).sort().filter((_, i) => i % every === 0);
-  for (const f of files) {
-    const b = fs.readFileSync(path.join(folder, f)), buf = b.buffer.slice(b.byteOffset, b.byteOffset + b.length);
+  for (const f of files) for (const times of [0, 0.5]) {
+    const own = fs.readFileSync(path.join(folder, f)), b = times ? built(own) : own, buf = b.buffer.slice(b.byteOffset, b.byteOffset + b.length);
     const level = parseInt(f, 10), step = level < 3 ? 0.01 : level < 6 ? 0.02 : 0.1, zero = level < 3 ? 299 : level < 6 ? 600 : 3000;
     let t = performance.now();
-    const p = c.read(await light.rows(buf), level, step, zero);
+    const p = c.read(await light.rows(buf, times > 0), level, step, zero, times);
     out.c_ms += performance.now() - t;
     t = performance.now();
-    const q = light.light(reader.heights(await reader.bytes(buf), level, step, zero), level, step, zero);
+    const q = light.slow(await light.rows(buf, times > 0), level, step, zero, times);
     out.js_ms += performance.now() - t;
-    for (const k of ["h", "k", "even", "lean", "low", "high", "holes"]) {
+    if (!times) { // (and as the Pi's own reader has it)
+      const r = light.light(reader.heights(await reader.bytes(buf), level, step, zero), level, step, zero);
+      for (const k of ["h", "k", "even", "lean"]) for (let i = 0; i < q[k].length; i++) note("the Pi's", Math.abs(r[k][i] - q[k][i]));
+    }
+    if (!!p.up !== times > 0 || !!q.up !== times > 0) throw new Error("what stands on it is lost");
+    for (const k of times ? ["h", "k", "up", "even", "lean", "low", "high", "holes"] : ["h", "k", "even", "lean", "low", "high", "holes"]) {
       if (p[k].length !== q[k].length) throw new Error(k + " is another length");
       for (let i = 0; i < p[k].length; i++) note(k, Math.abs(p[k][i] - q[k][i]));
     }
@@ -48,8 +70,8 @@ const signed = b => b << 24 >> 24;
       const a = p.mesh[i + 1], z = q.mesh[i + 1];
       note("slope", Math.max(Math.abs(signed(a) - signed(z)), Math.abs(signed(a >> 8) - signed(z >> 8))));
     }
-    const again = c.again(p.h, p.k, level, step, zero);
-    for (const k of ["even", "lean"]) for (let i = 0; i < p[k].length; i++) note("again", Math.abs(again[k][i] - p[k][i]));
+    const again = c.again(p.h, p.k, p.up, level, step, zero, times), slow = light.slowAgain(p.h, p.k, p.up, level, step, zero, times);
+    for (const k of ["even", "lean"]) for (let i = 0; i < p[k].length; i++) { note("again", Math.abs(again[k][i] - p[k][i])); note("slow again", Math.abs(slow[k][i] - p[k][i])); }
     out.squares++;
     out.cells += N;
   }

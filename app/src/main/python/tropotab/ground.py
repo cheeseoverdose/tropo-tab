@@ -1,6 +1,8 @@
 # ground.py - what the 3D map has on this tablet beyond the Pi's: the bare ground by laser, a height every metre, where LINZ has it and it has been put in
 # (tools/ground/make.py makes it). It is a few files of squares, the same squares that the map is made of. The map's own stay as they were fetched
 # (sea3d_store.py): where both have a square this one's goes out, and what the map says of itself, its places, names and sources, has this one's in it.
+# What stands on that ground, buildings and trees, is in files of its own (.up), and goes out in the same picture as the square that it stands on, as a chunk of it
+# that only this tablet's own reader looks at (web/sea3d-reader.js).
 #
 # ground.json, in the app, says which files there are to be: the commit that they are in and each one's length and SHA-256. They come once, by themselves, on a Wi-Fi
 # that costs nothing, one after another; one that is here is not fetched again, and a file that isn't right to the byte is never kept. Until all of them are here
@@ -14,15 +16,16 @@ import shutil
 import struct
 import threading
 import time
+import zlib
 
 from . import paths, update
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 LIST = os.environ.get("TROPOTAB_GROUND") or os.path.join(HERE, "ground.json")
 ONE = os.environ.get("TROPOTAB_GROUND_FROM", "https://raw.githubusercontent.com/%s/%s/%s/%s")
-NAME = re.compile(r"^(?:[a-z0-9_-]{1,40}\.sq|ground\.json)$")
+NAME = re.compile(r"^(?:[a-z0-9_-]{1,40}\.(?:sq|up)|ground\.json)$")
 KEPT = re.compile(r"^[0-9a-f]{40}(?:\.part)?$")
-MAGIC, ROW = b"TROPOSQ1", struct.Struct("<hhhhffII")        # level, column, row, 0, lowest, highest, where it starts, how long
+MAGIC, ROW = {"sq": b"TROPOSQ1", "up": b"TROPOUP1"}, struct.Struct("<hhhhffII")     # level, column, row, 0, lowest, highest, where it starts, how long
 FILE_MAX, ALL_MAX = 64 << 20, 1 << 30
 LEAVE = 300 << 20           # room left on the tablet for everything else
 SQUARE = re.compile(r"^t/(\d{1,2})_(-?\d{1,3})_(-?\d{1,3})\.png$")
@@ -54,10 +57,10 @@ def checked(m):
 
 
 class Set:
-    """Those files, all of them here: .v, .squares {(level, column, row): (path, where, how long, lowest, highest)}, .areas"""
+    """Those files, all of them here: .v, .squares {(level, column, row): (path, where, how long, lowest, highest)}, .tops: the same of what stands on them, .areas"""
 
     def __init__(self, folder, m):
-        self.v, self.squares, self.ready = m["v"], {}, {}
+        self.v, self.squares, self.tops, self.ready = m["v"], {}, {}, {}
         at = {n: os.path.join(folder, sha[:40]) for n, (_, sha) in m["files"].items()}
         for n, (size, _) in m["files"].items():
             if os.path.getsize(at[n]) != size:
@@ -65,28 +68,37 @@ class Set:
         with open(at["ground.json"], encoding="utf-8") as f:
             self.areas = json.load(f)["areas"]
         for n, path in at.items():
-            if not n.endswith(".sq"):
+            kind = n.rsplit(".", 1)[1]
+            if kind not in MAGIC:
                 continue
             with open(path, "rb") as f:
                 top = f.read(12)
-                if top[:8] != MAGIC:
+                if top[:8] != MAGIC[kind]:
                     raise ValueError(n + " isn't a file of squares")
                 many, = struct.unpack_from("<I", top, 8)
                 rows = f.read(many * ROW.size)
             for i in range(many):
                 level, c, r, _, lo, hi, start, long = ROW.unpack_from(rows, i * ROW.size)
-                self.squares[level, c, r] = (path, start, long, lo, hi)
+                (self.tops if kind == "up" else self.squares)[level, c, r] = (path, start, long, lo, hi)
 
-    def square(self, key):
-        path, start, long, _, _ = self.squares[key]
+    @staticmethod
+    def _read(path, start, long, *_):
         with open(path, "rb") as f:
             f.seek(start)
             return f.read(long)
 
+    def square(self, key):
+        b = self._read(*self.squares[key])
+        if key in self.tops:            # (before the picture's last chunk, which has nothing in it: 12 bytes)
+            t = b"abVe" + self._read(*self.tops[key])
+            b = b[:-12] + struct.pack(">I", len(t) - 4) + t + struct.pack(">I", zlib.crc32(t)) + b[-12:]
+        return b
+
     # What the map says of itself, with these in it
     def tiles(self, rows):
-        """(A 1 at the end: it is of the laser's. The number before that is the map's own, 1 for one that is nothing but the plain map)"""
-        mine = [[*k, round(q[3], 2), round(q[4], 2), 0, 1] for k, q in sorted(self.squares.items())]
+        """(A 1 at the end: it is of the laser's; 2: and something stands on it, which its highest is with. The number before that is the map's own, 1 for one that is
+        nothing but the plain map)"""
+        mine = [[*k, round(q[3], 2), round(q[4] + (self.tops[k][4] if k in self.tops else 0), 2), 0, 2 if k in self.tops else 1] for k, q in sorted(self.squares.items())]
         return [r for r in rows if tuple(r[:3]) not in self.squares] + mine
 
     def about(self, a):
@@ -94,7 +106,7 @@ class Set:
         i = next((i for i, p in enumerate(places) if len(p) > 7 or p[4] > 1e5), len(places))       # (before those that show the whole of it)
         new = [[q["name"], q.get("second", ""), *q["place"][:5], 0, 0, q["place"][5]] for q in self.areas if q.get("place")]
         return dict(a, places=places[:i] + new + places[i:], surveys=[[*q["box"], q["says"], 3] for q in self.areas] + (a.get("surveys") or []),
-                    ground=[{k: q.get(k) for k in ("name", "box", "colours")} for q in self.areas])
+                    ground=[dict({k: q.get(k) for k in ("name", "box", "colours")}, above=bool(self.tops)) for q in self.areas])
 
     def names(self, rows):
         new = [n for q in self.areas for n in q.get("names") or []]

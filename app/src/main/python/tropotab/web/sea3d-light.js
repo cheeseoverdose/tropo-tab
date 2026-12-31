@@ -7,7 +7,9 @@
 //   - the ground's shape is worked out beforehand (sea3d-reader.js), and drawn in quarters of a square: some fifty pieces to
 //     a picture instead of two hundred;
 //   - while it moves there are names on it and no depth numbers, and what of them shows is looked at three times a second.
-//   - what the laser measured on land, every metre, is painted with the aerial photos over it (sea3d-ground.js).
+//   - what the laser measured on land, every metre, is painted with the aerial photos over it (sea3d-ground.js), and the
+//     buildings and trees that stand there are put on that ground as a square is read: as high as they are, however much the
+//     ground's own ups and downs are stretched.
 // Everything else is the Pi's page: the same map, names, places, tracks and fingers. (Its classes are taken over here,
 // before app.js makes any of them.)
 "use strict";
@@ -47,7 +49,10 @@ void main() {
     const was = "  o = vec4(mix(c * rim, uSky, fog), 1.0);\n", red = "  if (uShow.y > 0.5 && sea && kind != 8u) {\n    vec2 q = closed(clean);\n    c = ";
     const text = ground(true), main = "void main() {\n  vec2 b = floor(vT)", rough = "  } else if (uReal > 0.5 && kind == 9u) {\n";
     if (![was, red, main, rough].every(q => text.includes(q))) throw new Error("the ground's program has changed");
-    return text.replace(main, Air.WORDS + main).replace(rough, Air.BRANCH + rough).replace(was, `  o = vec4(c, sea && !blank && kind != 8u ? guess > 0.5 ? 0.6 : coarse > 0.75 ? 0.58 : coarse > 0.0 ? 0.7 : 1.0 : 0.0);
+    const deep = "  uint kind = KIND(0,0);\n";
+    if (!text.includes(deep)) throw new Error("the ground's program has changed");
+    // (a quarry that goes down past the sea's level isn't sea)
+    return text.replace(deep, deep + `  if (kind == ${LASER}u || kind == ${WATERS}u) sea = false;\n`).replace(main, Air.WORDS + main).replace(rough, Air.BRANCH + rough).replace(was, `  o = vec4(c, sea && !blank && kind != 8u ? guess > 0.5 ? 0.6 : coarse > 0.75 ? 0.58 : coarse > 0.0 ? 0.7 : 1.0 : 0.0);
 `).replace(red, "  if (uBare > 0.5 && sea && kind != 8u) c = uSky;\n" + red).replace("uniform vec3 uBlank;", "uniform float uBare; uniform vec3 uBlank;");
   };
   // A piece of the ground: its corners as they were worked out, faded by how far off each is. For its depth lines, how
@@ -131,10 +136,19 @@ ${lines ? `  h += uBase;
 
   // --- The squares --------------------------------------------------------------------------------------------------
   Reader = class extends Reader {
+    // (times: how many times as high as they are the buildings and trees are put on it, 0 for none. The picture is stretched after)
     async read(buf, t) {
-      const r = await super.read(buf, t);
+      const times = this.old || !t.tops ? 0 : this.times || 0;
+      const r = this.old ? await super.read(buf, t) : await this.ask({ buf, level: t.l, step: t.step, zero: t.zero, times }, [buf]);
       if (r.took) speed.read = speed.read ? speed.read * 0.9 + r.took * 0.1 : r.took;
-      return r.mesh ? r : SquareLight.light(r, t.l, t.step, t.zero); // (a browser too old for the workers)
+      return Object.assign(r.mesh ? r : SquareLight.light(r, t.l, t.step, t.zero), { times }); // (a browser too old for the workers)
+    }
+    ask(m, files = []) {
+      return new Promise((ok, no) => {
+        const id = m.id = ++this.n;
+        this.jobs.set(id, [ok, no]);
+        this.workers[id % this.workers.length].postMessage(m, files);
+      });
     }
     // What a square is painted from, once more: it was let go when it had been
     again(t) {
@@ -142,11 +156,7 @@ ${lines ? `  h += uBase;
         const even = SquareReader.even(t.h, t.k, t.l, t.step, t.zero);
         return Promise.resolve({ even, lean: SquareReader.leans(t.h, t.k, t.l, t.step) });
       }
-      return new Promise((ok, no) => {
-        const id = ++this.n, m = { id, again: true, h: t.h, k: t.k, level: t.l, step: t.step, zero: t.zero };
-        this.jobs.set(id, [ok, no]);
-        this.workers[id % this.workers.length].postMessage(m);
-      });
+      return this.ask({ again: true, h: t.h, k: t.k, up: t.up, level: t.l, step: t.step, zero: t.zero, times: t.times });
     }
   };
 
@@ -166,6 +176,7 @@ ${lines ? `  h += uBase;
       this.areas = []; // where the laser's ground is (about.json: ground)
       this.over = ""; // which photos lie on it: "" for none
       this.asked = 0;
+      this.renew = 0; // squares that are being read once more
     }
     // (a row with a 1 at its end is a square of the laser's ground. Where that has squares of 1 m they are drawn as well)
     index(rows) {
@@ -175,9 +186,19 @@ ${lines ? `  h += uBase;
         if (!laser) continue;
         const t = this.tile(l, i + nameShift(l), j + nameShift(l)), over = l ? null : this.tile(1, t.i >> 1, t.j >> 1);
         t.laser = true;
+        t.tops = laser > 1; // (something stands on it)
         this.laser++;
         if (over) over.deep = true;
       }
+    }
+    // How tall what stands at a place is, in metres: 0 where nothing does, or nobody has measured it, or it isn't shown
+    tall(x, y) {
+      for (let l = 0; l < LEVELS; l++) {
+        const t = this.under(l, x, y);
+        if (!t || !t.h) continue;
+        return t.up ? SquareLight.stands(t.up[(Math.round((t.y + t.side - y) / t.cell) + EDGE) * SIDE + Math.round((x - t.x) / t.cell) + EDGE]) : 0;
+      }
+      return 0;
     }
     kindOf(k) { return k === LASER || k === WATERS ? { kind: KIND.LAND, bush: 0, ground: k === LASER ? "laser" : "water" } : super.kindOf(k); }
     // What a square is painted as, just now
@@ -185,8 +206,27 @@ ${lines ? `  h += uBase;
     ready(t) {
       if (!t || !t.h) return false;
       t.used = this.frame;
+      if (t.tops && t.times !== this.reader.times && !this.reader.old) this.anew(t);
       if (!t.on || t.on.as !== this.wants(t)) this.todo.push(t);
       return !!t.on;
+    }
+    // A square read once more, with its buildings and trees or without: as it was it goes on being shown until that is painted
+    async anew(t) {
+      if (t.anew || this.renew >= 3) return;
+      t.anew = true;
+      this.renew++;
+      try {
+        const r = await fetch(this.url + t.key + ".png");
+        if (!r.ok) throw new Error(t.key + ": " + r.status);
+        const v = await this.reader.read(await r.arrayBuffer(), t);
+        if (t.h && !(this.job && this.job.t === t)) {
+          Object.assign(t, v);
+          if (t.on) t.on.as = "";
+        }
+      } catch (e) { console.warn(e); }
+      this.renew--;
+      t.anew = false;
+      again();
     }
     // The photos under a square, before it is painted: t.air, null where the tablet has none
     photos(t) {
@@ -221,7 +261,7 @@ ${lines ? `  h += uBase;
       if (t.on && !gone) this.forget(t.on);
       Air.done(t.air);
       t.air = undefined;
-      t.on = t.h = t.k = t.even = t.lean = t.tall = t.mesh = null;
+      t.on = t.h = t.k = t.up = t.even = t.lean = t.tall = t.mesh = null;
     }
   };
 
@@ -325,7 +365,8 @@ ${lines ? `  h += uBase;
         const low = lo * t.step - t.zero, high = hi * t.step - t.zero;
         if (out(x, y, low * Z, x + s, y + s, high * Z)) return;
         const d = off(x, y, low * Z, x + s, y + s, high * Z), dots = focal / d, sea = low < HIGH_WATER;
-        const most = (sea ? stray : 2 * stray) / (t.step * Z * dots);
+        // (houses and trees stray a long way from any mesh: with the finest wherever that shows, a town would be a million triangles)
+        const most = (sea ? stray : t.up ? 5 * stray : 2 * stray) / (t.step * Z * dots);
         let k = 3;
         while (k > 0 && t.off[4 * q + k] > most) k--;
         const p = list[this.count] || (list[this.count] = {});
@@ -374,9 +415,26 @@ ${lines ? `  h += uBase;
       }
       if (T.ready(root)) visit(root);
       else T.want(root, -1e9);
+      this.spare(list);
       T.pump();
       this.missing = T.going;
       return list;
+    }
+
+    // The middle of a town close up comes to a quarter of a million triangles. While the map moves it has to do with fewer: the pieces that are furthest
+    // off, of those with houses or trees on them, each get the next coarser mesh until it does
+    spare(list) {
+      const of = k => 2 * (128 >> k) * (128 >> k) + 8 * (128 >> k), most = this.moving ? 90000 : 300000;
+      let all = 0;
+      for (let i = 0; i < this.count; i++) all += of(list[i].k);
+      for (let turn = 0; turn < 3 && all > most; turn++) {
+        for (let i = this.count - 1; i >= 0 && all > most; i--) {
+          const p = list[i];
+          if (!p.t.up || p.k > turn) continue;
+          all += of(p.k + 1) - of(p.k);
+          p.k++;
+        }
+      }
     }
 
     // A program for the pieces, with what all of them have in common
@@ -575,13 +633,13 @@ ${lines ? `  h += uBase;
         gl.bindTexture(gl.TEXTURE_2D, j.picture);
         gl.generateMipmap(gl.TEXTURE_2D);
         t.even = t.lean = null;
-        if (!t.on) return false;
+        if (!t.on || t.mesh) return false; // (its shape is a new one too)
         gl.deleteTexture(t.on.picture); // painted afresh
         t.on.picture = j.picture;
         t.on.as = j.as;
         return true;
       }
-      const on = { picture: j.picture, tall: null, corners: null, ways: new Array(16).fill(null), as: j.as };
+      const on = { picture: j.picture, tall: null, corners: null, ways: new Array(16).fill(null), as: j.as }, was = t.on;
       if (t.lo < HIGH_WATER || t.holes.some(h => h)) { // (land has no lines to be found by its heights)
         on.tall = this.store(gl.R16F, 1, gl.LINEAR);
         gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, SIDE, SIDE, gl.RED, t.tall instanceof Uint16Array ? gl.HALF_FLOAT : gl.FLOAT, t.tall);
@@ -592,6 +650,7 @@ ${lines ? `  h += uBase;
       gl.bufferData(gl.ARRAY_BUFFER, t.mesh, gl.STATIC_DRAW);
       t.on = on;
       t.tall = t.mesh = null;
+      if (was) T.forget(was);
       return true;
     }
     store(fmt, levels, how) {
@@ -643,6 +702,7 @@ ${lines ? `  h += uBase;
       // (null: which photos the tablet has isn't known yet, and the laser's ground waits for that)
       this.land.over = !this.land.laser || s.photo === false ? "" : !this.land.air.known ? null : this.land.air.info ? "," + this.land.air.info.v : "";
       this.land.as = [PAL.name, s.bed !== false, s.tint !== false, s.lit !== false, !!s.real, !!s.reserve && !!this.span].join();
+      this.land.reader.times = s.above === false ? 0 : 1 / (this.steady || this.stretch);
       this.aim();
       this.choose();
       gl.viewport(0, 0, this.cv.width, this.cv.height);

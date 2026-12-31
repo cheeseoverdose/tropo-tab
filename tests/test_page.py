@@ -2021,9 +2021,9 @@ class TestPage(Pages):
         j = json.loads(r.stdout)
         print("a square: %.1f ms in C, %.1f ms in JavaScript" % (j["c_ms"], j["js_ms"]))
         self.assertGreater(j["squares"], 25)
-        for k in ("h", "k", "low", "high", "holes", "again", "base"):
+        for k in ("h", "k", "low", "high", "holes", "again", "base", "up", "the Pi's"):
             self.assertEqual(j["worst"][k], 0, (k, j))
-        for k, most, how_many in (("even", 1, 0.002), ("lean", 1, 0.002), ("corner", 1, 0.002), ("slope", 2, 0.002)):
+        for k, most, how_many in (("even", 1, 0.002), ("lean", 1, 0.002), ("slow again", 1, 0.004), ("corner", 1, 0.002), ("slope", 2, 0.002)):
             self.assertLessEqual(j["worst"][k], most, (k, j))               # (the last of a number's digits, now and then)
             self.assertLess(j["off"][k], how_many * j["cells"], (k, j))
         self.assertEqual(j["off"]["strays"] + j["off"]["tall"], 0, j)

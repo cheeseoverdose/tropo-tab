@@ -166,9 +166,14 @@ vec3 rise(float h) {
 }
 `;
   static BRANCH = `  } else if (kind == ${LASER}u || kind == ${WATERS}u) {
-    float sun = min(lit, 1.75);
+    float sun = min(lit, 1.75), on_ = BUSH(0,0) * 63.75;       // (how high what stands there is over the ground, in the picture)
     if (uAirOn > 0.5) c = texture(uAir, uv).rgb * 1.06 * clamp(0.32 + 0.68 * sun + 0.30 * crest, 0.2, 1.6);
-    else c = (kind == ${WATERS}u ? uPool : uReal > 0.5 ? rise(h) : vec3(0.60, 0.60, 0.58)) * (kind == ${WATERS}u ? 1.0 : clamp(0.34 + 0.66 * sun + 0.22 * crest, 0.12, 1.5));
+    else {
+      bool pool = kind == ${WATERS}u && on_ < 0.3;
+      float roof = smoothstep(0.2, 0.9, on_);                   // (paler than the ground, and not so bright in the sun that a tree is all white)
+      c = pool ? uPool : uReal > 0.5 ? mix(rise(h - on_), vec3(0.82, 0.83, 0.79), 0.55 * roof) : vec3(0.60, 0.60, 0.58);
+      if (!pool) c *= clamp(0.34 + 0.66 * sun + 0.22 * crest, 0.12, 1.5 - 0.3 * roof);
+    }
     c *= uRealGain;
 `;
   static hues(gl, u, area) {
@@ -189,6 +194,13 @@ const Ground = {
     const $ = id => document.getElementById(id), T = view.land, areas = T.areas = about.ground || [], row = $("s-photo").parentNode, rise = $("rise"), says = $("groundsay");
     const air = T.air || (T.air = new Air());
     row.hidden = !areas.length;
+    // Buildings and trees, where the survey has them. They are as high as they are: while the ground is being stretched they go with it, and are put right when
+    // the finger is off the slider
+    const tops = $("s-above").parentNode, slide = $("stretch");
+    tops.hidden = !areas.some(a => a.above);
+    for (const [on, now] of [["pointerdown", true], ["pointerup", false], ["pointercancel", false], ["change", false]]) {
+      slide.addEventListener(on, () => { view.steady = now ? view.stretch : 0; dirty(); });
+    }
     const look = () => {
       const none = air.known && !air.info, own = none || !show.photo;
       $("s-photo").disabled = none;

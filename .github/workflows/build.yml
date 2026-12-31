@@ -118,6 +118,8 @@ jobs:
       - run: python tests/test_look.py
       - name: A T-Beam by Bluetooth
         run: python tests/test_air.py
+      - name: The tracks of each radio
+        run: python tests/test_tracks.py
       - name: The flat maps against the Pi's
         run: python tests/test_map.py
       - name: The topo map's streams, bush and roads

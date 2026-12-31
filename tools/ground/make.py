@@ -7,6 +7,8 @@
 #                                                                laser's area is called, where it is looked at from, whose it is and the names in it (hamilton.json here);
 #                                                                FILES: the GeoTIFFs of heights, or the folder they are in, at 1 m, on New Zealand's own grid
 #                                                                (NZTM2000, as LINZ's open bucket nz-elevation has them) or on UTM 60 south
+#   make.py OUT MAP AREA.json FILES --above FILES2               what stands on that ground as well, buildings and trees: FILES2 are the same survey's heights of what the
+#                                                                laser met first (LINZ's DSM). Into OUT beside the ground; with OUT there already, only that
 #   make.py OUT --list COMMIT > app/src/main/python/tropotab/ground.json          what the tablet is to fetch, once OUT is pushed
 #
 # What it does: the files are put on the map's grid (a height at each whole metre of UTM 60 south, by a cubic spline and not the nearest dot, so that kerbs stay
@@ -19,6 +21,11 @@
 # The files: ground.json, which says what is in it (areas), and packs of squares, one for each square of level 3 (4 km) with all the finer ones in it, and top.sq
 # for the coarser: "TROPOSQ1", how many (u32), then for each its level, column, row, 0 (i16), lowest and highest (f32), where it starts and how long it is (u32),
 # and then the squares themselves, a PNG each.
+#
+# What stands on it is in packs of the same squares, .up in the place of .sq, "TROPOUP1": of each its rows of 525 cells, a byte each, as they are in a PNG (its filter's
+# number first, zlib), and the byte says how high it is over the ground there: STANDS. Under 40 cm it is left out: that is grass, crops and what the two sets of heights
+# differ by. A tree is rough all over, and no two flights of the laser hit the same leaves, so of trees only what is good to a quarter of a metre is kept; a roof stays as
+# it was measured, to 5 cm. What is smaller than 6 m² is left out, and with it the wires.
 #
 # Needs numpy, scipy, Pillow, rasterio and deflate.
 
@@ -48,7 +55,10 @@ BEND, SOON = 400, 40                # metres beyond the edge in which the rough 
 COLOURS = ["#2f6f83", "#3f8f83", "#6fa36f", "#a3b96f", "#d3cd86", "#dcb274", "#c18a62", "#a9705f", "#e4d9cf"]
 LOWER = (0.3, 4, 18, 38, 58, 76, 89, 96.5, 99.7)
 LEAST = {0: .02, 1: .005}           # a square of these levels is made if so much of it is ground
-MAGIC = b"TROPOSQ1"
+MAGIC, MAGIC_UP = b"TROPOSQ1", b"TROPOUP1"
+# What a byte of it stands for, in metres: every 5 cm to 6 m, every 12.5 cm to 16 m, and every metre to 71
+STANDS = np.concatenate([np.arange(121) * 0.05, 6 + np.arange(1, 81) * 0.125, 16 + np.arange(1, 56) * 1.0])
+UP_TO = 4                           # the coarsest squares that have it: 16 m to a cell
 ROW = struct.Struct("<hhhhffII")
 
 
@@ -142,7 +152,7 @@ def shifted(a, f, axis):
     return out
 
 
-def heights(files, work, corner=(0, 0)):
+def heights(files, work, corner=(0, 0), name="z0"):
     """-> the heights every metre (nan: none), and where their north-west corner is: east, north. That is one of the coarsest cells', counted from corner, so that
     every other row and column is the next size's"""
     import rasterio
@@ -162,8 +172,8 @@ def heights(files, work, corner=(0, 0)):
     west, north = west - (west - corner[0]) % big, north + (corner[1] - north) % big
     wide, high = int(max(s[2] for s in spans)) + 8 - west + 1, north - int(min(s[1] for s in spans)) + 8 + 1
     if kinds == {2193}:
-        return turned(files, work, west, north)
-    out = np.memmap(os.path.join(work, "z0"), np.float32, "w+", shape=(high, wide))
+        return turned(files, work, west, north, name)
+    out = np.memmap(os.path.join(work, name), np.float32, "w+", shape=(high, wide))
     out[:] = np.nan
     for f in files:
         with rasterio.open(f) as d:
@@ -183,7 +193,7 @@ def heights(files, work, corner=(0, 0)):
     return out, west, north
 
 
-def turned(files, work, west, north):
+def turned(files, work, west, north, name):
     """The same of files on NZTM2000, which lies some two degrees round from UTM 60 south here: side by side they are one sheet, and each metre of the other grid is
     read off it, by a cubic spline"""
     import rasterio
@@ -211,7 +221,7 @@ def turned(files, work, west, north):
     big = 1 << TOP
     dx, dy = (int(min(corners[0])) - 8 - west) // big * big, (north - int(max(corners[1])) - 8) // big * big        # (only where there is something)
     west, north = west + dx, north - dy
-    out = np.memmap(os.path.join(work, "z0"), np.float32, "w+", shape=(north - int(min(corners[1])) + 8, int(max(corners[0])) + 8 - west))
+    out = np.memmap(os.path.join(work, name), np.float32, "w+", shape=(north - int(min(corners[1])) + 8, int(max(corners[0])) + 8 - west))
     out[:] = np.nan
     G = 64
     for i in range(0, out.shape[0], B):
@@ -380,16 +390,118 @@ def coarser(z, k):
     return out, k[::2, ::2]
 
 
+# --- What stands on it ----------------------------------------------------------------------------------------------------------
+def standing(z, west, north, files, work):
+    """How high what stands on the ground is over it, every metre (0: nothing does)"""
+    from scipy.ndimage import label, median_filter, uniform_filter
+    top, w, n = heights(files, work, (west % (1 << TOP), north % (1 << TOP)), "above")
+    if (w - west) % (1 << TOP) or (n - north) % (1 << TOP):
+        raise SystemExit("the two sets of heights don't lie on the same grid")
+    out = np.memmap(os.path.join(work, "up"), np.float32, "w+", shape=z.shape)
+    B, M, dy, dx = 2048, 24, n - north, west - w                # (the other's row and column of our first)
+    for i in range(0, z.shape[0], B):
+        for j in range(0, z.shape[1], B):
+            i0, j0, i1, j1 = max(i - M, 0), max(j - M, 0), min(i + B + M, z.shape[0]), min(j + B + M, z.shape[1])
+            g = np.array(z[i0:i1, j0:j1])
+            t = np.full(g.shape, np.nan, np.float32)
+            r0, r1, c0, c1 = max(i0 + dy, 0), min(i1 + dy, top.shape[0]), max(j0 + dx, 0), min(j1 + dx, top.shape[1])
+            if r0 < r1 and c0 < c1:
+                t[r0 - i0 - dy:r1 - i0 - dy, c0 - j0 - dx:c1 - j0 - dx] = top[r0:r1, c0:c1]
+            a = t - g
+            a[~np.isfinite(a)] = 0
+            if (a >= 0.4).any():
+                even = median_filter(a, 3)
+                bent = np.abs(4 * a - np.roll(a, 1, 0) - np.roll(a, -1, 0) - np.roll(a, 1, 1) - np.roll(a, -1, 1))
+                rough = uniform_filter((bent > 0.45).astype(np.float32), 5) > 0.55        # (a tree is so all over, a roof only at its edges)
+                a = np.where(rough, np.round(even * 4) / 4, np.where(np.abs(a - even) > 1.5, even, a))
+                a[a < 0.4] = 0
+                parts, many = label(a > 0)
+                large = np.bincount(parts.ravel(), minlength=many + 1) >= 6
+                large[0] = True
+                a[~large[parts]] = 0
+            else:
+                a[:] = 0
+            out[i:i + B, j:j + B] = a[i - i0:, j - j0:][:B, :B]
+    return out
+
+
+def rows_of(a):
+    """Bytes in rows, each as a PNG would have it: by the one of its five filters that leaves the least, or all by one where that comes out smaller"""
+    import deflate
+    c = a.astype(np.int16)
+    up = np.vstack([np.zeros((1, c.shape[1]), np.int16), c[:-1]])
+    left, corner = (np.hstack([np.zeros((c.shape[0], 1), np.int16), q[:, :-1]]) for q in (c, up))
+    p = left + up - corner
+    d, e, f = np.abs(p - left), np.abs(p - up), np.abs(p - corner)
+    guess = [np.zeros_like(c), left, up, (left + up) >> 1, np.where((d <= e) & (d <= f), left, np.where(e <= f, up, corner))]
+    ways = [((c - q) & 255).astype(np.uint8) for q in guess]
+    least = np.stack([np.abs(q.astype(np.int8).astype(np.int32)).sum(1) for q in ways]).argmin(0)
+    tries = [np.where((least == k)[:, None], q, 0) for k, q in enumerate(ways)]
+    tries = [(least, sum(tries))] + [(np.full(len(c), k), ways[k]) for k in (0, 1, 4)]
+    return min((bytes(deflate.zlib_compress(np.hstack([k[:, None].astype(np.uint8), q]).tobytes(), 12)) for k, q in tries), key=len)
+
+
+def above(o, z, west, north, m, work):
+    """The packs of it"""
+    files = [f for q in o.above for f in (sorted(glob.glob(os.path.join(glob.escape(q), "*.tif*"))) if os.path.isdir(q) else [q])]
+    a, packs, wrote = standing(z, west, north, files, work), {}, {}
+    print("what stands on it: %.1f km2, to %.0f m" % (sum(np.count_nonzero(a[i:i + 2048]) for i in range(0, len(a), 2048)) / 1e6, max(float(a[i:i + 2048].max()) for i in range(0, len(a), 2048))),
+          file=sys.stderr, flush=True)
+    half = (STANDS[1:] + STANDS[:-1]) / 2
+    have = set()
+    for p in glob.glob(os.path.join(o.out, "*.sq")):
+        with open(p, "rb") as f:
+            b = f.read(12)
+            have |= {q[:3] for q in ROW.iter_unpack(f.read(struct.unpack_from("<I", b, 8)[0] * ROW.size))}
+    for level in range(UP_TO + 1):
+        s, side = 1 << level, CELLS << level
+        for _, c, r in sorted(q for q in have if q[0] == level):
+            x, y = m.corner(level, c, r)
+            j, i = (x - west) // s - EDGE, (north - y - side) // s - EDGE
+            here = np.zeros((S, S), np.float32)
+            a0, a1, b0, b1 = max(i, 0), min(i + S, a.shape[0]), max(j, 0), min(j + S, a.shape[1])
+            if a0 < a1 and b0 < b1:
+                here[a0 - i:a1 - i, b0 - j:b1 - j] = a[a0:a1, b0:b1]
+            here[here < 0.2] = 0    # (what a coarser size of cell has of a house it only has a corner of)
+            code = np.searchsorted(half, here).astype(np.uint8)
+            if not code.any():
+                continue
+            data = rows_of(code)
+            packs.setdefault("top" if level > PACK else "%d_%d" % (c >> (PACK - level), r >> (PACK - level)), []).append((level, c, r, 0.0, float(STANDS[code.max()]), data))
+            wrote.setdefault(level, []).append(len(data))
+        if level in wrote:
+            print("level %d: %d squares with something on them, %.1f MB" % (level, len(wrote[level]), sum(wrote[level]) / 1e6), file=sys.stderr, flush=True)
+        if level < UP_TO:
+            a = coarser(a, np.zeros((1, 1), np.uint8))[0]
+    for name, squares in packs.items():
+        stored(os.path.join(o.out, name + ".up"), MAGIC_UP, squares)
+    print("%d squares in %d packs, %.1f MB" % (sum(map(len, wrote.values())), len(packs), sum(map(sum, wrote.values())) / 1e6), file=sys.stderr)
+
+
+def stored(path, magic, squares):
+    """A pack: which squares are in it and where, and then they themselves"""
+    at, index = len(magic) + 4 + ROW.size * len(squares), []
+    for level, c, r, lo, hi, data in squares:
+        index.append(ROW.pack(level, c, r, 0, lo, hi, at, len(data)))
+        at += len(data)
+    with open(path, "wb") as f:
+        f.write(magic + struct.pack("<I", len(squares)) + b"".join(index) + b"".join(q[5] for q in squares))
+
+
 def make(o):
     with open(o.area, encoding="utf-8") as f:
         area = json.load(f)
     files = [f for q in o.files for f in (sorted(glob.glob(os.path.join(glob.escape(q), "*.tif*"))) if os.path.isdir(q) else [q])]
     m = Map(o.map)
-    if os.path.exists(os.path.join(o.out, "ground.json")):
+    there = os.path.exists(os.path.join(o.out, "ground.json"))
+    if there and not o.above:
         raise SystemExit("that folder has an area already: adding to one isn't written yet")
     kept = tempfile.TemporaryDirectory(prefix="ground-", dir=o.work)        # (goes with the program)
     work = kept.name
     z, west, north = heights(files, work, (m.x, m.y))
+    if there:
+        above(o, z, west, north, m, work)
+        return
     rows, cols, n, lo, hi = np.zeros(z.shape[0], bool), np.zeros(z.shape[1], bool), 0, np.inf, -np.inf
     for i in range(0, z.shape[0], 2048):
         a = np.asarray(z[i:i + 2048])
@@ -409,7 +521,7 @@ def make(o):
     v = v[np.isfinite(v)]
     by, ends = np.percentile(v, LOWER), np.percentile(v, (LOWER[0], LOWER[-1]))
     rises = [round(float(q), 1) for q in (by + np.linspace(*ends, len(LOWER))) / 2]
-    packs, over, wrote = {}, {}, {}
+    packs, over, wrote, first = {}, {}, {}, z
     for level in range(TOP + 1):
         s, side = 1 << level, CELLS << level
         for c in range((box[0] - m.x) // side, (box[2] - m.x) // side + 1):
@@ -450,23 +562,20 @@ def make(o):
             z, k = coarser(z, k)
     os.makedirs(o.out, exist_ok=True)
     for name, squares in packs.items():
-        at, index = len(MAGIC) + 4 + ROW.size * len(squares), []
-        for level, c, r, lo, hi, data in squares:
-            index.append(ROW.pack(level, c, r, 0, lo, hi, at, len(data)))
-            at += len(data)
-        with open(os.path.join(o.out, name + ".sq"), "wb") as f:
-            f.write(MAGIC + struct.pack("<I", len(squares)) + b"".join(index) + b"".join(q[5] for q in squares))
+        stored(os.path.join(o.out, name + ".sq"), MAGIC, squares)
     one = dict(area, box=box, colours=[[h, c] for h, c in zip(rises, COLOURS)])
     with open(os.path.join(o.out, "ground.json"), "w", encoding="utf-8") as f:
         f.write(json.dumps({"areas": [one], "over": over}, ensure_ascii=False, indent=1) + "\n")
     print("%d squares in %d packs, %.1f MB" % (sum(map(len, wrote.values())), len(packs), sum(map(sum, wrote.values())) / 1e6), file=sys.stderr)
+    if o.above:
+        above(o, first, west, north, m, work)
 
 
 def listed(out, commit):
     if not re.fullmatch(r"[0-9a-f]{40}", commit):
         raise SystemExit("the whole number of the commit that has it")
     files = {}
-    for p in sorted(glob.glob(os.path.join(out, "*.sq"))) + [os.path.join(out, "ground.json")]:
+    for p in sorted(glob.glob(os.path.join(out, "*.sq")) + glob.glob(os.path.join(out, "*.up"))) + [os.path.join(out, "ground.json")]:
         with open(p, "rb") as f:
             b = f.read()
         files[os.path.basename(p)] = [len(b), hashlib.sha256(b).hexdigest()]
@@ -484,6 +593,7 @@ if __name__ == "__main__":
     a.add_argument("area", nargs="?")
     a.add_argument("files", nargs="*")
     a.add_argument("--water", help="LINZ's outlines of rivers and lakes, as tools/topo/fetch.py leaves them")
+    a.add_argument("--above", nargs="+", default=[], help="the same survey's heights of what stands on the ground")
     a.add_argument("--list", metavar="COMMIT")
     a.add_argument("--work", help="where the heights are kept meanwhile: some 10 bytes for each square metre")
     o = a.parse_args()

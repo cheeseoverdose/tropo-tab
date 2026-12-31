@@ -12,7 +12,7 @@ import threading
 import time
 import traceback
 
-from . import air, boards, cards, detail, door, droid, fields, foretell, ground, jobs, log, own, page, patches, paths, position, proc, screen, serialport, settings, shelf, starfix, tiles, update, weather, webp, worker
+from . import air, boards, cards, detail, door, droid, fields, foretell, ground, jobs, log, own, page, patches, paths, position, proc, screen, serialport, settings, shelf, starfix, tiles, tracks, update, weather, webp, worker
 
 PORTS = range(8088, 8099)           # the panel's own address on the tablet: the first of these that is free
 OTHERS = 8080                       # ... and on its Wi-Fi, while it is open to other devices
@@ -314,7 +314,7 @@ class Panel:
 
         for name, kind in (("tab.css", "text/css"), ("tab.js", "text/javascript"), ("tab-head.js", "text/javascript"), ("sound.js", "text/javascript"), ("tab-sound.js", "text/javascript"),
                            ("tab-unit.js", "text/javascript"), ("tab-boards.js", "text/javascript"), ("tab-air.js", "text/javascript"), ("tab-shelf.js", "text/javascript"), ("tab-own.js", "text/javascript"), ("tab-save.js", "text/javascript"),
-                           ("tab-gps.js", "text/javascript"), ("tab-weather.js", "text/javascript"), ("tab-rain.js", "text/javascript"), ("rain-worker.js", "text/javascript"), ("tab-kestrel.js", "text/javascript"),
+                           ("tab-gps.js", "text/javascript"), ("tab-tracks.js", "text/javascript"), ("tab-weather.js", "text/javascript"), ("tab-rain.js", "text/javascript"), ("rain-worker.js", "text/javascript"), ("tab-kestrel.js", "text/javascript"),
                            ("tab-field.js", "text/javascript"), ("tab-wind.js", "text/javascript"), ("tab-sea.js", "text/javascript"), ("tab-today.js", "text/javascript"),
                            ("sunmoon.js", "text/javascript"), ("bites.js", "text/javascript"), ("tab-fish.js", "text/javascript"), ("tab-front.js", "text/javascript"), ("fish.json", "application/json"),
                            ("tab-screen.js", "text/javascript"), ("tab-star.js", "text/javascript"), ("starfix.js", "text/javascript"), ("starfix-worker.js", "text/javascript"), ("stars.json", "application/json"),
@@ -473,6 +473,22 @@ class Panel:
                     raise ValueError("Type an address like 192.168.1.23 or 192.168.1.23:11123")
                 settings.put(**{k: j[k] for k in ("track", "phone", "phone_at") if k in j})
             return ok(addresses=self.tablet.now()["addresses"], **self.position.view())
+
+        @app.route("/api/tab/tracks", methods=["GET", "POST"])
+        def api_tab_tracks():
+            """Whose tracks are here (tracks.py); POST {"now": true}: what the radio that is connected has recorded since is asked for at once"""
+            import gps_store
+            st = tp.bridge_status()
+            link = st.get("gps") or {}
+            if request.method == "POST":
+                if link.get("state") not in ("connected", "copying", "up to date"):
+                    raise ValueError("No radio is connected")
+                gps_store.nudge()
+            db = tp.gps_db()
+            try:
+                return ok(radios=tracks.view(db, link, st.get("cable")), state=link.get("state") or "off")
+            finally:
+                db.close()
 
         @app.route("/api/tab/weather/<part>", methods=["GET", "POST"])
         def api_tab_weather(part):

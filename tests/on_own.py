@@ -490,28 +490,35 @@ def sleeps(d):
     stay = sh("settings get global stay_on_while_plugged_in").strip()
     sh("settings put global stay_on_while_plugged_in 0")        # (an emulator is on a charger, and may keep its screen on for that)
     its(d, {"set": {"off_s": 30}})
-    g = o.Page()
+    at = "/"
     for name, stays in (("s-sum", False), ("s-gps", True), ("/3d", True), ("s-wx", False)):
         sh("input keyevent 224")
-        if name[0] == "/":
-            g.run("location.href = '%s'" % name)
-            d.until(lambda: g.run("location.pathname + document.readyState"), lambda c: c == name + "complete", 60, "the 3D map")
-        else:
-            if g.run("location.pathname") != "/":
-                g.run("location.href = '/'")
-                d.until(lambda: g.run("document.readyState + typeof tropoTab"), lambda c: c == "completeobject", 60, "its page again")
+        g = o.Page(at)
+        want = name if name[0] == "/" else "/"
+        if at != want:
+            g.run("location.href = '%s'" % want)
+            d.until(lambda: g.run("location.pathname + document.readyState"), lambda c: c == want + "complete", 60, want)
+            at = want
+        if want == "/":
+            d.until(lambda: g.run("typeof tropoTab"), lambda c: c == "object", 60, "its page")
             g.run("go('%s')" % name)
+        time.sleep(3)                                           # (the page says each second or two whether it wants the screen kept on)
+        g.ws.close()                                            # (Android's browser part keeps it on for as long as anybody looks at a page from outside, as this does)
         sh("input tap 400 4")                                   # (a finger, where there is nothing to press)
         end, t = time.monotonic() + 50, time.monotonic()
         while on() and time.monotonic() < end:
             time.sleep(1)
         step("on %s: %s" % (name, "the screen is still on after %d s" % (time.monotonic() - t) if on() else "it went off after %d s" % (time.monotonic() - t)))
-        assert on() == stays and (stays or time.monotonic() - t > 20), name
+        if on() != stays or not stays and time.monotonic() - t < 20:
+            print(sh("dumpsys power | grep -iE 'wakefulness|screenoff|stayon|wake_lock|useractivity' | head -40; dumpsys window | grep -i 'keep_screen_on' | head", check=False), flush=True)
+            raise AssertionError(name)
     sh("input keyevent 224")
     d.until(on, bool, 10, "the screen, by a key")
     its(d, {"set": {"off_s": 600}})
     sh("settings put global stay_on_while_plugged_in " + (stay if stay.isdigit() else "0"))
+    g = o.Page(at)
     g.run("go('s-sum')")
+    g.ws.close()
 
 
 def page(d, radio=None):
