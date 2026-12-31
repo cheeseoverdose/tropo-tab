@@ -1671,7 +1671,7 @@ class TestPage(Pages):
         part("rad")
         self.until(pg, "!!tropoRain.state().done", 40)
         pg.evaluate("tropoRain.to(tropoRain.state().list.slice(-1)[0].t)")
-        self.assertTrue(self.hot(at("#wx-rad", near, *self.shower(-20), True)))
+        self.assertTrue(self.hot(at("#wx-rad", near, *self.shower(-35), True)))
         # The satellite: its newest is black, so the one before is the newest; the cloud over East Cape is there on the map
         sky.blank = 1
         part("sat")
