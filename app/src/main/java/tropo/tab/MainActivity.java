@@ -5,15 +5,19 @@ import android.content.ActivityNotFoundException;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.content.res.Configuration;
 import android.graphics.Color;
+import android.media.AudioManager;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
+import android.provider.Settings;
 import android.view.Gravity;
+import android.view.KeyEvent;
 import android.view.View;
 import android.view.WindowInsets;
 import android.widget.Button;
@@ -57,6 +61,8 @@ public final class MainActivity extends Activity {
         shown = new WeakReference<>(this);
         owner = Owner.has(this);
         Controls.turn(this);
+        Sfx.ready(this);
+        setVolumeControlStream(AudioManager.STREAM_MUSIC);                    // (the volume buttons are the taps' and the messages' volume, whatever Android this is)
         getWindow().setStatusBarColor(Color.rgb(11, 16, 20));                 // (as the page's own ground and its bar are: web/tab.css)
         getWindow().setNavigationBarColor(Color.rgb(16, 23, 29));
         all = new FrameLayout(this);
@@ -208,21 +214,21 @@ public final class MainActivity extends Activity {
         more.setVisibility(detail == null ? View.GONE : View.VISIBLE);
         one.setText(first);
         one.setVisibility(View.VISIBLE);
-        one.setOnClickListener(v -> does.run());
+        Sfx.tap(one, "press", v -> does.run());
         two.setVisibility(second == null ? View.GONE : View.VISIBLE);
         if (second != null) {
             two.setText(second);
-            two.setOnClickListener(v -> other.run());
+            Sfx.tap(two, "tap", v -> other.run());
         }
         // As the tablet's home screen it mustn't be a dead end
         three.setVisibility(owner ? View.VISIBLE : View.GONE);
         three.setText("Android's settings");
-        three.setOnClickListener(v -> settings());
+        Sfx.tap(three, "tap", v -> settings());
     }
 
     private void settings() {
         try {
-            startActivity(new Intent(android.provider.Settings.ACTION_SETTINGS));
+            startActivity(new Intent(Settings.ACTION_SETTINGS));
         } catch (ActivityNotFoundException e) {
             Toast.makeText(this, "This tablet doesn't have that page", Toast.LENGTH_LONG).show();
         }
@@ -292,6 +298,16 @@ public final class MainActivity extends Activity {
         web.setVisibility(View.VISIBLE);
         start.setVisibility(View.GONE);
         web.requestFocus();
+        if (owner) awake();
+    }
+
+    /** Once each time the tablet has been switched on, where it is Tropo's: it is there */
+    private void awake() {
+        int n = Settings.Global.getInt(getContentResolver(), Settings.Global.BOOT_COUNT, 0);
+        SharedPreferences p = getSharedPreferences(BootReceiver.PREFS, MODE_PRIVATE);
+        if (p.getInt("heard", -1) == n) return;
+        p.edit().putInt("heard", n).apply();
+        Sfx.play(this, "start", Sfx.NEWS, 1, false);
     }
 
     /** It didn't: the panel is starting again, or it has ended */
@@ -356,6 +372,13 @@ public final class MainActivity extends Activity {
     @Override
     public void onConfigurationChanged(Configuration c) {
         super.onConfigurationChanged(c);        // turned: the page fits itself to its new width
+    }
+
+    /** The volume buttons: how loud it is now */
+    @Override
+    public boolean onKeyUp(int key, KeyEvent e) {
+        if (key == KeyEvent.KEYCODE_VOLUME_UP || key == KeyEvent.KEYCODE_VOLUME_DOWN) Sfx.play(this, "tab", Sfx.TOUCH, 1, false);
+        return super.onKeyUp(key, e);
     }
 
     /** Behind whatever was in front before it: not where it is the home screen, which has nothing behind it */

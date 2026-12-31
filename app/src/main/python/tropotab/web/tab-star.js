@@ -111,15 +111,17 @@
 
   // --- Sounds: few and plain, as the screen may be face down ---------------------------------------------------------------------------------------------------------
 
-  let ear = null;
-  function tones(notes) {                                     // [[pitch, from, for so long], ...]
+  // (in the app by the way that keeps them out of a radio's cable, as loud as the tablet goes: Sfx.java. In another browser by that itself)
+  let ear = null; const HEARD = { turn: "star1", half: "star2", lift: "star3", again: "starlow", taken: "startaken", done: "stardone" };
+  function tones(which) {
     if (O.beep === "0") return;
+    if (window.tropoSound && tropoSound.on) { if (HEARD[which]) tropoSound.play(HEARD[which], tropoSound.ASKED, 1, true); return; }
     try {
       ear = ear || new (window.AudioContext || window.webkitAudioContext)(); if (ear.state === "suspended") ear.resume(); const t = ear.currentTime + 0.05;
-      for (const [f, from, long] of notes) { const o = ear.createOscillator(), g = ear.createGain(); o.frequency.value = f; g.gain.setValueAtTime(0, t + from); g.gain.linearRampToValueAtTime(0.5, t + from + 0.01); g.gain.setValueAtTime(0.5, t + from + long - 0.03); g.gain.linearRampToValueAtTime(0, t + from + long); o.connect(g).connect(ear.destination); o.start(t + from); o.stop(t + from + long + 0.02); }
+      for (const [f, from, long] of BEEP[which]) { const o = ear.createOscillator(), g = ear.createGain(); o.frequency.value = f; g.gain.setValueAtTime(0, t + from); g.gain.linearRampToValueAtTime(0.5, t + from + 0.01); g.gain.setValueAtTime(0.5, t + from + long - 0.03); g.gain.linearRampToValueAtTime(0, t + from + long); o.connect(g).connect(ear.destination); o.start(t + from); o.stop(t + from + long + 0.02); }
     } catch (e) { /* no sound here: the screen says it too */ }
   }
-  const BEEP = { turn: [[1040, 0, 0.35]], half: [[1040, 0, 0.25], [1040, 0.4, 0.25]], lift: [[1040, 0, 0.2], [1040, 0.32, 0.2], [1040, 0.64, 0.2]], again: [[330, 0, 0.7]], taken: [[1560, 0, 0.07]], done: [[780, 0, 0.18], [1040, 0.2, 0.18], [1560, 0.4, 0.5]] };
+  const BEEP = { hush: [[1040, 0, 0.02]], turn: [[1040, 0, 0.35]], half: [[1040, 0, 0.25], [1040, 0.4, 0.25]], lift: [[1040, 0, 0.2], [1040, 0.32, 0.2], [1040, 0.64, 0.2]], again: [[330, 0, 0.7]], taken: [[1560, 0, 0.07]], done: [[780, 0, 0.18], [1040, 0.2, 0.18], [1560, 0.4, 0.5]] };
 
   // --- What to do next, in a picture: the tablet from above, and the arrow or the book ----------------------------------------------------------------------------------
 
@@ -169,7 +171,7 @@
       await wait(330);
     }
   }
-  const beep = p => tones(p.stay ? BEEP.again : p.lift && !p.kept ? BEEP.lift : p.turn === 180 ? BEEP.half : BEEP.turn);
+  const beep = p => tones(p.stay ? "again" : p.lift && !p.kept ? "lift" : p.turn === 180 ? "half" : "turn");
   function instruct(b, p, first) {
     const face = b.side === "front" ? "on its back" : "on its screen, with the camera looking up", end_ = p.lift === "top" ? "the camera end" : "one long side";
     txt($("sr-n"), `${b.practice ? "Practice. " : ""}Photo ${b.shots.length + 1} of ${Math.max(b.plan.length, b.shots.length + 1)}`); picture(p, first);
@@ -200,7 +202,7 @@
     say("Hold still", "The screen goes dark while the camera looks."); await wait(900); alive(b); run_.classList.add("dark"); if (APP && APP.dim) APP.dim(true); await wait(250);
     const n = b.next++, e = b.exposure; let r;
     try { r = await op("look", { frames: e.frames, most: e.most, id: b.practice ? null : b.id, n }); } finally { run_.classList.remove("dark"); if (APP && APP.dim) APP.dim(false); }
-    alive(b); tones(BEEP.taken); if (!r.felt) throw new Error("The tilt sensor said nothing while the camera looked");
+    alive(b); tones("taken"); if (!r.felt) throw new Error("The tilt sensor said nothing while the camera looked");
     const s = { n, ms: r.utc, sys: r.ms, up: r.up, felt: r.felt, jump: r.jump, readings: r.n, exp: r.exp, iso: r.iso, frames: r.frames, took: r.took, w: r.w, h: r.h, mean: r.mean, stride: r.stride, rows: r.rows, checked: r.checked, late: r.late, ends: r.ends, lift: p.lift || null };
     b.last = r.felt; b.round += p.turn || 0; let m = { url: `/star/${r.turn}.raw`, W: r.w, H: r.h, frames: r.frames, ms: r.utc, guess: guesses(b.cam, b.f), sure: !!b.f, faults: b.faulty ? faults(b) : [] };
     if (b.practice) {                                          // (the camera's own picture is of a ceiling)
@@ -241,7 +243,7 @@
   async function run(practice) {
     if (busy) return; if (!window.tropoTab.may("camera")) return window.tropoTab.allow("camera", () => run(practice)); const lv = LEVELS[level], d = new Date(), b = busy = { practice, level, side, plan: lv.plan.map(p => ({ ...p })), shots: [], lost: [], flats: [], said: null, next: 1, round: Math.random() * 360, floor: 0.02, at: d / 1000, cam: null, stop: false,
       id: d.getFullYear() + pad(d.getMonth() + 1, 2) + pad(d.getDate(), 2) + "-" + pad(d.getHours(), 2) + pad(d.getMinutes(), 2) + pad(d.getSeconds(), 2) };
-    tones([[1040, 0, 0.02]]); clearTimeout(poll); hid(run_, false); run_.className = ""; document.body.classList.add("star-on"); hid($("sr-done"), true); $("sr-dots").innerHTML = ""; $("sr-pic").innerHTML = ""; txt($("sr-n"), practice ? "Practice" : "Star fix"); say("Getting ready"); if (APP) APP.keepOn(true);
+    tones("hush"); clearTimeout(poll); hid(run_, false); run_.className = ""; document.body.classList.add("star-on"); hid($("sr-done"), true); $("sr-dots").innerHTML = ""; $("sr-pic").innerHTML = ""; txt($("sr-n"), practice ? "Practice" : "Star fix"); say("Getting ready"); if (APP) APP.keepOn(true);
     let end = null;
     try {
       let [s] = await Promise.all([load(), sky()]); alive(b);
@@ -280,12 +282,12 @@
           dots(); if (!todo.length && r && r.within > lv.good && extra < EXTRA) { extra++; todo.push({ turn: 90, why: "One more, to be surer." }); }
         }
       }
-      say("Working it out"); await Promise.all(b.shots.map(x => x.done)); await again(b); if (!practice) { await load(); b.clock = S.clock; } alive(b); const r = solve(b); if (!r) throw new Error("There were too few stars for a fix"); b.solved = r; b.result = short(r); tones(BEEP.done);
+      say("Working it out"); await Promise.all(b.shots.map(x => x.done)); await again(b); if (!practice) { await load(); b.clock = S.clock; } alive(b); const r = solve(b); if (!r) throw new Error("There were too few stars for a fix"); b.solved = r; b.result = short(r); tones("done");
       if (!practice) { await keep(b); if (r.gainSd.every((v, i) => i === 2 || v < 0.004)) op("learn", { side, gain: r.gain, sd: r.gainSd, by: r.by }).catch(() => {}); }
       end = b;
     } catch (e) {
       clearInterval(b.beat); op("close").catch(() => {});
-      if (!(e instanceof Stop)) { tones(BEEP.again); run_.className = ""; $("sr-pic").innerHTML = ""; say("No fix this time", /[.?!]$/.test(e.message) ? e.message : e.message + "."); hid($("sr-done"), true); txt($("sr-stop"), "Close"); b.said = e.message; if (!practice && b.shots.length + b.lost.length) { await keep(b).catch(() => {}); end = b; } await new Promise(r => { $("sr-stop").onclick = r; }); $("sr-stop").onclick = halt; }
+      if (!(e instanceof Stop)) { tones("again"); run_.className = ""; $("sr-pic").innerHTML = ""; say("No fix this time", /[.?!]$/.test(e.message) ? e.message : e.message + "."); hid($("sr-done"), true); txt($("sr-stop"), "Close"); b.said = e.message; if (!practice && b.shots.length + b.lost.length) { await keep(b).catch(() => {}); end = b; } await new Promise(r => { $("sr-stop").onclick = r; }); $("sr-stop").onclick = halt; }
       else if (!practice) op("delete", { id: b.id }).catch(() => {});
     }
     clearInterval(b.beat); txt($("sr-stop"), "Stop"); if (APP) APP.keepOn(false); op("close").catch(() => {}); hid(run_, true); document.body.classList.remove("star-on"); busy = null;

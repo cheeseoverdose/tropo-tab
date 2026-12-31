@@ -597,9 +597,26 @@ def in_front():
     return sh("dumpsys activity activities | grep -m1 -E 'topResumedActivity|mResumedActivity'", check=False).strip()
 
 
+def heard(d, g):
+    """Tropo's own sounds (Sfx.java), each by its own way: a tap and a message at once, a warning once Android has said that it goes to the tablet's own speaker"""
+    def last(name, went):
+        v = d.until(lambda: json.loads(g.run("TropoTab.sounded()")), lambda v: v.get("name") == name, 20, "the sound " + name)
+        assert v["went"] == went, v
+    g.run("go('s-fw'); TropoTab.sounds(true, true, true, 70)")
+    time.sleep(3)
+    for name, kind, went in (("tab", 0, "pool"), ("mail", 1, "pool"), ("storm", 2, "speaker")):
+        g.run("TropoTab.sound('%s', %d, 1, false)" % (name, kind))
+        last(name, went)
+    g.run("TropoTab.sounds(false, true, true, 70); TropoTab.sound('deny', 0, 1, false)")
+    last("deny", "switched off")
+    g.run("TropoTab.sounds(true, true, true, 70)")
+    print("Its sounds: a tap, a message and a warning, each by its own way", flush=True)
+
+
 def hands(d, g):
     """What passes between the page and Android around it: files saved, a window over the page, the microphone, the picker of
     files, Android's back and home buttons"""
+    heard(d, g)
     def saved():
         return sh("ls /sdcard/Download", check=False).split()
 

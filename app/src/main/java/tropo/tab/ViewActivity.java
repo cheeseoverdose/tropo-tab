@@ -3,9 +3,11 @@ package tropo.tab;
 import android.app.Activity;
 import android.content.Intent;
 import android.graphics.Color;
+import android.media.AudioManager;
 import android.os.Build;
 import android.os.Bundle;
 import android.view.Gravity;
+import android.view.KeyEvent;
 import android.view.View;
 import android.view.WindowInsets;
 import android.widget.Button;
@@ -26,6 +28,8 @@ public final class ViewActivity extends Activity {
     private static String closed;
     private static final String FILE = "document.contentType.startsWith('image/') ? [location.href, document.contentType] : "
             + "[(document.querySelector('link[rel=enclosure]') || {}).href || '', 'application/pdf']";
+    /** What a tap sounds like, on whatever page it is (web/sound.js; once) */
+    private static final String TAPS = "if (!window.tropoSound && document.head) { const s = document.createElement('script'); s.src = '/sound.js'; document.head.append(s); }";
     private Web web;
 
     static void closeAll() {
@@ -74,7 +78,7 @@ public final class ViewActivity extends Activity {
         back.setTextSize(17);
         back.setAllCaps(false);
         back.setTextColor(Color.rgb(79, 215, 157));
-        back.setOnClickListener(v -> finish());
+        Sfx.tap(back, "back", v -> finish());
         TextView title = new TextView(this);
         title.setTextColor(Color.rgb(241, 246, 244));
         title.setTextSize(17);
@@ -89,8 +93,10 @@ public final class ViewActivity extends Activity {
         bar.addView(back);
         bar.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
         bar.addView(save);
+        setVolumeControlStream(AudioManager.STREAM_MUSIC);
         web = new Web(this);
         web.loaded = () -> {
+            web.evaluateJavascript(TAPS, null);
             String t = web.getTitle();
             title.setText(t == null || t.startsWith("127.0.0.1") ? "" : t);
             // A picture or a PDF can be kept as a file: a page says which file it shows, a picture is its own
@@ -105,7 +111,7 @@ public final class ViewActivity extends Activity {
                 }
                 String f = url, t2 = type;
                 save.setVisibility(f.isEmpty() ? View.GONE : View.VISIBLE);
-                save.setOnClickListener(b -> web.keep(f, t2));
+                Sfx.tap(save, "tap", b -> web.keep(f, t2));
             });
         };
         all.addView(bar, new LinearLayout.LayoutParams(-1, dp(48)));
@@ -158,8 +164,16 @@ public final class ViewActivity extends Activity {
         super.onDestroy();
     }
 
+    /** The volume buttons: how loud it is now */
+    @Override
+    public boolean onKeyUp(int key, KeyEvent e) {
+        if (key == KeyEvent.KEYCODE_VOLUME_UP || key == KeyEvent.KEYCODE_VOLUME_DOWN) Sfx.play(this, "tab", Sfx.TOUCH, 1, false);
+        return super.onKeyUp(key, e);
+    }
+
     @Override
     public void onBackPressed() {
+        Sfx.play(this, "back", Sfx.TOUCH, 1, false);
         if (web != null && web.canGoBack()) web.goBack();
         else super.onBackPressed();
     }

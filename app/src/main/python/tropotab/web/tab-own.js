@@ -36,7 +36,7 @@
           <button data-t="up">Upright<small>always</small></button><button data-t="side">Sideways<small>always</small></button></div>
         <p class="note" id="os-over" hidden>Tap it again to turn it the other way up.</p></div>
       <div class="card"><h2>Sound</h2>
-        <label class="field"><span>Voice memos and test tones</span><input type="range" id="os-media" min="0" max="100"></label>
+        <label class="field"><span>Taps, messages and voice memos</span><input type="range" id="os-media" min="0" max="100"></label>
         <label class="field" style="margin-bottom:0"><span>Warnings</span><input type="range" id="os-warnings" min="0" max="100"></label></div>`),
     page("clk", "Clock", `
       <div class="card"><div class="big" id="oc-time">–</div><p class="note" id="oc-date" style="margin-top:2px"></p></div>

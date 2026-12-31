@@ -111,7 +111,7 @@ SAYS = {
         ('content="Tropo Pi"', 'content="Tropo Tab"'),
         ("</style>", "#side:has(.sheet:not([hidden])) ~ #hint { display:none; }          /* not over an open menu */\n</style>\n<link rel=\"stylesheet\" href=\"/sea3d.css\">"),
         # Drawn in this tablet's own way (web/sea3d-light.js)
-        ('<script src="/3d/app.js"></script>', '<script src="/sea3d-reader.js"></script>\n<script src="/sea3d-light.js"></script>\n'
+        ('<script src="/3d/app.js"></script>', '<script src="/sound.js"></script>\n<script src="/sea3d-reader.js"></script>\n<script src="/sea3d-light.js"></script>\n'
          '<script src="/3d/app.js"></script>'),
     ],
     "sea3d/reader.js": [
@@ -144,8 +144,8 @@ SAYS = {
 # The tablet's own words and order, page by page, on top of those: a unified diff of the Pi's file as it is after them (tools/page_diff.py)
 DIFFS = {"panel.html": "panel.diff"}
 SEVERAL = re.compile(r"\b(the|The|this|This) Pi\b(?!-)")
-HEAD = '<link rel="stylesheet" href="/tab.css">\n<script src="/tab-head.js"></script>\n'
-TAIL = '<script src="/tab.js"></script>\n<script src="/tides.js"></script>\n<script src="/sunmoon.js"></script>\n<script src="/bites.js"></script>\n<script src="/tab-weather.js"></script>\n<script src="/tab-rain.js"></script>\n<script src="/tab-field.js"></script>\n<script src="/tab-wind.js"></script>\n<script src="/tab-sea.js"></script>\n<script src="/tab-today.js"></script>\n<script src="/tab-fish.js"></script>\n<script src="/tab-front.js"></script>\n<script src="/tab-kestrel.js"></script>\n<script src="/starfix.js"></script>\n<script src="/tab-star.js"></script>\n<script src="/tab-screen.js"></script>\n<script src="/tab-gps.js"></script>\n<script src="/tab-unit.js"></script>\n<script src="/tab-boards.js"></script>\n<script src="/tab-air.js"></script>\n<script src="/tab-own.js"></script>\n'
+HEAD = '<link rel="stylesheet" href="/tab.css">\n<script src="/tab-head.js"></script>\n<script src="/sound.js"></script>\n'
+TAIL = '<script src="/tab.js"></script>\n<script src="/tides.js"></script>\n<script src="/sunmoon.js"></script>\n<script src="/bites.js"></script>\n<script src="/tab-weather.js"></script>\n<script src="/tab-rain.js"></script>\n<script src="/tab-field.js"></script>\n<script src="/tab-wind.js"></script>\n<script src="/tab-sea.js"></script>\n<script src="/tab-today.js"></script>\n<script src="/tab-fish.js"></script>\n<script src="/tab-front.js"></script>\n<script src="/tab-kestrel.js"></script>\n<script src="/starfix.js"></script>\n<script src="/tab-star.js"></script>\n<script src="/tab-screen.js"></script>\n<script src="/tab-gps.js"></script>\n<script src="/tab-unit.js"></script>\n<script src="/tab-boards.js"></script>\n<script src="/tab-air.js"></script>\n<script src="/tab-own.js"></script>\n<script src="/tab-sound.js"></script>\n'
 
 
 def words(text):

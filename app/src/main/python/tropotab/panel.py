@@ -243,7 +243,7 @@ class Panel:
                     r.set_data(json.dumps(page.told(json.loads(data), names=mine)))
             return r
 
-        for name, kind in (("tab.css", "text/css"), ("tab.js", "text/javascript"), ("tab-head.js", "text/javascript"),
+        for name, kind in (("tab.css", "text/css"), ("tab.js", "text/javascript"), ("tab-head.js", "text/javascript"), ("sound.js", "text/javascript"), ("tab-sound.js", "text/javascript"),
                            ("tab-unit.js", "text/javascript"), ("tab-boards.js", "text/javascript"), ("tab-air.js", "text/javascript"), ("tab-own.js", "text/javascript"), ("tab-save.js", "text/javascript"),
                            ("tab-gps.js", "text/javascript"), ("tab-weather.js", "text/javascript"), ("tab-rain.js", "text/javascript"), ("rain-worker.js", "text/javascript"), ("tab-kestrel.js", "text/javascript"),
                            ("tab-field.js", "text/javascript"), ("tab-wind.js", "text/javascript"), ("tab-sea.js", "text/javascript"), ("tab-today.js", "text/javascript"),

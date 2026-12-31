@@ -15,6 +15,7 @@ import org.json.JSONObject;
 import java.io.File;
 import java.io.IOException;
 import java.io.RandomAccessFile;
+import java.util.concurrent.atomic.AtomicInteger;
 
 /**
  * Sound into the radio's microphone and out of its speaker, by the tablet's headset jack (the APRS-K1 cable's plug is a
@@ -41,6 +42,23 @@ public final class Sound {
             default:
                 return -1;
         }
+    }
+
+    /** How much is being played for a radio at the moment: meanwhile the tablet makes no sound of its own (Sfx) */
+    private static final AtomicInteger PLAYING = new AtomicInteger();
+
+    static boolean busy() {
+        return PLAYING.get() > 0;
+    }
+
+    /** Whether this is what a radio's cable goes into */
+    static boolean cable(AudioDeviceInfo d) {
+        return rank(d) >= 0;
+    }
+
+    static boolean cable(AudioManager m) {
+        for (AudioDeviceInfo d : m.getDevices(AudioManager.GET_DEVICES_OUTPUTS)) if (cable(d)) return true;
+        return false;
     }
 
     /** The device a radio's cable is on, for sound out or (in) for sound in: null when nothing is plugged in for that */
@@ -89,15 +107,23 @@ public final class Sound {
                 throw new IOException("Android didn't open the sound output");
             }
             if (to != null) t.setPreferredDevice(to);
-            thread = new Thread(() -> run(m, to, f, fmt, t), "sound-play");
+            thread = new Thread(() -> {
+                try {
+                    run(m, to, f, fmt, t);
+                } finally {
+                    PLAYING.decrementAndGet();
+                }
+            }, "sound-play");
             thread.setPriority(Thread.MAX_PRIORITY);
+            PLAYING.incrementAndGet();
             thread.start();
         }
 
         @SuppressWarnings("deprecation")
         private void run(AudioManager m, AudioDeviceInfo to, RandomAccessFile f, int[] fmt, AudioTrack t) {
             // Into the radio the level is the page's alone: the tablet's own volume all the way up meanwhile, and nothing
-            // else sounds (another app's music goes quiet)
+            // else sounds (another app's music goes quiet, and so do Tropo's own sounds)
+            Sfx.still();
             int was = -1;
             AudioManager.OnAudioFocusChangeListener none = change -> { };
             m.requestAudioFocus(none, AudioManager.STREAM_MUSIC, AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_EXCLUSIVE);

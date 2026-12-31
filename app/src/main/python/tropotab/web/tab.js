@@ -163,6 +163,7 @@
     if (window.tropoOwn) tropoOwn.tab(j);
     if (window.tropoUnit) tropoUnit.tab(j.set);
     if (window.tropoWx) tropoWx.tab(j);
+    if (window.tropoSounds) tropoSounds.tab(j);
     if (window.tropoGps) tropoGps.tab(j);
     drawUp(); drawMaps(); drawBle(); drawDrop(); drawSide();
   }

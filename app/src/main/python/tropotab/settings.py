@@ -24,6 +24,10 @@ FIRST = {
     "air_name": "",
     "air_on": True,
     "air_at": 0.0,
+    "snd_touch": True,      # the tablet's own sounds (web/tab-sound.js, Sfx.java): what is under the finger; what has come; warnings
+    "snd_news": True,
+    "snd_warn": True,
+    "snd_level": 70,        # ... how loud the first two are, 0 to 100
     "radios": "auto",       # a radio's pages and settings (web/tab-unit.js): auto, while one is attached; all, always
 }
 _lock = threading.Lock()

@@ -12,8 +12,6 @@ import android.content.Intent;
 import android.content.IntentFilter;
 import android.graphics.Color;
 import android.hardware.usb.UsbManager;
-import android.media.AudioManager;
-import android.media.ToneGenerator;
 import android.net.wifi.WifiManager;
 import android.os.Build;
 import android.os.Handler;
@@ -35,7 +33,7 @@ import java.io.StringWriter;
  */
 public final class PanelService extends Service {
     static final String STOP = "tropo.tab.STOP";
-    private static final String RUNNING = "running", WARNINGS = "warnings";
+    private static final String RUNNING = "running", WARNINGS = "warnings2";      // (the first of that name had Android's sound)
     private static final int NOTE = 1, LOW = 2;
     private static final int LOW_PERCENT = 15;
     private static final long IDLE_MS = 15 * 60000L;
@@ -288,25 +286,19 @@ public final class PanelService extends Service {
                     .setStyle(new Notification.BigTextStyle().bigText("The tablet is at " + p + " %. If it goes flat with the cable plugged in, "
                             + "the radio could be left transmitting. Unplug the cable from the radio first, or charge the tablet."))
                     .setContentIntent(open()).setAutoCancel(true).build());
-            if (Owner.has(this)) aloud();
+            if (Owner.has(this)) lit();
+            for (int k = 0; k < 3; k++) main.postDelayed(() -> Sfx.play(this, "warn", Sfx.MUST, 1, false), k * 2500L);
         }
         if (!low && warned) m.cancel(LOW);
         warned = low;
     }
 
-    /** As the tablet's home screen it has no notifications over it: the screen on, where its page says it, and a sound */
+    /** As the tablet's home screen it has no notifications over it: the screen on, where its page says it */
     @SuppressWarnings("deprecation")
-    private void aloud() {
-        PowerManager.WakeLock lit = ((PowerManager) getSystemService(POWER_SERVICE)).newWakeLock(
+    private void lit() {
+        PowerManager.WakeLock on = ((PowerManager) getSystemService(POWER_SERVICE)).newWakeLock(
                 PowerManager.SCREEN_BRIGHT_WAKE_LOCK | PowerManager.ACQUIRE_CAUSES_WAKEUP, "tropotab:warning");
-        lit.acquire(30000);
-        try {
-            ToneGenerator t = new ToneGenerator(AudioManager.STREAM_ALARM, ToneGenerator.MAX_VOLUME);
-            t.startTone(ToneGenerator.TONE_CDMA_EMERGENCY_RINGBACK, 4000);
-            main.postDelayed(t::release, 5000);
-        } catch (RuntimeException e) {
-            Log.w("TropoTab", "No warning tone: " + e);
-        }
+        on.acquire(30000);
     }
 
     // --- Its notification ------------------------------------------------------------------------------------------------------
@@ -315,14 +307,18 @@ public final class PanelService extends Service {
         if (Build.VERSION.SDK_INT < 26) return;
         NotificationManager m = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
         m.createNotificationChannel(new NotificationChannel(RUNNING, "Running", NotificationManager.IMPORTANCE_LOW));
-        m.createNotificationChannel(new NotificationChannel(WARNINGS, "Warnings", NotificationManager.IMPORTANCE_HIGH));
+        // (silent: Android's sound for it would go into a radio's sound cable as well as out of the speaker. It has Tropo's own: Sfx)
+        NotificationChannel w = new NotificationChannel(WARNINGS, "Warnings", NotificationManager.IMPORTANCE_HIGH);
+        w.setSound(null, null);
+        m.createNotificationChannel(w);
+        m.deleteNotificationChannel("warnings");
     }
 
     @SuppressWarnings("deprecation")
     private Notification.Builder builder(String channel) {
         if (Build.VERSION.SDK_INT >= 26) return new Notification.Builder(this, channel);
         Notification.Builder b = new Notification.Builder(this);
-        return channel.equals(WARNINGS) ? b.setPriority(Notification.PRIORITY_MAX).setDefaults(Notification.DEFAULT_ALL)
+        return channel.equals(WARNINGS) ? b.setPriority(Notification.PRIORITY_MAX).setDefaults(Notification.DEFAULT_LIGHTS | Notification.DEFAULT_VIBRATE)
                 : b.setPriority(Notification.PRIORITY_LOW);
     }
 

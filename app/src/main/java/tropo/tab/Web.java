@@ -97,6 +97,7 @@ final class Web extends WebView {
         s.setJavaScriptCanOpenWindowsAutomatically(true);
         s.setTextZoom(100);
         setOverScrollMode(View.OVER_SCROLL_NEVER);
+        setSoundEffectsEnabled(false);          // (what a tap sounds like is Sfx's: Android's own click would go into a radio's cable as well)
         if (Build.VERSION.SDK_INT >= 26) setRendererPriorityPolicy(RENDERER_PRIORITY_IMPORTANT, true);
         addJavascriptInterface(new Js(), "TropoTab");
         setWebViewClient(new Client());
@@ -421,6 +422,24 @@ final class Web extends WebView {
                     toast("This tablet has no web browser");
                 }
             });
+        }
+
+        /** One of Tropo's sounds, by its name and what it is for (Sfx); rate: so many times as high; full: as loud as it goes */
+        @JavascriptInterface
+        public void sound(String name, int kind, double rate, boolean full) {
+            Sfx.play(activity, name, kind, (float) rate, full);
+        }
+
+        /** Which of them sound, and how loud: 0 to 100 */
+        @JavascriptInterface
+        public void sounds(boolean touch, boolean news, boolean warnings, int percent) {
+            Sfx.set(activity, touch, news, warnings, percent);
+        }
+
+        /** What was the last of them, and how it went: Sfx.last() */
+        @JavascriptInterface
+        public String sounded() {
+            return Sfx.last(activity);
         }
 
         /** The screen kept on while this window is in front */

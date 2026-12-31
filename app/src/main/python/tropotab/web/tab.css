@@ -327,3 +327,6 @@ header { gap:10px; } header .hl { flex:1; } #cap-b { flex:none; display:flex; al
 html:not(.topo-detail) .tm-detail, html:not(.topo-sea) .tm-sea-detail { display:none; }
 .tm-about .tm-key { display:flex; flex-wrap:wrap; gap:6px 16px; } .tm-key span { white-space:nowrap; } .tm-key .tm-rock { color:#f3c08a; } .tm-key .tm-shut { color:#f4a7a0; }
 .tm-key i { display:inline-block; box-sizing:border-box; width:22px; height:14px; margin-right:7px; border:2px solid; border-radius:3px; vertical-align:-2px; } .tm-key i[style*="height:0"] { vertical-align:4px; border-radius:0; }
+/* --- More > Sounds: what can be listened to, two beside each other --- */
+.so-two { display:grid; grid-template-columns:1fr 1fr; gap:8px; } .so-two button { margin-top:0; min-height:52px; padding:8px 12px; } .so-two button > span { overflow:visible; } .so-two button b, .so-two button small { white-space:normal; font-size:15px; line-height:1.25; } .so-two button small { font-size:13px; }
+.so-two button svg { flex:none; width:22px; height:22px; } #so-list h3.sub { margin:16px 0 8px; }

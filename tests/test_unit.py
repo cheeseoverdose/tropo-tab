@@ -102,7 +102,13 @@ class TestUnit(unittest.TestCase):
             self.note(pg, "No radio is attached")
             row = pg.locator("#tab-unit-f > summary")                               # a row that opens
             self.assertEqual((row.inner_text().split(), pg.locator("#tab-unit .tab-units").is_visible()), (["Radio", "Not", "attached"], False))
-            row.tap()
+            for _ in range(3):                                                      # (on a slow computer what comes in above it can move it from under the finger)
+                row.tap()
+                try:
+                    pg.locator("#tab-unit .tab-units button").first.wait_for(timeout=4000)
+                    break
+                except Exception:
+                    self.assertFalse(pg.evaluate("document.getElementById('tab-unit-f').open"))
             b = pg.evaluate("[...document.querySelectorAll('#tab-unit .tab-units button')].map(b => [b.querySelector('b').innerText, b.querySelector('small').innerText, "
                             "[...b.children].every(c => c.scrollWidth <= b.clientWidth) && b.scrollWidth <= b.clientWidth, b.getBoundingClientRect().height])")
             self.assertEqual({x[0]: x[1] for x in b}, UNITS)

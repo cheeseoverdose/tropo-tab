@@ -23,6 +23,7 @@ The app's own code is MIT licensed ([LICENSE](LICENSE)). It carries these, each 
 | The names of bays, reefs, rocks, islands and points | the same | the New Zealand Gazetteer: Toitū Te Whenua Land Information New Zealand, CC BY 4.0. The pinnacles' names: Tropo Pi's 3D sea floor |
 | The stars that Star fix knows | `web/stars.json`, the same | the Yale Bright Star Catalogue (Hoffleit and Warren, 5th edition), down to magnitude 5.6, by way of [YaleBrightStarCatalog](https://github.com/brettonw/YaleBrightStarCatalog) (MIT, Bretton Wade) |
 | The photographs of the fish | `web/fish`, the same | [each its own](#the-photographs-of-the-fish) |
+| The sounds | `app/src/main/res/raw` | made with [ElevenLabs](https://elevenlabs.io)' sound effects model on a paid plan, cut and tuned by `tools/sounds.py`. Its terms let them be used, changed and passed on as part of something, such as this app, but **not sold or passed on by themselves**: they aren't under this repository's licence |
 | DejaVu Sans Bold | `app/src/main/python/tropotab/web` | the Bitstream Vera licence, its changes public domain |
 
 What the Weather tab shows from the internet isn't in the app: the tablet fetches it from who makes it. The storms of the sun's are

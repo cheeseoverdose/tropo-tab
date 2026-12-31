@@ -233,6 +233,7 @@
     C.play.onclick = () => { if (!span(file(C.view)) || Y.still) return; playing = !playing; held = false; rest = 0; if (!playing && at !== null) at = full(at); paint(); if (playing) go_(); };
     C.slide.addEventListener("input", () => { playing = false; held = true; at = Number(C.slide.value); paint(); });
     C.slide.addEventListener("change", () => { held = false; at = full(Number(C.slide.value)); paint(); });
+    map.dataset.sound = "tick";
     map.addEventListener("click", e => {
       const f = file(C.view), r = map.getBoundingClientRect(), x = (e.clientX - r.left) / r.width, y = (e.clientY - r.top) / r.height; if (!f || !L) return;
       const p = { lon: L.lon(x * C.W), lat: L.lat(y * C.H) }, me = C.on(T.spot()); picked = me && Math.hypot((me[0] - x) * r.width, (me[1] - y) * r.height) < 20 ? { you: true } : p; paint(); look();

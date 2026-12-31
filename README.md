@@ -327,6 +327,21 @@ recording goes on whatever is on the screen, the web browser and the 3D map too.
 in Tropo, where you can play it, delete it, or save it to Downloads, to attach it on a web page or copy it to a computer. Only the tablet itself gets to see it, not another device that has the panel
 open. (Android's own menu, when you hold the power button, has a Screenshot of its own. No app can add to that menu.)
 
+## Sounds
+
+Everything that is tapped has its sound, by what it is: a button, the main button, a tab, a switch turned on or off, a fold-out, a slider that ticks its way along, a button that can't be used just now. The
+pages on the bar each have a note of their own. What comes of it has one too: that something worked or didn't, was sent, saved, deleted or photographed, or that a long job is finished. So has what comes by
+itself: a message by radio, one in Tropo Chat, an email and a voice memo each sound different; a radio, the Kestrel and the GPS are heard to come and go. With the screen off only messages and pictures are.
+A solar storm that could disrupt GPS sounds an alarm every few seconds until its warning is closed.
+
+**More > Sounds** turns the taps, the messages and results, or the warnings off, each by itself, sets how loud the first two are, and lets you listen to every one of them. Warnings have the tablet's volume
+for alarms.
+
+**None of it goes out on the air.** A radio's audio cable is in the headset jack (or on a USB sound card), and with VOX any sound that goes in there keys the radio. So with something plugged in there taps are
+silent, and the rest comes out of the tablet's own speaker only: silence is played first, until Android says where it goes, and the sound itself only if that is the speaker. While something is being sent
+through that cable nothing sounds at all, and what was still sounding is stopped before the sending begins. Android's own clicks and alarms, which it plays into a cable as well, are off in Tropo's
+windows for the same reason, and on a tablet that is Tropo's they are off in the web browser too while a cable is in. While you record a memo it is silent as well. The sounds were made with [ElevenLabs](https://elevenlabs.io), then cut, tuned to one another and evened out by hand (`tools/sounds.py`).
+
 ## The tablet to itself
 
 An Android tablet can be handed over to one app. Tropo Tab then is its home screen, there from the moment it starts, with nothing
@@ -354,6 +369,7 @@ What Linux gives the Pi, and Android doesn't, has a stand-in in `app/src/main/py
 | BlueZ, `bleak` | Android's Bluetooth LE behind the same calls (`Ble.java`, `bleak/`) |
 | nothing: a T-Beam has a cable | one without it, by Bluetooth, which the bridge opens as it does a cable (`BlePort.java`, `air.py`, `web/tab-air.js`) |
 | ALSA, `aplay`, `arecord` | `Sound.java`, `sound.py` |
+| nothing: a Pi makes no sounds of its own | the tablet's, kept out of a radio's cable (`Sfx.java`), for what is tapped (`web/sound.js`) and for what comes of it or by itself (`web/tab-sound.js`) |
 | `ffmpeg`, `c2enc`, `c2dec`, `pdftoppm` | Android's decoders and PDF pages, the filters and Codec 2 in C (`Media.java`, `cpp/tropotab.c`, `proc.py`) |
 | the camera programs | `Cam.java`, `camera.py` |
 | nothing | the door: only the app's own window, or a device with the code, gets an answer (`door.py`) |
@@ -485,7 +501,7 @@ python3 tests/run_here.py --firmware ../tropo      # the page, at the address it
 - **A T-Beam Supreme by Bluetooth**, on the same air (`tests/pretend_tbeam.py`): its firmware's own code on its own Bluetooth stack, built for a computer.
   Heard, a wrong code refused, paired, its settings read and changed, its track copied; its Bluetooth off and on, its power gone and back, with the screen off too.
 
-**Not yet**: Star fix under a real sky, and how long a look the SM-T380's cameras allow. The Weather tab's wind, sea, algae, satellite and ducting maps from the real services, which can't be reached from where this was written:
+**Not yet**: its sounds on the real tablet, and with a radio's audio cable in its headset jack: what keeps them out of it was tried on a pretended Android (`tests/sfx`), which behaves as badly as Android might. Star fix under a real sky, and how long a look the SM-T380's cameras allow. The Weather tab's wind, sea, algae, satellite and ducting maps from the real services, which can't be reached from where this was written:
 they were built from what those say of themselves, and tried with pretend ones. Nor writing to a real radio (a codeplug, firmware), a real T-Beam Supreme (on the cable or by Bluetooth), T-Deck or T-Display P4, the headset jack or a real Kestrel.
 Back the codeplug up before the first one is written, and leave installing firmware to the Pi or RadioFoundry's web page
 until that has been tried.
