@@ -133,13 +133,12 @@ SAYS = {
         ("    place();\n    // The spot heights where theirs fit:", "    place();\n    if (this.more) this.more(free, placed, width);\n    // The spot heights where theirs fit:"),
         # How close it goes: on the photos two steps closer than the rest, which makes the closest there are larger, and four where there are some of 6 cm to a dot (closer.py).
         # And two fingers that want it closer than that no longer push it aside
-        ("  moved() {\n    const v = this.view;\n    v.r = Math.min(Math.max(v.r, RES0), RES0 * Math.pow(2, ZMAX));",
-         "  least() { return this.pack === AERIAL ? RES0 / (AERIAL.info && AERIAL.info.zmax > 19 ? 16 : 4) : RES0; }\n  moved() {\n    const v = this.view;\n    v.r = Math.min(Math.max(v.r, this.least()), RES0 * Math.pow(2, ZMAX));"),
-        ("    v.r = Math.min(Math.max(v.r * k, RES0), RES0 * Math.pow(2, ZMAX));", "    v.r = Math.min(Math.max(v.r * k, this.least()), RES0 * Math.pow(2, ZMAX));"),
-        ("          v.r *= k;\n", "          v.r = Math.min(Math.max(v.r * k, this.least()), RES0 * Math.pow(2, ZMAX));\n"),
+        ("  within(r) { return Math.min(Math.max(r, RES0), ",
+         "  least() { return this.pack === AERIAL ? RES0 / (AERIAL.info && AERIAL.info.zmax > 19 ? 16 : 4) : RES0; }\n  within(r) { return Math.min(Math.max(r, this.least()), "),
+        ("          v.r *= k;\n", "          v.r = this.within(v.r * k);\n"),
         ("    this.drawLayers();\n    this.flush();\n  }\n  // A layer picked", "    this.view.r = Math.max(this.view.r, this.least());\n    this.drawLayers();\n    this.flush();\n  }\n  // A layer picked"),
         # What the quicker way of drawing it goes by as well (web/map-fast.js, web/map-worker.js)
-        ("TropoMap.lib = { grid,", "TropoMap.lib = { BM, RES0, TILE, ZMAX, SEA_DETAIL, lineClass, contourEvery, contourLook, grid,"),
+        ("TropoMap.lib = { gridOn,", "TropoMap.lib = { BM, RES0, TILE, ZMAX, SEA_DETAIL, lineClass, contourEvery, contourLook, gridOn,"),
     ],
     "sea3d/index.html": [
         # (it is land and sea here: the ground by laser is in it as well, ground.py)

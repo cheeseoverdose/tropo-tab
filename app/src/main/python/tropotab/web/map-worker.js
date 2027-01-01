@@ -2,10 +2,11 @@
 // (tools/map/map.c), as TropoMap.render() has the browser draw them; its names, tracks and pins, by TropoMap's own hands, on a
 // canvas of this worker's; and the tiles of the T-Deck's own maps, fetched several at a time and made into pictures here. The topo map
 // has more in it here than on the Pi: every stream, the bush, the roads, all of DOC's tracks, the sea's depths (detail.py, tools/topo), where the app has them.
-// web/map-fast.js asks, and shows what comes. Two of these run beside the page: whatever they do, the map goes on moving.
+// web/map-fast.js asks, and shows what comes. Two of these run beside the page: whatever they do, the map goes on moving. Round the island's own map, and instead of it from
+// far out, lies the world (map.js, World), which the browser itself draws here.
 "use strict";
 importScripts("/map.js", "/map-wasm.js");
-const { BM, RES0, TILE, OX, OY, PACKS, readBasemap, lineClass, contourEvery, contourLook } = TropoMap.lib;
+const { BM, RES0, TILE, OX, OY, PACKS, readBasemap, lineClass, contourEvery, contourLook, WORLD, BARE, covers } = TropoMap.lib;
 
 let C = null, top = 0, B = null, heights = false, rest = null, all = null;
 const at = {};                          // where the lines and the rings lie in the C's memory
@@ -187,9 +188,54 @@ function through(some, what, f, box) {
   return any;
 }
 
-// --- A square, as TropoMap.render() draws it: {key, z, tx, ty, d (dots to a pixel), c (the colours), bare (no contour lines), wide (the rest of the country too)} ---
+// --- The world under it all: what of it a square needs is fetched first. box: the square's on the grid; r: meters a dot of the page; d: dots to one of those ---
+const waiting = new Set();
+WORLD.maps.add({ kick() { const all = [...waiting]; waiting.clear(); for (const go of all) go(); }, flush() { postMessage({ again: true }); } });
+// What of it there is to draw, all of it here; false: nothing, as the island's own map covers the square, or the world's can't be had just now
+async function under(box, r, d) {
+  if (!B || r <= BARE && covers(B, box)) return false;
+  for (;;) {
+    if (performance.now() < WORLD.off) return false;
+    if (WORLD.at) { const u = WORLD.under(box, r / d); if (WORLD.ready(u)) return u; } else WORLD.load("/maps/world.map");
+    await new Promise(go => waiting.add(go));
+  }
+}
+const slates = [];                      // two canvases of this worker's, for the squares it draws with the browser's hands
+function slate(i, px) {
+  const c = slates[i] = slates[i] || new OffscreenCanvas(px, px), x = c.getContext("2d", { willReadFrequently: true });
+  if (c.width !== px) c.width = c.height = px;
+  return x;
+}
+const shown = (q, px, x) => { const data = x.getImageData(0, 0, px, px).data.buffer; postMessage({ square: q.key, look: q.look, px, data }, [data]); };
+// From far out the world is all there is, with the island's coast and main roads on it: as the Pi has it
+function far(q, px, u) {
+  const x = slate(0, px), m = Object.assign(Object.create(TropoMap.prototype), { tdpr: q.d, c: q.c, look: q.world, base: B, topo: null, pack: null });
+  m.render({ z: q.z, tx: q.tx, ty: q.ty, cv: x.canvas }, u);
+  shown(q, px, x);
+}
+// Round the island's own map: the world, and that on it as far as it goes (data: the square with what it has)
+function round(q, px, u, box, data) {
+  const x = slate(0, px), own = slate(1, px), k = px / (box[2] - box[0]), edge = B.rings.find(g => g.outline), p = new Path2D();
+  WORLD.paint(x, px, box, u, q.world);
+  if (edge && data) {
+    for (let i = 0; i < edge.xy.length; i += 2) p[i ? "lineTo" : "moveTo"]((edge.xy[i] - box[0]) * k, (box[3] - edge.xy[i + 1]) * k);
+    p.closePath();
+    own.putImageData(new ImageData(new Uint8ClampedArray(data), px, px), 0, 0);
+    x.setTransform(1, 0, 0, 1, 0, 0); x.save(); x.clip(p); x.drawImage(own.canvas, 0, 0); x.restore();
+    x.strokeStyle = q.c.water; x.lineWidth = 1.6 * px / TILE; x.stroke(p);          // (that edge runs through the sea, and isn't seen there)
+  }
+  shown(q, px, x);
+}
+
+// --- A square, as TropoMap.render() draws it: {key, z, tx, ty, d (dots to a pixel), c (the colours), world (how the world looks: LOOKS), bare (no contour lines), wide (the rest of the country too, and no world)} ---
 async function square(q) {
-  const r = RES0 * Math.pow(2, q.z), T = TILE * r, l = q.bare ? -1 : levelAt(D, r), e = 2 * r, box = [q.tx * T - e, q.ty * T - e, (q.tx + 1) * T + e, (q.ty + 1) * T + e];
+  const r = RES0 * Math.pow(2, q.z), T = TILE * r, mine = [q.tx * T, q.ty * T, (q.tx + 1) * T, (q.ty + 1) * T], around = q.wide ? false : await under(mine, r, q.d);
+  if (around) {
+    const o = B.rings.find(g => g.outline), b = o && o.box;
+    if (r > BARE) { far(q, Math.round(TILE * q.d), around); return; }
+    if (!b || b[0] > mine[2] || b[2] < mine[0] || b[1] > mine[3] || b[3] < mine[1]) { round(q, Math.round(TILE * q.d), around, mine, null); return; }
+  }
+  const l = q.bare ? -1 : levelAt(D, r), e = 2 * r, box = [q.tx * T - e, q.ty * T - e, (q.tx + 1) * T + e, (q.ty + 1) * T + e];
   let near = null, deep = [], ways = null;
   if (l >= 0) try { [near, deep] = await Promise.all([within(D, r, ...box), within(SEA, r, ...box)]); } catch (x) { /* without */ }
   if (levelAt(WAYS, r) >= 0) try { ways = await within(WAYS, r, ...box); } catch (x) { /* the basemap's */ }
@@ -272,6 +318,7 @@ async function square(q) {
   }
   if (fine && !q.wide && C.rings(at.beyond, 2, at.xy, lc, 0, pad)) C.ink(0, rgba(c.nodata));
   const data = bytes().slice(C.out(), C.out() + px * px * 4).buffer;
+  if (around) { const u = await under(mine, r, q.d); if (u) { round(q, px, u, mine, data); return; } }          // (asked again: it may have gone from here meanwhile)
   postMessage({ square: q.key, look: q.look, px, data }, [data]);
 }
 

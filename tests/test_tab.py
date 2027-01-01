@@ -178,7 +178,7 @@ class Tab(unittest.TestCase):
         page = self.ask("/", raw=True).decode()
         self.assertTrue("<title>Tropo Tab</title>" in page and '<script src="/tab.js">' in page and "/tab-head.js" in page)
         for path in ("/tab.js", "/tab.css", "/tab-head.js", "/map.js", "/sat.js", "/3d", "/3d/app.js", "/pi-link.js", "/icon.png",
-                     "/maps/basemap.bin", "/maps/north-island.topo", "/manifest.json"):
+                     "/maps/basemap.bin", "/maps/north-island.topo", "/maps/world.map", "/manifest.json"):
             self.assertGreater(len(self.ask(path, raw=True)), 100, path)
         self.assertEqual(self.h.ask("/3d/..%2Fapp.js", raw=True)[0], 404)
 

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # test_map.py - the flat maps as this tablet draws them (web/map-fast.js, web/map-worker.js, tools/map/map.c): the same map as the Pi's
-# own way of drawing it, in every layer, near and far; under a finger; with the graphics chip taken away and given back; and the
+# own way of drawing it, in every layer, near and far, out to the whole world; under a finger; with the graphics chip taken away and given back; and the
 # Pi's way where a browser can't do it. And the C by itself against what it takes the place of.
 #
 # Needs what test_page.py needs, and node. KEEP=folder keeps the pictures.
@@ -28,6 +28,8 @@ import numpy as np  # noqa: E402
 from PIL import Image, ImageDraw  # noqa: E402
 
 PLACE = (-36.95, 175.65)                # in the Coromandel's hills, with the sea on both sides from further out
+# The world under it: all of it, a country with borders, where the island's own map ends, and past 180 degrees
+WORLD = ("the whole world", 0, 175, 1e9), ("Europe", 47, 10, 6000), ("Cook Strait", -41.25, 174.2, 200), ("Fiji", -17, 179.9, 2500)
 
 
 def card(folder):
@@ -161,7 +163,7 @@ class TestMaps(Pages):
     def there(self, pg, m="gmap"):
         """Until the map has all it wants for what is in sight"""
         self.until(pg, "(() => { const q = mapFast.state(), k = %s.pack, w = k && %s.wanted(); return (q.on ? !%s.missing && !q.need && !q.asked && !q.come && !q.naming "
-                       ": q.on === false && !%s.queue.length) && !%s.dirty && (!k || w.want.every(([x, y]) => k.tile(w.z, x, y)) && w.under.every(([x, y, d]) => k.tile(w.z - d, x >> d, y >> d))); })()"
+                       ": q.on === false && !%s.queue.length && !TropoMap.lib.WORLD.coming.size) && !%s.dirty && (!k || w.want.every(([x, y]) => k.tile(w.z, x, y)) && w.under.every(([x, y, d]) => k.tile(w.z - d, x >> d, y >> d))); })()"
                        % ((m,) * 5), 60)
         time.sleep(0.3)
 
@@ -188,6 +190,9 @@ class TestMaps(Pages):
             for r in (1, 6, 16, 45, 128, 256, 700, 3000):
                 self.go(pg, r)
                 seen[how, "topo", r] = self.picture(pg, "topo-%d-%s" % (r, how))
+            for name, lat, lon, r in WORLD:
+                self.go(pg, r, lat, lon)
+                seen[how, name, r] = self.picture(pg, "%s-%s" % (name.replace(" ", "-"), how))
             pg.evaluate("([o]) => eval(o)([gmap])", [over])
             self.go(pg, 40)
             seen[how, "topo with all on it", 40] = self.picture(pg, "over-%s" % how)
@@ -207,10 +212,34 @@ class TestMaps(Pages):
         for (how, layer, r), a in sorted(seen.items(), key=str):
             if how == "tablet":
                 off = np.abs(a - seen["pi", layer, r]).max(axis=2)
-                print("%-20s %4d m a dot: %.1f of 255 from the Pi's on the whole, %.2f %% of it far off" % (layer, r, off.mean(), (off > 70).mean() * 100))
+                print("%-20s %4d m a dot: %.1f of 255 from the Pi's on the whole, %.2f %% of it far off" % (layer, min(r, 9999), off.mean(), (off > 70).mean() * 100))
                 self.assertGreater(a.std(), 3, "there is nothing on it: %s, %d" % (layer, r))
                 self.assertLess(off.mean(), 7, (layer, r))
                 self.assertLess((off > 70).mean(), 0.012, (layer, r))
+
+    def test_the_world_comes_later(self):
+        """Its map can't be had at first: the island's own is there all the same, and the world once it can"""
+        h = self.tablet()
+        out = [True]
+        pg, bad = self.page(h, "/", lambda p: p.route("**/maps/world.map", lambda r: r.fulfill(status=503) if out[0] else r.continue_()))
+        self.until(pg, "typeof tropoTab !== 'undefined'")
+        pg.evaluate("go('s-gps')")
+        self.until(pg, "!!(gmap && gmap.topo)")
+        self.go(pg, 700)
+        a = self.picture(pg, "no-world")
+        self.go(pg, 3000, -27, 145)
+        none = self.picture(pg, "no-australia")
+        self.assertLess((np.abs(none - none[200, 100]).max(axis=2) > 8).mean(), 0.1)       # (the map's buttons)
+        out[0] = False
+        end = time.monotonic() + 40
+        while (np.abs(self.picture(pg, "australia") - none).max(axis=2) > 30).mean() < 0.3:
+            self.assertLess(time.monotonic(), end)
+            time.sleep(1)
+        self.go(pg, 700)
+        b = self.picture(pg, "the-world")
+        green = [(q[..., 1] > q[..., 2] + 6).mean() for q in (a, b)]
+        self.assertGreater(green[1], green[0] + 0.1, green)            # (the land in its colours)
+        self.assertEqual([x for x in bad if "503" not in x and "world" not in x], [])
 
     def test_photos_closer_in_one_part(self):
         """Photos that go closer in one part than in the rest: they are there everywhere, however close one looks, and the map doesn't run off to that part"""

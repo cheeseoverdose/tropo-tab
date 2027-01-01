@@ -12,7 +12,7 @@
 (() => {
   const M = window.TropoMap;
   if (!M) return;
-  const P = M.prototype, { RES0, TILE, ZMAX, SEA_DETAIL, SEA, AERIAL, PACKS, Pack, tileX, tileY, tileLat, tileLon, grid, ungrid } = M.lib;
+  const P = M.prototype, { RES0, TILE, ZMAX, SEA_DETAIL, SEA, AERIAL, PACKS, Pack, tileX, tileY, tileLat, tileLon, grid, ungrid, BARE, AROUND, meters } = M.lib;
   const was = {}, packWas = {};
   for (const n of ["draw", "resize", "flush", "load", "zoomAt", "moved", "wanted", "drawPack", "lay"]) was[n] = P[n];
   for (const n of ["fetch", "forget", "want"]) packWas[n] = Pack.prototype[n];
@@ -25,6 +25,7 @@
   let ready = null, lost = false, naming = false, need = [], colourKeys = new WeakMap();
   const all = new Set(), hands = [], asked = new Map(), come = [], told = {};
   let rest = null;                      // of the country, for a map that goes beyond the basemap's: widen()
+  let home = null;                      // the box that the basemap is of, on the grid: round it, and from far out, is the world
 
   // --- The glass: one canvas for all the maps on the page, in the one that shows ---
   const glass = document.createElement("canvas");
@@ -174,6 +175,7 @@
     else if (j.names !== undefined) { h.jobs--; come.unshift(j); feed(); wake(); }
     else if (j.tile) { come.push(j); wake(); }
     else if (j.tiled) { h.tiles--; for (const k in PACKS) PACKS[k].fetch(); }
+    else if (j.again) { for (const s of squares.values()) s.look = ""; wake(); }          // (the world's map can be had again: those that were drawn without)
     else if (j.fault) fail(j.fault);
   }
   const wake = () => { for (const m of all) { m.dirty = true; if (!m.away) m.kick(); } };
@@ -225,6 +227,7 @@
     M.packs().catch(() => { /* a map without its button */ });
     try {
       const box = await ready.base;
+      home = box;
       this.base = { rings: [], lines: [], points: [], spots: [] };
       // A first look with no day picked: where the radio is, else the whole North Island
       if (!this.restored && !this.over.tracks.length && !this.fitted) {
@@ -363,10 +366,14 @@
   P.plan = function (z, T, [x0, x1, y0, y1], now) {
     const bare = !!this.pack && !this.close || !this.topo, wide = !!this.wide, look = (bare ? "b" : "t") + (wide ? "w" : "") + this.tdpr + colours(this.c), v = this.eye;
     need = []; this.missing = 0;
+    const all_ = look, t = T / Math.pow(2, z), air = this.pack === AERIAL ? "a" : "", beyond = (z, x, y) => {        // (where the world is in it, which looks another way round the photos)
+      const q = t * Math.pow(2, z), b = home;
+      return !wide && air && (RES0 * Math.pow(2, z) > BARE || !b || x * q < b[0] || (x + 1) * q > b[2] || y * q < b[1] || (y + 1) * q > b[3]);
+    };
     const add = (z, x, y) => {
-      const key = z + "/" + x + "/" + y, s = squares.get(key);
+      const key = z + "/" + x + "/" + y, s = squares.get(key), look = all_ + (beyond(z, x, y) ? air : "");
       if (s) s.used = now;
-      if (!s || s.look !== look) need.push({ do: "square", key, look, z, tx: x, ty: y, d: this.tdpr, bare, wide, c: this.c, off: Math.hypot((x + 0.5) * T - v.x, (y + 0.5) * T - v.y) });
+      if (!s || s.look !== look) need.push({ do: "square", key, look, z, tx: x, ty: y, d: this.tdpr, bare, wide, c: this.c, world: this.look, off: Math.hypot((x + 0.5) * T - v.x, (y + 0.5) * T - v.y) });
     };
     if (!this.covered) {
       for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) add(z, x, y);
@@ -536,7 +543,8 @@
       gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
     }
     const p = this.dot.px;
-    lay(this.dot.t, unit, Math.round(((x - v.x) / v.r + this.w / 2) * d - p / 2), Math.round(((v.y - y) / v.r + this.h / 2) * d - p / 2), p, -p, 0, 0, 1, 1);
+    const off = x - v.x - Math.round((x - v.x) / AROUND) * AROUND;         // (the nearer way round the world)
+    lay(this.dot.t, unit, Math.round((off / v.r + this.w / 2) * d - p / 2), Math.round(((v.y - y) / v.r + this.h / 2) * d - p / 2), p, -p, 0, 0, 1, 1);
   };
   // What stays in its place while the map moves: the scale, and the cross while a spot is picked. Each on a small canvas of its own
   P.edges = function () {
@@ -552,7 +560,7 @@
       ctx.setTransform(d, 0, 0, d, -left * d, -top * d);
       draw.call(Object.assign(Object.create(this), { ctx }));
     };
-    const k = [this.view.r.toPrecision(4), this.h, d, this.layerId, this.c === P.c, SEA.dark, !!this.topo].join();
+    const v = this.view, k = [v.r.toPrecision(4), v.r > 200 ? meters(v.x, v.y).toFixed(3) : 1, this.h, d, this.layerId, this.c === P.c, SEA.dark, !!this.topo].join();       // (far off a dot isn't as many meters)
     if (this.rule !== k) { this.rule = k; on(this.ruler, 260, 40, 0, this.h - 40, P.scale); }
     const a = this.aim ? [this.w, this.h, d].join() : "";
     if (this.cross_ !== a) {
