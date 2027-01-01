@@ -718,9 +718,10 @@ def main():
             web(d)
             step(o.film(d))
             o.heard(d, o.Page())
+        was = its(d)["controls"].get("off_s")
         itself_updated(d, a.apk)
-        held_again(d)
-        assert sdk() < 28 or its(d)["controls"]["off_s"] == 600, "an update leaves the screen's time as it was set"
+        assert its(d)["controls"].get("off_s") == was, "an update leaves the screen's time as it was set"
+        held_again(d)                       # (the emulator's own program sets that time to for ever each time Android has come up)
         rescued(d)
         sh("am start -W -n %s/tropo.tab.MainActivity" % o.APP)
         again(d)
