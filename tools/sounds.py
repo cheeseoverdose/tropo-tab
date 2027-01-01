@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # sounds.py - how the tablet's sounds (app/src/main/res/raw/s_*.wav) were made: out of takes made with ElevenLabs' sound effects model (eleven_text_to_sound_v3), each
 # from the words below, cut to what is wanted, tuned so that all of them are in C, laid together, evened in how loud they are to the ear, and written as the
-# app reads them. Three are plain tones made here, and so are the star fix's beeps and the air that something opens with.
+# app reads them. Three are plain tones made here, and so are the star fix's beeps, the air that something opens with and the solar storm's buzzer.
 #
 #   python3 tools/sounds.py FOLDER [name ...]
 #
@@ -16,7 +16,7 @@ import wave
 from fractions import Fraction
 
 import numpy as np
-from scipy.signal import bilinear, butter, lfilter, resample_poly, sosfilt
+from scipy.signal import bilinear, butter, fftconvolve, lfilter, resample_poly, sosfilt
 
 SR = 48000
 RAW = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "app", "src", "main", "res", "raw")
@@ -35,8 +35,6 @@ TAKES = {
     "ready_2": ("xSVlYqPgHpQYaZS3D9S3", "Three kalimba notes rising in a major chord, warm and bright, gentle decay"),
     "sent_3": ("i5aEZ4MOCmww0M344R5s", "Quick light swoosh moving away, soft and airy, ending in a faint high ping"),
     "shutter_2": ("ul77kHUt6SUQY9INl29N", "Single mechanical camera shutter click, crisp, close-mic"),
-    "siren_3": ("ZYTECpCeX4zMdjRKbwtG", "Ship's bridge emergency alarm, three loud rising electronic tones, clear and piercing, urgent, then silence"),
-    "storm_2": ("QCFSDVUJPZLFJkJuAE1R", "Urgent warning alarm, deep electric drone swelling up into three pulsing synthesizer tones, crackling static, tense"),
     "switches_1": ("bTNc5YACE1upTJgYkpjW", "Old wall light switch flipped on and off repeatedly, crisp snappy plastic clicks, one per second, close-up recording, no background noise"),
     "switches_3": ("6qBGgPZJjcNemECmSGFR", "Old wall light switch flipped on and off repeatedly, crisp snappy plastic clicks, one per second, close-up recording, no background noise"),
     "tab_2": ("sAONwDJSEQxnBzDayVwZ", "Single light fingernail tick on thin wood, crisp, quiet, dry, close-mic"),
@@ -96,6 +94,17 @@ def air(t, f0, f1, top, w=.55):                                         # air mo
     for i in range(0, n, step // 2):                                    # (short pieces, each through its own band, laid over each other)
         a = max(i - step // 2, 0); b = min(i + step // 2, n); s = z[a + 0:b + 2000]; f = c[min(i, n - 1)]; y = bp(s, f * (1 - w * .55), min(f * (1 + w), 15000), 1)[:b - a]; ww = np.hanning(2 * (b - a) + 1)[: 2 * (b - a)][::2]; out[a:b] += y * ww
     e = np.where(k < top, np.sin(np.pi / 2 * k / top) ** 2, np.cos(np.pi / 2 * (k - top) / (1 - top)) ** 2); return out * e / np.abs(out).max()
+def hall(x, t60, wet, lo, top, more, z0):                                # a big bare hall round it, that rings for t60 s, with the first echoes off its walls; `more` s of that after the end
+    n = int(t60 * SR); z = bp(z0.standard_normal(n) * 10 ** (-3 * np.arange(n) / n), lo, top, 1); z[:int(.022 * SR)] = 0; z *= np.minimum(1, np.arange(n) / (.05 * SR))
+    for t, g in ((31, .9), (47, .7), (74, .6), (118, .5), (163, .35)): z[int(t / 1000 * SR)] += g * np.abs(z).max() * 2.2
+    x = np.concatenate([x, np.zeros(int(more * SR))]); y = fftconvolve(x, z)[:len(x)]; return (1 - wet) * x + wet * y * np.sqrt(np.mean(x ** 2) / np.mean(y ** 2))
+STEEL = ((165, 9, .5), (250, 8, .4), (390, 7, .28), (640, 6, .26), (1130, 6, .36), (1560, 5, .35), (1875, 11, 1.7), (2080, 7, 1), (2290, 6, .85), (2450, 5, .7), (2880, 4, .45), (3250, 3, .25))    # the notes of its plate: Hz, for how many ms each rings, how much of it
+def horn(on, z0, up=.05, down=.13):                                     # an old buzzer on the mains, for `on` s: its coil pulls a steel plate twice in each turn of it, the two pulls not quite alike
+    f4 = SR * 4; n = int((on + .05) * f4); per = f4 / 125; hit = np.zeros(n); w = int(.00028 * f4); j = 0; t = 0.
+    while t < n - 200: i = int(t + (.035 * per if j % 2 else 0)); hit[i:i + w] += (.62 if j % 2 else 1) * (1 + .03 * z0.standard_normal()) * np.sin(np.pi * np.arange(w) / w); t += per; j += 1
+    y = np.zeros(n)
+    for f, t, g in STEEL: r = np.exp(-1 / (t / 1000 * f4)); th = 2 * np.pi * f / f4; y += g * lfilter([0, r * np.sin(th)], [1, -2 * r * np.cos(th), r * r], hit)
+    y = np.tanh(1.6 * pk(y)); y = sosfilt(butter(1, 110, "high", fs=f4, output="sos"), sosfilt(butter(2, 3900, fs=f4, output="sos"), y)); y = resample_poly(y, 1, 4); k = np.arange(len(y)) / SR; return pk(y) * np.minimum(1, k / up) * np.clip((on - k) / down, 0, 1) ** 1.3
 R = {}
 def snd(want, **kw):
     def d(f): R[f.__name__.rstrip("_")] = (f, want); return f
@@ -177,9 +186,9 @@ def start():
 # --- Warnings
 @snd(-11)
 def warn(): return tail(hp(cut(take("warn", 2), 62, 1700, .5, 400), 300), 600, 350)
-@snd(-8.5)
-def storm():
-    s = hp(cut(take("storm", 2), 60, 2700, 10, 500), 300); h = hp(take("siren", 3), 300); a = pk(cut(h, 636, 1500, 4, 160)); b = pk(cut(h, 1652, 2560, 4, 200)); return mix((0, .8, pk(s)), (170, .75, a), (1000, .85, b))
+@snd(-12.5)
+def storm():                                                            # the buzzer of a freight lift in a big concrete dock: four times, one every 1.2 s. Made here from nothing
+    z = np.random.default_rng(1998); x = hall(mix(*((1200 * i, 1, horn(.66, z)) for i in range(4)), (0, 0, np.zeros(ms(4800)))), 2.2, .45, 300, 3000, 1.6, z); return x * np.minimum(1, np.arange(len(x))[::-1] / ms(250)) ** 2
 @snd(-20)
 def eased(): return mix((0, .9, kal(E6, 420, 130)), (120, .9, kal(C6, 480, 150)), (240, 1, kal(G5, 800, 220)))
 # --- The star fix, whose beeps say what to do with the tablet lying on its face

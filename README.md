@@ -375,7 +375,7 @@ open. (Android's own menu, when you hold the power button, has a Screenshot of i
 Everything that is tapped has its sound, by what it is: a button, the main button, a tab, a switch turned on or off, a fold-out, a slider that ticks its way along, a button that can't be used just now. The
 pages on the bar each have a note of their own. What comes of it has one too: that something worked or didn't, was sent, saved, deleted or photographed, or that a long job is finished. So has what comes by
 itself: a message by radio, one in Tropo Chat, an email and a voice memo each sound different; a radio, the Kestrel and the GPS are heard to come and go. With the screen off only messages and pictures are.
-A solar storm that could disrupt GPS sounds an alarm every few seconds until its warning is closed.
+A solar storm that could disrupt GPS sounds a freight lift's buzzer, four times, as its warning comes up, and again each minute until that is closed.
 
 **More > Sounds** turns the taps, the messages and results, or the warnings off, each by itself, sets how loud the first two are, and lets you listen to every one of them. Warnings have the tablet's volume
 for alarms.
@@ -383,7 +383,7 @@ for alarms.
 **None of it goes out on the air.** A radio's audio cable is in the headset jack (or on a USB sound card), and with VOX any sound that goes in there keys the radio. So with something plugged in there taps are
 silent, and the rest comes out of the tablet's own speaker only: silence is played first, until Android says where it goes, and the sound itself only if that is the speaker. While something is being sent
 through that cable nothing sounds at all, and what was still sounding is stopped before the sending begins. Android's own clicks and alarms, which it plays into a cable as well, are off in Tropo's
-windows for the same reason, and on a tablet that is Tropo's they are off in the web browser too while a cable is in. While you record a memo it is silent as well. The sounds were made with [ElevenLabs](https://elevenlabs.io), then cut, tuned to one another and evened out by hand (`tools/sounds.py`).
+windows for the same reason, and on a tablet that is Tropo's they are off in the web browser too while a cable is in. While you record a memo it is silent as well. The sounds were made with [ElevenLabs](https://elevenlabs.io), then cut, tuned to one another and evened out by hand (`tools/sounds.py`). The solar storm's buzzer is that program's own, made from nothing.
 
 ## The tablet to itself
 

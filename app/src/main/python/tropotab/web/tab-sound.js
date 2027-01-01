@@ -125,11 +125,12 @@
   after("drawTx", s => { if (sent !== null && s.finished && s.finished !== sent) { if (s.state === "done") setTimeout(() => say("ready"), 700); else if (s.state === "error") say("error"); } sent = s.finished || 0; });
   after("drawRadioJob", r => { const j = r && r.job, id = j && j.finished ? j.id : 0; if (job !== null && id && id !== job && Date.now() / 1000 - j.finished < 20) say(j.error ? "error" : "ready"); if (id || job === null) job = id; });
 
-  // --- The sun's storm: again and again until it is closed; after a minute not so often. A tablet that nobody looks at waits with it ---
-  const storm = $("storm"); let rung = 0, bell = null;
-  function ring() { clearTimeout(bell); if (storm.hidden) return; if (!document.hidden && P.play("storm", WARNING)) rung++; bell = setTimeout(ring, rung < 10 ? 5500 : 30000); }
-  watch(storm, shown, open => { rung = 0; if (open) ring(); else { clearTimeout(bell); say("eased"); } });
-  document.addEventListener("visibilitychange", () => { if (!document.hidden && storm && !storm.hidden) { rung = 0; ring(); } });
+  // --- The sun's storm: a freight lift's buzzer, four times, as its warning comes up, and again each minute until that is closed. A tablet that nobody looks at waits with it, and so does one
+  // that is sending for a radio ---
+  const storm = $("storm"), AGAIN = 60000; let rung = -AGAIN, bell = null;
+  function ring() { clearTimeout(bell); if (storm.hidden) return; const heard = !document.hidden && P.play("storm", WARNING); if (heard) rung = performance.now(); bell = setTimeout(ring, heard ? AGAIN : 5000); }
+  watch(storm, shown, open => { if (open) ring(); else { clearTimeout(bell); say("eased"); } });
+  document.addEventListener("visibilitychange", () => { if (!document.hidden && storm && !storm.hidden && performance.now() - rung > 20000) ring(); });
 
   // --- More > Sounds ---
   if (!P.on) return;
@@ -140,7 +141,7 @@
       ["pin", "Point saved"], ["shutter", "Photo or screenshot taken"], ["rec", "Recording starts"], ["recstop", "Recording ends"]]],
     ["Messages", [["message", "Message by radio"], ["chat", "Tropo Chat"], ["mail", "Email"], ["memo", "Voice memo"], ["picture", "Picture"]]],
     ["Radio, Kestrel and GPS", [["connect", "Connected"], ["disconnect", "Disconnected"], ["fix", "GPS has found you"], ["nofix", "GPS has lost you"]]],
-    ["Warnings", [["storm", "Solar storm", "Every few seconds until you close the warning"], ["warn", "Gale on the Kestrel, or unplug the radio's cable"], ["eased", "Solar storm warning closed"]]],
+    ["Warnings", [["storm", "Solar storm", "Each minute until you close the warning"], ["warn", "Gale on the Kestrel, or unplug the radio's cable"], ["eased", "Solar storm warning closed"]]],
     ["Star fix", [["star1", "Turn it a quarter turn"], ["star2", "Turn it half-way round"], ["star3", "Put the book under it"], ["starlow", "Leave it where it is"], ["startaken", "Photo taken"], ["stardone", "Finished"]]],
     ["Tropo", [["start", "The tablet has started"]]]];
   const ICON = `<path d="M4 9.500v5h3.500L12 18.500v-13L7.500 9.500z"/><path d="M15.500 9a4.200 4.200 0 0 1 0 6M18 6.500a7.800 7.800 0 0 1 0 11"/>`, by = document.querySelector('#s-more a[data-go="s-wxset"]');

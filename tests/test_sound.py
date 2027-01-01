@@ -88,12 +88,12 @@ class Files(unittest.TestCase):
         at = {n: loud(*q) for n, q in v.items()}
         long = {n: len(x) / r for n, (r, x) in v.items()}
         taps = ("tap", "press", "nav", "back", "tab", "on", "off", "tick", "open", "close", "deny")
-        self.assertTrue(all(long[n] < 0.32 for n in taps) and all(s < 3 for s in long.values()), long)
+        self.assertTrue(all(long[n] < 0.32 for n in taps) and all(s < (7 if n == "storm" else 3) for n, s in long.items()), long)
         self.assertEqual(min(taps, key=at.get), "tick")
         news = ("message", "chat", "mail", "memo", "ready", "done", "error")
         self.assertLess(max(at[n] for n in taps), min(at[n] for n in news) - 1, at)
         self.assertLess(max(at[n] for n in news), at["warn"] - 2, at)
-        self.assertEqual(max(at, key=at.get), "storm")
+        self.assertTrue(max(at[n] for n in news) + 2 < at["storm"] <= at["warn"], at)           # (a buzzer a long way off, not in one's ear)
 
     @unittest.skipUnless(shutil.which("javac") or os.environ.get("CI"), "needs a JDK")
     def test_never_into_a_radio(self):
@@ -323,14 +323,15 @@ class Page(Pages):
             self.assertEqual(self.comes(pg, "recstop"), [("recstop", NEWS)])
 
     def test_the_storm(self):
-        """The storm's warning sounds until it is closed, again and again, and not while a radio sends; then it says that it is over"""
+        """The storm's warning sounds as it comes up and each minute until it is closed, and not while a radio sends; then it says that it is over"""
         h, pg, bad = self.open()
+        pg.evaluate("(() => { const was = window.setTimeout; window.setTimeout = (f, t, ...a) => was(f, t === 60000 ? 3000 : t, ...a); })()")        # (a minute is three seconds)
         pg.evaluate("tropoWx.tab = () => {}; document.getElementById('storm').hidden = false")            # (the tablet knows of none, and would close it)
         v = self.comes(pg, "storm")
         t = time.monotonic()
         self.assertEqual(v, [("storm", WARNING)])
         self.assertEqual(self.comes(pg, "storm", 8), [("storm", WARNING)])
-        self.assertTrue(4.5 < time.monotonic() - t < 7, time.monotonic() - t)
+        self.assertTrue(2.5 < time.monotonic() - t < 5, time.monotonic() - t)
         pg.evaluate("clearTimeout(pollT); polling = true; S.sender = { state: 'sending', via: 'card' }")
         self.assertEqual(self.took(pg, 6.5), [])
         pg.evaluate("S.sender = { state: 'idle' }")
