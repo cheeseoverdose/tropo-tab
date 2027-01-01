@@ -101,9 +101,9 @@ one that was used last, or another of them when that one isn't about. With its s
 as it does for a cable; one that is away it looks for every ten minutes. A T-Beam needs Tropo Beam 1.62 or later (of 29 December 2026), a
 T-Deck Tropo Deck 1.77 or later (of 31 December 2026), and the T-Deck's is off until it is turned on there, which pairing does.
 
-**Switch off** turns a T-Beam or a T-Deck off from here, by the cable or by Bluetooth: it is on the radio's own page, and on *Radio by Bluetooth* while it is
-connected there. It asks first, as only a button on the radio can switch it on again, and then says which one. The radio needs Tropo Beam or
-Tropo Deck 1.89 or later (of 1 January 2027); the P4 can't be switched off from here yet.
+**Switch off** turns a T-Beam, a T-Deck or a P4 off from here, by the cable or by Bluetooth: it is on the radio's own page, and on *Radio by Bluetooth* while it
+is connected there. It asks first, as only a button on the radio can switch it on again, and then says which one. The radio needs its firmware
+of 1 January 2027 or later.
 
 **The T-Deck** needs [Tropo Deck](https://github.com/cheeseoverdose/tropo-deck/blob/main/docs/t-deck.md) on it, a version from 31
 December 2026 or later. LilyGO sells it with one of two radios inside, for 433 MHz or for 868 and 915 MHz, and nothing on it tells
