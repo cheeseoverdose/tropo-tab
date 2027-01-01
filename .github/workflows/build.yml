@@ -109,13 +109,36 @@ jobs:
       - run: cmake -S app/src/main/cpp -B build/native && cmake --build build/native -j4
       - run: make -C firmware/tests/host cpsSim navSim
       - run: python tests/test_page.py
-      - name: The ground by laser in the 3D map
-        run: python tests/test_ground.py
-      - name: The biggest maps on a memory card
-        run: python tests/test_shelf.py
       # (its sounds; and that none of them goes into a radio: the app's own Sfx.java and Sound.java, on a pretended Android, with the JDK that is there)
       - run: python tests/test_sound.py
       - run: python tests/test_look.py
+
+  maps:
+    name: Its maps and the radios' pages, in Chrome
+    if: ${{ !inputs.from }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: true
+      - uses: actions/checkout@v4
+        with:
+          repository: cheeseoverdose/tropo
+          ref: ${{ env.FIRMWARE }}
+          path: firmware
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install --no-deps -r requirements.txt && pip install playwright
+      - run: cmake -S app/src/main/cpp -B build/native && cmake --build build/native -j4
+      - run: make -C firmware/tests/host cpsSim navSim
+      - name: The ground by laser in the 3D map
+        run: python tests/test_ground.py
+      - name: A town from close by
+        run: python tests/test_closer.py
+      - name: The biggest maps on a memory card
+        run: python tests/test_shelf.py
       - name: A T-Beam by Bluetooth
         run: python tests/test_air.py
       - name: The tracks of each radio
@@ -382,7 +405,7 @@ jobs:
   release:
     name: The release
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: [here, page, pi, app, rom, try]
+    needs: [here, page, maps, pi, app, rom, try]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:

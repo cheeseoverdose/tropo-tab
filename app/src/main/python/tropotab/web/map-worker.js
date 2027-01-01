@@ -448,7 +448,8 @@ async function tiles(q) {               // {name, keys, dark, turn}
       p = from + n;
       if (!n) { postMessage(a); left = left.slice(1); continue; }
       if (is >>> 24 === 1) {
-        try { a.picture = await createImageBitmap(new Blob([new Uint8Array(b, from, n)], { type: "image/jpeg" }), loose); } catch (e) { /* a damaged one */ }
+        const one = new Uint8Array(b, from, n);                 // (a JPEG, or of the closest ones a WebP)
+        try { a.picture = await createImageBitmap(new Blob([one], { type: one[0] === 0x52 ? "image/webp" : "image/jpeg" }), loose); } catch (e) { /* a damaged one */ }
         postMessage(a, a.picture ? [a.picture] : []);
       } else {
         if (n > raw) { raw = Math.max(n, 100000); at.raw = room(raw); }

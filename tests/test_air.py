@@ -8,6 +8,7 @@
 import json
 import os
 import sys
+import threading
 import time
 import unittest
 from unittest import mock
@@ -47,6 +48,21 @@ class _Air:
 
 class AirLily(_Air, fake_lily.FakeLily):
     pass
+
+
+class OffLily(AirLily):
+    """... that switches itself off when it is asked to, and says how it is switched on again: it is gone a second later"""
+    def __init__(self, gone=lambda: None, **kw):
+        super().__init__(**kw)
+        self.version = self.version.replace(b"MSG_ALL", b"MSG_ALL,POWER_OFF")
+        self.gone, self.offs = gone, 0
+
+    def request(self, cmd, q):
+        if cmd != radio_lily.BOARD or q[0] != 5:
+            return super().request(cmd, q)
+        self.offs += 1
+        threading.Timer(1, self.gone).start()
+        return b"Press PWR to switch it on again."
 
 
 class AirDeck(_Air, fake_lily.FakeDeck):
@@ -318,10 +334,12 @@ class TestAir(tp.Pages):
         h.given(air=[self.about()])
         self.state(pg, NAME + " connected", 40)
         self.until(pg, "!tropoUnit.none() && %s === 4" % its, 20)
-        # Off, and on again
+        # Disconnected, and connected again
+        self.assertEqual(pg.locator("#ar-on").inner_text(), "Disconnect")
         pg.locator("#ar-on").tap()
-        self.state(pg, "Off")
-        self.until(pg, "!(S.bridge.cable || '').startsWith('ble:') && document.getElementById('mo-air').textContent === 'Off'", 20)
+        self.state(pg, "Disconnected")
+        self.until(pg, "!(S.bridge.cable || '').startsWith('ble:') && document.getElementById('mo-air').textContent === 'Disconnected'", 20)
+        self.assertEqual((pg.locator("#ar-on").inner_text(), pg.locator("#ar-how").inner_text()), ("Connect", "The %s is paired. Tap Connect to use it without its cable." % NAME))
         pg.locator("#ar-on").tap()
         self.state(pg, NAME + " connected", 40)
         # Forgotten
@@ -331,6 +349,42 @@ class TestAir(tp.Pages):
         self.until(pg, "!(S.bridge.cable || '').startsWith('ble:') && document.getElementById('mo-air').textContent === ''", 20)
         with open(os.path.join(h.files, "bonds.json")) as f:
             self.assertEqual(json.load(f), [])
+        self.assertEqual(bad, [])
+
+    def test_switched_off_from_here(self):
+        """From its own page, and from the one it is connected on: it says how it is switched on again, and that is there until it is back"""
+        r = self.r = OffLily(gone=lambda: h.given(air=[self.about(away=True)]))
+        self.addCleanup(r.close)
+        h = self.tablet(air=[self.about()], drop=False)
+        h.ask("/api/tab/air", {"op": "look"})
+        end = time.monotonic() + 20
+        while not h.ask("/api/tab/air")[1]["heard"] or h.ask("/api/tab/air")[1]["doing"]:
+            self.assertLess(time.monotonic(), end)
+            time.sleep(0.2)
+        h.ask("/api/tab/air", {"op": "pair", "address": ADDRESS, "code": CODE})
+        pg, bad = self.open_(h)
+        for n, (page_, button) in enumerate((("s-air", "#ar-power button"), ("s-lily", "#ly-power button"))):
+            pg.evaluate("go('s-air')")
+            self.state(pg, NAME + " connected", 40)
+            self.assertEqual(pg.evaluate("document.getElementById('ar-how').textContent"), "")
+            pg.evaluate("go('%s')" % page_)
+            self.until(pg, "document.querySelector('%s').offsetParent !== null" % button, 30)
+            self.assertEqual(pg.locator(button).inner_text(), "Switch off the T-Beam")
+            pg.locator(button).tap()
+            self.keep(pg, "off-%d" % n)
+            self.assertIn("It can't be switched on from here.", pg.locator("#ask").inner_text())
+            self.assertEqual(r.offs, n)                         # (not before it has been said twice)
+            pg.evaluate("document.getElementById('toast').textContent = ''")
+            pg.locator("#ask-ok").tap()
+            self.until(pg, "document.getElementById('toast').textContent === 'The T-Beam is off. Press PWR to switch it on again.'", 20)
+            self.assertEqual(r.offs, n + 1)
+            pg.evaluate("go('s-air')")
+            self.state(pg, NAME + " switched off", 40)
+            self.assertEqual(pg.locator("#ar-how").inner_text(), "Press PWR to switch it on again.")
+            self.assertFalse(pg.locator("#ar-power").is_visible())
+            self.keep(pg, "is-off-%d" % n)
+            h.given(air=[self.about()])
+        self.state(pg, NAME + " connected", 40)
         self.assertEqual(bad, [])
 
     def test_a_t_deck(self):

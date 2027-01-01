@@ -39,8 +39,8 @@ def why(e):
     return str(getattr(r, "strerror", None) or r).lower()
 
 
-def _open(url, accept, what="Tropo Tab"):
-    q = urllib.request.Request(url, headers={"Accept": accept, "User-Agent": "tropo-tab"})
+def _open(url, accept, what="Tropo Tab", more=None):
+    q = urllib.request.Request(url, headers={"Accept": accept, "User-Agent": "tropo-tab", **(more or {})})
     try:
         return urllib.request.urlopen(q, timeout=60)
     except urllib.error.HTTPError as e:

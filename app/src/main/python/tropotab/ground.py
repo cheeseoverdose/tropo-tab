@@ -2,7 +2,8 @@
 # (tools/ground/make.py makes it). It is a few files of squares, the same squares that the map is made of. The map's own stay as they were fetched
 # (sea3d_store.py): where both have a square this one's goes out, and what the map says of itself, its places, names and sources, has this one's in it.
 # What stands on that ground, buildings and trees, is in files of its own (.up), and goes out in the same picture as the square that it stands on, as a chunk of it
-# that only this tablet's own reader looks at (web/sea3d-reader.js).
+# that only this tablet's own reader looks at (web/sea3d-reader.js). And which of that is a building and which a tree, in files of their own once more (.is), so that either can
+# be left out.
 #
 # ground.json, in the app, says which files there are to be: the commit that they are in and each one's length and SHA-256. They come once, by themselves, on a Wi-Fi
 # that costs nothing, one after another; one that is here is not fetched again, and a file that isn't right to the byte is never kept. Until all of them are here
@@ -23,12 +24,12 @@ from . import paths, update
 HERE = os.path.dirname(os.path.abspath(__file__))
 LIST = os.environ.get("TROPOTAB_GROUND") or os.path.join(HERE, "ground.json")
 ONE = os.environ.get("TROPOTAB_GROUND_FROM", "https://raw.githubusercontent.com/%s/%s/%s/%s")
-NAME = re.compile(r"^(?:[a-z0-9_-]{1,40}\.(?:sq|up)|ground\.json)$")
+NAME = re.compile(r"^(?:[a-z0-9_-]{1,40}\.(?:sq|up|is)|ground\.json)$")
 KEPT = re.compile(r"^[0-9a-f]{40}(?:\.part)?$")
-MAGIC, ROW = {"sq": b"TROPOSQ1", "up": b"TROPOUP1"}, struct.Struct("<hhhhffII")     # level, column, row, 0, lowest, highest, where it starts, how long
+MAGIC, ROW = {"sq": b"TROPOSQ1", "up": b"TROPOUP1", "is": b"TROPOIS1"}, struct.Struct("<hhhhffII")     # level, column, row, 0, lowest, highest, where it starts, how long
 FILE_MAX, ALL_MAX = 64 << 20, 1 << 30
 LEAVE = 300 << 20           # room left on the tablet for everything else
-SQUARE = re.compile(r"^t/(\d{1,2})_(-?\d{1,3})_(-?\d{1,3})\.png$")
+SQUARE = re.compile(r"^t/(-1|\d{1,2})_(-?\d{1,4})_(-?\d{1,4})\.png$")       # (level -1: a height every half metre)
 
 
 def _json(path):
@@ -57,10 +58,12 @@ def checked(m):
 
 
 class Set:
-    """Those files, all of them here: .v, .squares {(level, column, row): (path, where, how long, lowest, highest)}, .tops: the same of what stands on them, .areas"""
+    """Those files, all of them here: .v, .squares {(level, column, row): (path, where, how long, lowest, highest)}, .tops: the same of what stands on them, .kinds: and of
+    which of that is a building, .areas"""
 
     def __init__(self, folder, m):
-        self.v, self.squares, self.tops, self.ready = m["v"], {}, {}, {}
+        self.v = self.own = m["v"]       # (.own stays that, when closer.py puts a town's finer squares in)
+        self.squares, self.tops, self.kinds, self.ready, self.more = {}, {}, {}, {}, []
         at = {n: os.path.join(folder, sha[:40]) for n, (_, sha) in m["files"].items()}
         for n, (size, _) in m["files"].items():
             if os.path.getsize(at[n]) != size:
@@ -68,18 +71,21 @@ class Set:
         with open(at["ground.json"], encoding="utf-8") as f:
             self.areas = json.load(f)["areas"]
         for n, path in at.items():
-            kind = n.rsplit(".", 1)[1]
-            if kind not in MAGIC:
-                continue
-            with open(path, "rb") as f:
-                top = f.read(12)
-                if top[:8] != MAGIC[kind]:
-                    raise ValueError(n + " isn't a file of squares")
-                many, = struct.unpack_from("<I", top, 8)
-                rows = f.read(many * ROW.size)
-            for i in range(many):
-                level, c, r, _, lo, hi, start, long = ROW.unpack_from(rows, i * ROW.size)
-                (self.tops if kind == "up" else self.squares)[level, c, r] = (path, start, long, lo, hi)
+            if n.rsplit(".", 1)[1] in MAGIC:
+                self.pack(n, path)
+
+    def pack(self, name, path):
+        """A file of squares: where each of them is in it"""
+        kind = name.rsplit(".", 1)[1]
+        with open(path, "rb") as f:
+            top = f.read(12)
+            if top[:8] != MAGIC[kind]:
+                raise ValueError(name + " isn't a file of squares")
+            many, = struct.unpack_from("<I", top, 8)
+            rows = f.read(many * ROW.size)
+        for i in range(many):
+            level, c, r, _, lo, hi, start, long = ROW.unpack_from(rows, i * ROW.size)
+            {"sq": self.squares, "up": self.tops, "is": self.kinds}[kind][level, c, r] = (path, start, long, lo, hi)
 
     @staticmethod
     def _read(path, start, long, *_):
@@ -89,9 +95,10 @@ class Set:
 
     def square(self, key):
         b = self._read(*self.squares[key])
-        if key in self.tops:            # (before the picture's last chunk, which has nothing in it: 12 bytes)
-            t = b"abVe" + self._read(*self.tops[key])
-            b = b[:-12] + struct.pack(">I", len(t) - 4) + t + struct.pack(">I", zlib.crc32(t)) + b[-12:]
+        for name, where in ((b"abVe", self.tops), (b"whAt", self.kinds)):
+            if key in where and key in self.tops:           # (before the picture's last chunk, which has nothing in it: 12 bytes)
+                t = name + self._read(*where[key])
+                b = b[:-12] + struct.pack(">I", len(t) - 4) + t + struct.pack(">I", zlib.crc32(t)) + b[-12:]
         return b
 
     # What the map says of itself, with these in it
@@ -106,14 +113,14 @@ class Set:
         i = next((i for i, p in enumerate(places) if len(p) > 7 or p[4] > 1e5), len(places))       # (before those that show the whole of it)
         new = [[q["name"], q.get("second", ""), *q["place"][:5], 0, 0, q["place"][5]] for q in self.areas if q.get("place")]
         return dict(a, places=places[:i] + new + places[i:], surveys=[[*q["box"], q["says"], 3] for q in self.areas] + (a.get("surveys") or []),
-                    ground=[dict({k: q.get(k) for k in ("name", "box", "colours")}, above=bool(self.tops)) for q in self.areas])
+                    ground=[dict({k: q.get(k) for k in ("name", "box", "colours")}, above=bool(self.tops), apart=bool(self.kinds)) for q in self.areas])
 
     def names(self, rows):
         new = [n for q in self.areas for n in q.get("names") or []]
         return [r for r in rows if r[0] not in {n[0] for n in new}] + new
 
     def sources(self, rows):
-        return [[q["source"][0], "%s %s" % (q["source"][1], q["credit"] + ".")] for q in self.areas] + rows
+        return [[q["source"][0], "%s %s" % (q["source"][1], q["credit"] + ".")] for q in self.areas] + self.more + rows
 
     def said(self, name, path):
         """One of the map's lists, as bytes; None for one that is as it was"""
@@ -132,6 +139,7 @@ class Ground:
         self.now = {"running": False, "done": 0, "total": 0, "error": None}
         self.lock = threading.Lock()
         self._here = (None, None)
+        self.finer = lambda s: s            # (a town's squares of half a metre go in here: closer.py, which panel.py puts in)
 
     def wanted(self):
         m = checked(_json(LIST))
@@ -154,12 +162,12 @@ class Ground:
                 except (OSError, ValueError, KeyError, struct.error) as e:
                     print("The laser's ground:", repr(e), flush=True)
             self._here = (mark, got)
-        return self._here[1]
+        return self.finer(self._here[1])
 
     def view(self):
         want, got = self.wanted(), self.here()
         return {"here": got.v if got else None, "names": [q["name"] for q in got.areas] if got else [], "size": want["bytes"] if want else 0,
-                "newer": bool(want and (got is None or got.v != want["v"])), "fetch": dict(self.now)}
+                "newer": bool(want and (got is None or got.own != want["v"])), "fetch": dict(self.now)}
 
     def busy(self):
         return self.now["running"]
@@ -183,7 +191,7 @@ class Ground:
             return None
         try:
             got = self.here()
-            if got is not None and got.v == want["v"]:
+            if got is not None and got.own == want["v"]:
                 self._tidy(want)
                 return None
             os.makedirs(self.folder, exist_ok=True)

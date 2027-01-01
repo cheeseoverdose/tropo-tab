@@ -182,6 +182,7 @@ class Air:
         settings.put(air=address, air_name=name, air_on=True, air_at=time.time(), airs=[[address, name]] + others[:MOST - 1])
         for a, _ in others[MOST - 1:]:
             droid.ble_unpair(a)
+        self.heard = {a: h for a, h in self.heard.items() if a != address}      # (else it is offered for pairing again, once it is out of reach)
 
     def pair(self, address, code):
         """With one that was heard, and the code that it shows"""

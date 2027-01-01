@@ -41,7 +41,7 @@ COLOURS = [[10, "#204060"], [30, "#40a040"], [50, "#c08040"]]
 
 def square(level, i, j):
     """A square of the island with the laser's ground in it: heights and kinds"""
-    cell = 1 << level
+    cell = 2.0 ** level
     X, Y = np.meshgrid(X0 + i * 512 * cell + (np.arange(js.SIDE) - js.EDGE) * cell, Y0 + (j + 1) * 512 * cell - (np.arange(js.SIDE) - js.EDGE) * cell)
     h = test_page.ground(X - X0 - 2048, Y - Y0 - 2048)
     kind = np.where(h > 2.1, 3, 1).astype(np.uint8)
@@ -55,34 +55,39 @@ def square(level, i, j):
 
 
 HOUSE = (BOX[0] + 400, BOX[1] + 560, BOX[0] + 440, BOX[1] + 640)       # a house on it, nine metres high
-NINE = 144                                              # (and how its files say nine metres: tools/ground/make.py, STANDS)
+TREE = (BOX[0] + 430, BOX[1] + 560, BOX[0] + 470, BOX[1] + 640)        # and a tree beside it, twelve metres high, that hangs over ten metres of its roof
+NINE, TWELVE = 144, 168                                 # (and how its files say nine metres and twelve: tools/ground/make.py, STANDS)
 
 
-def standing(level, i, j):
-    """What stands on a square: a byte to a cell"""
-    cell = 1 << level
+def standing(level, i, j, what=False):
+    """What stands on a square: a byte to a cell; or what that is: 0 a tree, 1 a building, and a roof under a tree by how high it is"""
+    cell = 2.0 ** level
     X, Y = np.meshgrid(X0 + i * 512 * cell + (np.arange(js.SIDE) - js.EDGE) * cell, Y0 + (j + 1) * 512 * cell - (np.arange(js.SIDE) - js.EDGE) * cell)
-    return np.where((X >= HOUSE[0]) & (X <= HOUSE[2]) & (Y >= HOUSE[1]) & (Y <= HOUSE[3]), NINE, 0).astype(np.uint8)
+    house, tree = ((X >= q[0]) & (X <= q[2]) & (Y >= q[1]) & (Y <= q[3]) for q in (HOUSE, TREE))
+    return (np.where(house, np.where(tree, NINE, 1), 0) if what else np.where(tree, TWELVE, np.where(house, NINE, 0))).astype(np.uint8)
 
 
-def files(more="", house=False):
-    """What the tablet fetches: {name: bytes}; with what stands on it, or only the ground"""
+def files(more="", house=False, apart=True, fine=False):
+    """What the tablet fetches: {name: bytes}; with what stands on it, and what that is, or only the ground; fine: one of its squares every half metre as well"""
     packs = {"2_2.sq": [(0, i, j) for i in (5, 6) for j in (5, 6)] + [(1, i, j) for i in (2, 3) for j in (2, 3)], "top.sq": [(2, 1, 1), (3, 0, 0)]}
+    if fine:
+        packs["fine.sq"] = [(-1, i, j) for i in (10, 11) for j in (12, 13)]
     out = {}
     for name, keys in packs.items():
         at, index, data = 12 + 24 * len(keys), b"", b""
         for key in keys:
             h, kind = square(*key)
-            d = js.pack(h, kind, key[0])
+            d = js.pack(h, kind, max(0, key[0]))
             index += struct.pack("<hhhhffII", *key, 0, float(h.min()), float(h.max()), at + len(data), len(d))
             data += d
         out[name] = b"TROPOSQ1" + struct.pack("<I", len(keys)) + index + data
-        tops = [(k, zlib.compress(b"".join(b"\0" + r.tobytes() for r in standing(*k)), 9)) for k in keys if house and standing(*k).any()]
-        if tops:
-            at = 12 + 24 * len(tops)
-            starts = [at + sum(len(d) for _, d in tops[:n]) for n in range(len(tops))]
-            out[name.replace(".sq", ".up")] = b"TROPOUP1" + struct.pack("<I", len(tops)) + b"".join(
-                struct.pack("<hhhhffII", *k, 0, 0.0, 9.0, a, len(d)) for a, (k, d) in zip(starts, tops)) + b"".join(d for _, d in tops)
+        for what, ending, magic, high in ((False, ".up", b"TROPOUP1", 12.0), (True, ".is", b"TROPOIS1", 0.0)):
+            tops = [(k, zlib.compress(b"".join(b"\0" + r.tobytes() for r in standing(*k, what)), 9)) for k in keys if house and (apart or not what) and standing(*k).any()]
+            if tops:
+                at = 12 + 24 * len(tops)
+                starts = [at + sum(len(d) for _, d in tops[:n]) for n in range(len(tops))]
+                out[name.replace(".sq", ending)] = magic + struct.pack("<I", len(tops)) + b"".join(
+                    struct.pack("<hhhhffII", *k, 0, 0.0, high, a, len(d)) for a, (k, d) in zip(starts, tops)) + b"".join(d for _, d in tops)
     area = {"name": "Made-up Town", "second": "By laser" + more, "place": [BOX[0] + 512, BOX[1] + 512, 1500, 0.3, 0.6, 40], "says": "Laser from a made-up plane",
             "source": ["Made-up Town.", "Nobody measured it."], "credit": "Nobody's", "names": [["The Pool", "", BOX[0] + 700, BOX[1] + 300, "l", 1]], "box": BOX, "colours": COLOURS}
     out["ground.json"] = json.dumps({"areas": [area], "over": {}}).encode()
@@ -206,13 +211,13 @@ class TestGround(unittest.TestCase):
         self.assertEqual({tuple(r[:3]) for r in rows if len(r) == 7 and r[6] == 2}, set(s.tops))
         self.assertEqual(set(s.tops), {(0, 5, 6), (1, 2, 3), (2, 1, 1), (3, 0, 0)})
         high = {tuple(r[:3]): r[4] for r in rows}
-        self.assertAlmostEqual(high[0, 5, 6], s.squares[0, 5, 6][4] + 9, delta=0.01)       # (as high as what stands on it may be)
+        self.assertAlmostEqual(high[0, 5, 6], s.squares[0, 5, 6][4] + 12, delta=0.01)       # (as high as what stands on it may be)
         self.assertAlmostEqual(high[0, 6, 6], s.squares[0, 6, 6][4], delta=0.01)
         a = s.about({"title": "It", "places": [["Here", "", 1, 2, 3000, 0, 0], ["All of it", "", 1, 2, 430000, 0, 0]], "surveys": [[0, 0, 1, 1, "A ship"]]})
         self.assertEqual([p[0] for p in a["places"]], ["Here", "Made-up Town", "All of it"])
         self.assertEqual(a["places"][1][9], 40)
         self.assertEqual(a["surveys"][0], BOX + ["Laser from a made-up plane", 3])
-        self.assertEqual(a["ground"], [{"name": "Made-up Town", "box": BOX, "colours": COLOURS, "above": True}])
+        self.assertEqual(a["ground"], [{"name": "Made-up Town", "box": BOX, "colours": COLOURS, "above": True, "apart": True}])
         self.assertEqual([n[0] for n in s.names([["The Pool", "", 1, 2, "l", 0], ["A Rock", "", 1, 2, "s", 0]])], ["A Rock", "The Pool"])
         self.assertEqual(s.sources([["A ship", "says"]]), [["Made-up Town.", "Nobody measured it. Nobody's."], ["A ship", "says"]])
         self.assertEqual(g.file(s.v, "t/0_5_6.png", None), s.square((0, 5, 6)))
@@ -222,9 +227,10 @@ class TestGround(unittest.TestCase):
             b = s.square(key)
             parts = parts_of(b)
             self.assertIn(b"".join(struct.pack(">I", len(d)) + k + d + struct.pack(">I", zlib.crc32(k + d)) for k, d in parts), b)
-            self.assertEqual(([k for k, _ in parts].count(b"abVe"), parts[-1][0]), (more, b"IEND"))
+            self.assertEqual(([k for k, _ in parts].count(b"abVe"), [k for k, _ in parts].count(b"whAt"), parts[-1][0]), (more, more, b"IEND"))
             self.assertEqual(Image.open(io.BytesIO(b)).size, (js.SIDE, 3 * js.SIDE))
-        self.assertEqual(zlib.decompress([d for k, d in parts_of(s.square((0, 5, 6))) if k == b"abVe"][0]), b"".join(b"\0" + r.tobytes() for r in standing(0, 5, 6)))
+        for name, what in ((b"abVe", False), (b"whAt", True)):
+            self.assertEqual(zlib.decompress([d for k, d in parts_of(s.square((0, 5, 6))) if k == name][0]), b"".join(b"\0" + r.tobytes() for r in standing(0, 5, 6, what)))
         for v, name in ((s.v, "t/1_0_0.png"), (s.v, "spots.json"), ("00000000", "t/0_5_6.png")):
             self.assertIsNone(g.file(v, name, None))
 
@@ -323,7 +329,7 @@ class OnThePage(test_page.Pages):
         x, y = a[:, 0] - BOX[0], a[:, 1] - BOX[1]
         m = 12 << level
         ok = (x > 240 + m) & (y > m) & (x < 1024 - m) & (y < 1024 - m) & (np.hypot(x - 700, y - 300) > 120 + m)
-        ok &= (x < 400 - m) | (x > 440 + m) | (y < 560 - m) | (y > 640 + m)
+        ok &= (x < 400 - m) | (x > 470 + m) | (y < 560 - m) | (y > 640 + m)
         return a[ok], a[np.hypot(x - 700, y - 300) < 120 - m]
 
     def its_island(self, got):
@@ -455,7 +461,7 @@ class OnThePage(test_page.Pages):
         a = np.array(pg.evaluate(NEARER, [[*range(7, 518, 23)], [*range(8, 518, 29)]]), float)
         x, y = a[:, 0] - BOX[0], a[:, 1] - BOX[1]
         self.assertLess(x.max(), 513)           # (only where there are some)
-        ok = (x > 250) & (y > 6) & (x < 506) & (y < 1018) & ((x < 392) | (x > 448) | (y < 552) | (y > 648))
+        ok = (x > 250) & (y > 6) & (x < 506) & (y < 1018) & ((x < 392) | (x > 478) | (y < 552) | (y > 648))
         self.assertGreater(ok.sum(), 200)
         off = np.abs(a[ok][:, 4:] - 1.06 * seen_near(*on_the_web(a[ok])))
         print("the closest photos' colours, at most so many of 255 out: %.1f, nearly all %.1f" % (off.max(), np.percentile(off, 99)))
@@ -475,7 +481,7 @@ class OnThePage(test_page.Pages):
             pg.screenshot(path=os.path.join(os.environ["KEEP"], "ground-near.png"))
         # Its buildings off and on, the photos off and on: painted afresh, and none of it left over
         pg.locator("#open").tap()
-        for what, asks in (("s-above", 1), ("s-above", 1), ("s-photo", 0), ("s-photo", 1)):
+        for what, asks in (("s-houses", 1), ("s-trees", 1), ("s-houses", 1), ("s-trees", 1), ("s-lidar", 1), ("s-lidar", 1), ("s-photo", 0), ("s-photo", 1)):
             pg.locator("label[for=%s]" % what).tap()
             time.sleep(0.5)
             self.until(pg, all_)
@@ -517,9 +523,14 @@ class OnThePage(test_page.Pages):
         self.assertEqual(pg.locator("#place").inner_text(), "A made-up island and Made-up Town")
         pg.locator("#open").tap()
         self.assertFalse(pg.locator("#groundsay").is_visible())
-        self.assertTrue(pg.locator("label[for=s-photo]").is_visible())
+        self.assertEqual([pg.locator("label[for=s-%s]" % k).is_visible() for k in ("photo", "lidar", "houses", "trees")], [True] * 4)
         self.assertFalse(pg.locator("#rise").is_visible())
+        # The places are under a button of their own, and that shuts the other
+        self.assertFalse(pg.locator("#golist").is_visible())
+        pg.locator("#goon").tap()
+        self.assertEqual([pg.locator(q).is_visible() for q in ("#golist", "#panel")], [True, False])
         pg.locator("#golist .line", has_text="Made-up Town").tap()
+        self.assertFalse(pg.locator("#golist").is_visible())
         self.until(pg, "!sea3d.ctl.run && " + STILL)
         c = pg.evaluate("[sea3d.view.cam.x + SCENE.cx, sea3d.view.cam.y + SCENE.cy, sea3d.view.cam.z]")
         self.assertLess(max(abs(a - b) for a, b in zip(c, (BOX[0] + 512, BOX[1] + 512, 80))), 1)
@@ -548,33 +559,59 @@ class OnThePage(test_page.Pages):
             pg.evaluate("dy => { const v = sea3d.view, p = v.project(%f - SCENE.cx, %f + dy - SCENE.cy, %f * v.stretch); return sea3d.tap(p[0], p[1]); }" % (BOX[0] + 700, BOX[1] + 400, FLAT), dy)
             self.assertEqual(" ".join(pg.locator("#card .big").inner_text().split()), text)
             self.assertIn("Laser from a made-up plane", pg.locator("#card").inner_text())
-        # The house on it: as high as it is, however much the ground is stretched, and gone and back again by its switch
-        roof = """() => { const T = sea3d.view.land, t = T.tile(0, ...(k => k)([%d, %d].map((v, i) => Math.floor((v - [SCENE.x, SCENE.y][i]) / 512))));
-          return [t.up ? 1 : 0, t.times, t.high[3] * t.step - t.zero - %f, T.tall(%f, %f), T.at(%f, %f).h]; }""" % (    # (its fourth quarter: the bank is in another)
-            HOUSE[0] + 20, HOUSE[1] + 40, FLAT, HOUSE[0] + 20, HOUSE[1] + 40, HOUSE[0] + 20, HOUSE[1] + 40)
+        # The house on it and the tree beside that: as high as they are, however much the ground is stretched, and gone and back again, each by a switch of its own
+        spots = {"roof": (HOUSE[0] + 15, HOUSE[1] + 40), "over": (HOUSE[2] - 5, HOUSE[1] + 40), "tree": (TREE[2] - 15, HOUSE[1] + 40)}
+        its = """() => { const T = sea3d.view.land, t = T.tile(0, ...[%d, %d].map((v, i) => Math.floor((v - [SCENE.x, SCENE.y][i]) / 512)));
+          return [t.up ? 1 : 0, t.times, t.high[3] * t.step - t.zero - %f, %s.map(q => T.stands(...q)).map(q => q && [q.m, q.tree]), T.at(%f, %f).h]; }""" % (    # (its fourth quarter: the bank is in another)
+            *spots["roof"], FLAT, json.dumps(list(spots.values())), *spots["roof"])
         pg.evaluate(look, [HOUSE[0] + 20, HOUSE[1] + 40, 500, 0.4])
         time.sleep(0.4)
         self.until(pg, STILL)
-        up, times, high, tall, at = pg.evaluate(roof)
-        self.assertEqual((up, times, tall), (1, 0.5, 9))
-        self.assertAlmostEqual(high, 4.5, delta=0.05)       # (half as high, in a picture that is stretched to twice that)
+        up, times, high, what, at = pg.evaluate(its)
+        self.assertEqual((up, times, what), (1, 0.5, [[9, False], [12, True], [12, True]]))
+        self.assertAlmostEqual(high, 6, delta=0.05)         # (half as high, in a picture that is stretched to twice that)
         self.assertAlmostEqual(at, FLAT, delta=0.05)        # (the ground's own height is still what is told)
-        a = pg.evaluate("([x, y]) => { const v = sea3d.view, p = v.project(x - SCENE.cx, y - SCENE.cy, %f * v.stretch); return sea3d.tap(p[0], p[1]); }" % FLAT, [HOUSE[0] + 20, HOUSE[1] + 40])
-        self.assertIn("What stands on it is 9.0 m tall.", pg.locator("#card").inner_text(), a)
+        tap = "([x, y]) => { const v = sea3d.view, p = v.project(x - SCENE.cx, y - SCENE.cy, %f * v.stretch); return sea3d.tap(p[0], p[1]); }" % FLAT
+        for where, text in (("roof", "The building is 9.0 m tall."), ("tree", "The tree is 12.0 m tall.")):
+            pg.evaluate(tap, list(spots[where]))
+            self.assertIn(text, pg.locator("#card").inner_text())
         if os.environ.get("KEEP"):
             pg.screenshot(path=os.path.join(os.environ["KEEP"], "ground-house.png"))
         pg.evaluate("(() => { const s = document.getElementById('stretch'); s.value = 4; s.dispatchEvent(new Event('input')); s.dispatchEvent(new Event('change')); })()")
         self.until(pg, "sea3d.view.land.tiles.filter(t => t.up && t.on && t.used >= sea3d.view.land.frame - 1).every(t => t.times === 0.25) && " + STILL, 20)
-        self.assertAlmostEqual(pg.evaluate(roof)[2], 2.25, delta=0.05)
+        self.assertAlmostEqual(pg.evaluate(its)[2], 3, delta=0.05)
         pg.evaluate("(() => { const s = document.getElementById('stretch'); s.value = 2; s.dispatchEvent(new Event('input')); s.dispatchEvent(new Event('change')); })()")
         pg.locator("#shut").tap()
         pg.locator("#open").tap()
-        self.assertTrue(pg.locator("label[for=s-above]").is_visible())
-        pg.locator("label[for=s-above]").tap()
-        self.until(pg, "sea3d.view.land.tiles.filter(t => t.on && t.used >= sea3d.view.land.frame - 1).every(t => !t.up) && " + STILL, 20)
-        self.assertAlmostEqual(pg.evaluate(roof)[2], 0, delta=0.05)
-        pg.locator("label[for=s-above]").tap()
-        self.until(pg, "sea3d.view.land.tiles.some(t => t.up && t.on) && " + STILL, 20)
+        shown = "sea3d.view.land.tiles.filter(t => t.on && t.laser && t.used >= sea3d.view.land.frame - 1).every(t => t.how.show === (t.tops ? %d : 0)) && " + STILL
+        for what, show, want, high in (("s-trees", 2, [[9, False], [9, False], None], 4.5), ("s-houses", 0, [None, None, None], 0), ("s-trees", 1, [None, [12, True], [12, True]], 6),
+                                       ("s-houses", 3, [[9, False], [12, True], [12, True]], 6)):
+            pg.locator("label[for=%s]" % what).tap()
+            self.until(pg, shown % show, 20)
+            got_ = pg.evaluate(its)
+            self.assertEqual((got_[3], round(got_[2], 1)), (want, high), what)
+            if os.environ.get("KEEP"):
+                pg.screenshot(path=os.path.join(os.environ["KEEP"], "ground-shows-%d.png" % show))
+        # Without the laser's ground: as smooth as the coarsest squares have it (every 8 m on this small map, and every 32 m on the real one), with the house and the tree on it still
+        bank = "(() => { const T = sea3d.view.land; return [T.at(%f, %f).h, T.at(%f, %f).ground, T.stands(%f, %f).m]; })()" % (BOX[0] + 200, BOX[1] + 800, BOX[0] + 200, BOX[1] + 800, *spots["roof"])
+        a = pg.evaluate(bank)
+        self.assertEqual((round(a[0] - FLAT), a[1:]), (10, ["laser", 9]))
+        pg.locator("label[for=s-lidar]").tap()
+        self.until(pg, "sea3d.view.land.tiles.filter(t => t.on && t.laser && t.l < 3 && t.used >= sea3d.view.land.frame - 1).every(t => t.how.plain) && " + STILL, 20)
+        a = pg.evaluate(bank)
+        self.assertEqual(a[1:], ["rough", 9])
+        both = pg.evaluate("p => { const T = sea3d.view.land; return p.map(q => [0, 1, 2].map(l => T.at(...q, l)).filter(r => r && r.cell < 8).map(r => r.h).concat(T.at(...q, 3).h)); }",
+                           [[BOX[0] + x, BOX[1] + y] for x in (170, 185, 200, 230, 300, 560) for y in (700, 723, 800)])
+        self.assertTrue(all(len(q) > 1 for q in both))
+        self.assertLess(max(abs(v - q[-1]) for q in both for v in q), 0.9, both)
+        pg.locator("#open").tap()
+        pg.evaluate(tap, [BOX[0] + 560, BOX[1] + 600])
+        self.assertRegex(" ".join(pg.locator("#card").inner_text().split()), r"^about (39|40|41) m ?above the sea ?Switch LiDAR on, in Layers, for the height as the laser measured it")
+        pg.locator("#shut").tap()
+        pg.locator("#open").tap()
+        pg.locator("label[for=s-lidar]").tap()
+        self.until(pg, "sea3d.view.land.tiles.filter(t => t.on && t.laser && t.used >= sea3d.view.land.frame - 1).every(t => !t.how.plain) && " + STILL, 20)
+        self.assertEqual(round(pg.evaluate(bank)[0] - FLAT), 10)
         pg.locator("#open").tap()
         pg.evaluate(look, [BOX[0] + 700, BOX[1] + 400, 700, 0.2])
         time.sleep(0.4)

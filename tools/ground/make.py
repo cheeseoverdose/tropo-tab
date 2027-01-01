@@ -377,7 +377,7 @@ def coarser(z, k):
     def even(a, axis, at):
         n = a.shape[axis]
         return (np.take(a, np.maximum(at - 1, 0), axis) + 2 * np.take(a, at, axis) + np.take(a, np.minimum(at + 1, n - 1), axis)) / 4
-    out, B = np.empty(((z.shape[0] + 1) // 2, (z.shape[1] + 1) // 2), np.float32), 1024
+    out, B = np.empty(((z.shape[0] + 1) // 2, (z.shape[1] + 1) // 2), np.float32), 256
     cols = np.arange(0, z.shape[1], 2)
     for i in range(0, len(out), B):                             # (so many rows at a time: a large area doesn't fit in the memory many times over)
         first, last = max(2 * i - 1, 0), min(2 * (i + B), z.shape[0])
@@ -575,7 +575,7 @@ def listed(out, commit):
     if not re.fullmatch(r"[0-9a-f]{40}", commit):
         raise SystemExit("the whole number of the commit that has it")
     files = {}
-    for p in sorted(glob.glob(os.path.join(out, "*.sq")) + glob.glob(os.path.join(out, "*.up"))) + [os.path.join(out, "ground.json")]:
+    for p in sorted(p for of in ("sq", "up", "is") for p in glob.glob(os.path.join(out, "*." + of))) + [os.path.join(out, "ground.json")]:
         with open(p, "rb") as f:
             b = f.read()
         files[os.path.basename(p)] = [len(b), hashlib.sha256(b).hexdigest()]

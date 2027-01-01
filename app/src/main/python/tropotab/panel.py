@@ -12,7 +12,7 @@ import threading
 import time
 import traceback
 
-from . import air, boards, cards, detail, door, droid, fields, foretell, ground, jobs, log, own, page, patches, paths, position, proc, screen, serialport, settings, shelf, starfix, tiles, tracks, update, weather, webp, worker
+from . import air, boards, cards, closer, detail, door, droid, fields, foretell, ground, jobs, log, own, page, patches, paths, position, proc, screen, serialport, settings, shelf, starfix, tiles, tracks, update, weather, webp, worker
 
 PORTS = range(8088, 8099)           # the panel's own address on the tablet: the first of these that is free
 OTHERS = 8080                       # ... and on its Wi-Fi, while it is open to other devices
@@ -119,7 +119,7 @@ class Panel:
         self.door = door.Door(paths.DATA)
         self.pages = page.Pages(folder)
         self.updates = update.Updates(self.tablet.about)
-        self.ground = ground.Ground()
+        self.ground, self.closer = ground.Ground(), closer.Closer()
         self.weather, self.fields, self.drop = weather.Weather(), fields.Fields(), foretell.Log(os.path.join(paths.DATA, "weather", "kestrel.db"))
         self.fetching = None
         self.guest = None                   # the second server, while the panel is open to other devices
@@ -161,13 +161,14 @@ class Panel:
         # The biggest maps: in the tablet, or on a memory card of its own. Whoever loads one, it goes where the tablet keeps it; and the aerial photos come as close
         # in as there is room for
         import sea3d_store
-        self.shelf = shelf.Shelf(tp, self.ground, lambda: self.loader.busy() or sea3d_store.busy() or self.ground.busy())
+        self.shelf = shelf.Shelf(tp, self.ground, lambda: self.loader.busy() or sea3d_store.busy() or self.ground.busy() or self.closer.busy(), self.closer)
+        self.closer.away, self.closer.moving, self.ground.finer = lambda: self.shelf.away("closer"), lambda: self.shelf.job["running"], self.closer.finer
         for kind, pack in (("sea", tp.SEA), ("aerial", tp.AERIAL)):
             self._kept(kind, pack)
-        lines, read = tp.AERIAL.lines, tp.AERIAL._read
+        lines, read, tile = tp.AERIAL.lines, tp.AERIAL._read, tp.AERIAL.tile
 
         def _read(now=True):
-            got = read(now)
+            got = self.closer.over(read(now))   # (with a town's from close by, where those are here)
             if got and "whole" not in got:      # (it keeps what it gives out, so once is enough)
                 got.update(cards.reach(got["have"]))
             return got
@@ -183,7 +184,16 @@ class Panel:
             near = " Closer in some places: down to %s." % dot(got["zmax"]) if got["zmax"] > got["whole"] else ""
             return ["Sharp to %s to a dot.%s" % (dot(got["whole"]), near)]
         # (the map builder says of a card that is closer in some places how close, in its own words, which is said here)
-        tp.AERIAL._read, tp.AERIAL.lines = _read, lambda: [re.sub(r" \(to zoom \d+\)$", "", t) for t in lines()] + sharp()
+        def near(*a, **kw):
+            """A tile: the town's from close by before the others"""
+            data = tiles.several(self.closer.folder, [a[:3]])[4:]
+            return ("image/webp" if data[:4] == b"RIFF" else "image/jpeg", data) if data else tile(*a, **kw)
+
+        def whose():
+            v = self.closer.photos() and self.closer.view()
+            return ["%s close up: %s." % (v["name"], v["credits"][0])] if v and v["credits"] else []
+        tp.AERIAL._read, tp.AERIAL.tile = _read, near
+        tp.AERIAL.lines = lambda: [re.sub(r" \(to zoom \d+\)$", "", t) for t in lines()] + sharp() + whose()
         self.loader = cards.Loader({"sea": tp.SEA, "aerial": tp.AERIAL}, self.shelf)
         # The panel asking itself (a camera photo sent on) needs no pass
         ask = tp.inner
@@ -318,7 +328,7 @@ class Panel:
             return r
 
         for name, kind in (("tab.css", "text/css"), ("tab.js", "text/javascript"), ("tab-head.js", "text/javascript"), ("sound.js", "text/javascript"), ("tab-sound.js", "text/javascript"),
-                           ("tab-unit.js", "text/javascript"), ("tab-boards.js", "text/javascript"), ("tab-air.js", "text/javascript"), ("tab-shelf.js", "text/javascript"), ("tab-own.js", "text/javascript"), ("tab-save.js", "text/javascript"),
+                           ("tab-unit.js", "text/javascript"), ("tab-boards.js", "text/javascript"), ("tab-air.js", "text/javascript"), ("tab-shelf.js", "text/javascript"), ("tab-closer.js", "text/javascript"), ("tab-own.js", "text/javascript"), ("tab-save.js", "text/javascript"),
                            ("tab-gps.js", "text/javascript"), ("tab-tracks.js", "text/javascript"), ("tab-weather.js", "text/javascript"), ("tab-rain.js", "text/javascript"), ("rain-worker.js", "text/javascript"), ("tab-kestrel.js", "text/javascript"),
                            ("tab-field.js", "text/javascript"), ("tab-wind.js", "text/javascript"), ("tab-sea.js", "text/javascript"), ("tab-today.js", "text/javascript"),
                            ("sunmoon.js", "text/javascript"), ("bites.js", "text/javascript"), ("tab-fish.js", "text/javascript"), ("tab-front.js", "text/javascript"), ("fish.json", "application/json"),
@@ -437,6 +447,19 @@ class Panel:
                     raise ValueError("op: look, pair, cable, use, forget or set")
             return ok(**self.air.view())
 
+        @app.route("/api/tab/off", methods=["GET", "POST"])
+        def api_tab_off():
+            """The LilyGO radio that is connected switched off, by its cable or by Bluetooth (renew.py). GET: {"can", "t", "state": asked, done or error, "says"}"""
+            now = lambda: tp.bridge_status().get("off") or {"can": False}                                                       # noqa: E731
+            if request.method == "GET":
+                return ok(off=now())
+            if not now()["can"]:
+                raise ValueError("This radio can't be switched off from here")
+            t = time.time()
+            with tp.pkt_lock:
+                tp.pkt().add_cmd("board_off", {"t": t})
+            return ok(t=t)
+
         packs = V["api_maps"]
 
         def api_map_packs():
@@ -459,6 +482,16 @@ class Panel:
                     raise ValueError("op: use or stop")
             return ok(card=self.shelf.view())
 
+        @app.route("/api/tab/closer", methods=["GET", "POST"])
+        def api_tab_closer():
+            """A town from close by, its photos and its ground by laser (closer.py). POST {"op": get, stop or remove}"""
+            if request.method == "POST":
+                op = (request.get_json(force=True) or {}).get("op")
+                if op not in ("get", "stop", "remove"):
+                    raise ValueError("op: get, stop or remove")
+                {"get": self.closer.start, "stop": self.closer.stop, "remove": self.closer.remove}[op]()
+            return ok(closer=self.closer.view())
+
         @app.route("/tab/tiles/<any(sea, aerial):name>")
         def tab_tiles(name):
             """Tiles of the T-Deck's own maps, for the page's worker (web/map-worker.js): ?t=z/x/y,z/x/y,...; without, the sea floor's
@@ -466,7 +499,7 @@ class Panel:
             pack = self.tp.AERIAL if name == "aerial" else self.tp.SEA
             if "t" not in request.args:
                 return ok(colours=tiles.colours(pack) if name == "sea" else None)
-            r = Response(tiles.several(pack.folder, tiles.keys(request.args["t"])), mimetype="application/octet-stream")
+            r = Response(tiles.several([self.closer.folder, pack.folder] if name == "aerial" else pack.folder, tiles.keys(request.args["t"])), mimetype="application/octet-stream")
             r.headers["Cache-Control"] = "no-store"
             return r
 
@@ -640,7 +673,7 @@ class Panel:
         v = {"app": by == "app", "about": self.tablet.about, "now": {k: n[k] for k in (
             "battery", "charging", "battery_c", "free_mb", "may", "bluetooth", "jack", "listen", "uptime")},
             "cables": [{k: c[k] for k in ("name", "chip", "product", "allowed")} for c in n["cables"]],
-            "maps": dict(self.loader.view(), card=self.shelf.view()), "set": settings.all(), "boot": droid.at_boot(), "update": self.updates.view(),
+            "maps": dict(self.loader.view(), card=self.shelf.view(), closer=self.closer.view()), "set": settings.all(), "boot": droid.at_boot(), "update": self.updates.view(),
             "net": {k: self.tablet.network()[k] for k in ("online", "free")}, "own": self.tablet.own(), "kestrel": self.kestrel(), "sun": self.weather.told(),
             "gps": dict(self.position.own_state, live=self.position.tablet(), acc=(self.position.own or {}).get("acc")),
             "others": {"on": others, "addresses": ["http://%s:%d" % (a, OTHERS) for a in n["addresses"]] if others else []}}
@@ -705,6 +738,7 @@ class Panel:
             time.sleep(wait)
             wait = 60
             try:
+                self.closer.go()                        # (what is still to come of it, after the tablet was off or its card out)
                 net = droid.network()
                 if not net["online"] or (last is not None and time.monotonic() - last < 3600):
                     continue
@@ -743,7 +777,7 @@ class Panel:
         import sea3d_store
         return bool(self.tp.sender.busy() or radio_panel.jobs.running() or radio_panel.link.session or self.loader.busy() or self.shelf.job["running"] or
                     self.updates.get["running"] or self.boards.get["running"] or self.fetching or droid.program_wanted("sstv") or sea3d_store.busy() or self.ground.busy() or
-                    self.guest is not None or self.position.busy())
+                    self.closer.busy() or self.guest is not None or self.position.busy())
 
     def tells(self):
         """The app's notification, and what it needs to know to rest or stop"""

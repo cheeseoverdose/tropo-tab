@@ -1,5 +1,6 @@
 # shelf.py - where the biggest maps are kept. They fill the tablet's 16 GB, so they can have a memory card of the tablet's own, one that stays in its slot: the 3D
-# map with the ground by laser in it, the sea-floor map and the aerial photos. They are used straight from there, and nothing of them is on the tablet itself.
+# map with the ground by laser in it, the sea-floor map, the aerial photos and a town's from close by (closer.py). They are used straight from there, and nothing of them is on
+# the tablet itself.
 #
 # On the card they are in the folder that Android gives the app there (Android/data/<the app>/files/maps), which it may write in without asking. tropo-tab.json
 # beside them says that the card is this tablet's, and which maps are on it; the setting "card" says the same on the tablet, so that it knows of a card that is out
@@ -18,8 +19,8 @@ import uuid
 
 from . import cards, droid, paths, settings
 
-KINDS = ("3d", "ground", "sea", "aerial")
-WORDS = {"3d": "3D map", "ground": "Laser-measured ground", "sea": "Sea floor map", "aerial": "Aerial photos"}
+KINDS = ("3d", "ground", "sea", "aerial", "closer")
+WORDS = {"3d": "3D map", "ground": "Laser-measured ground", "sea": "Sea floor map", "aerial": "Aerial photos", "closer": "Hamilton close up"}
 MARK = "tropo-tab.json"
 LEAVE = 64 << 20            # room left on the card
 AWAY = "not-here"           # the folder of a map whose card is out: there is none
@@ -66,9 +67,9 @@ def mark(folder):
 
 
 class Shelf:
-    def __init__(self, tp, ground, busy=lambda: False):
+    def __init__(self, tp, ground, busy=lambda: False, closer=None):
         import sea3d_store
-        self.tp, self.ground, self.sea3d, self.others = tp, ground, sea3d_store, busy
+        self.tp, self.ground, self.sea3d, self.others, self.closer = tp, ground, sea3d_store, busy, closer
         self.inside = {k: os.path.join(paths.DATA, "maps", k) for k in KINDS}
         self.lock = threading.RLock()
         self.job = {"running": False, "done": 0, "total": 0, "error": None, "doing": None}
@@ -122,6 +123,8 @@ class Shelf:
             if at != self.at:
                 self.at = at
                 self.sea3d.ROOT, self.ground.folder = at["3d"], at["ground"]
+                if self.closer:
+                    self.closer.folder = at["closer"]
                 self.tp.SEA.folder, self.tp.AERIAL.folder = at["sea"], at["aerial"]
         if self.mine and not self.job["running"] and self.job["error"] is None and any(k not in want["kinds"] for k in KINDS):
             self.start()                            # (it was cut short: the tablet was off, or the card out)

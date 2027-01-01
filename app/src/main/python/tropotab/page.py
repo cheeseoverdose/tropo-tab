@@ -9,6 +9,28 @@ from . import paths
 
 # (what it says on the Pi, what it says here), by file: each must be there (tests/test_words.py), so that an update of Tropo
 # Pi that says it another way is noticed. They go before the general rule (words()).
+# What the 3D map's Layers has on top: each thing that lies on the map, in the place where it lies
+LAYERS = """      <label class="rng" for="stretch"><span>Height and depth stretch <output id="stretchv">2×</output></span>
+        <input type="range" id="stretch" min="1" max="5" step="0.5" value="2"></label>
+      <h2>Land</h2>
+      <label class="sw" for="s-photo">Aerial photos<input type="checkbox" id="s-photo" checked></label>
+      <label class="sw" for="s-lidar"><span>LiDAR<small>The ground by laser, every bank and kerb</small></span><input type="checkbox" id="s-lidar" checked></label>
+      <label class="sw" for="s-houses">Buildings<input type="checkbox" id="s-houses" checked></label>
+      <label class="sw" for="s-trees">Trees<input type="checkbox" id="s-trees" checked></label>
+      <label class="sw" for="s-real">Real colours<input type="checkbox" id="s-real" checked></label>
+      <div id="rise" hidden></div>
+      <p id="groundsay" hidden></p>
+      <h2>Sea floor</h2>
+      <label class="sw" for="s-bed">Colours<input type="checkbox" id="s-bed" checked></label>
+      <label class="sw" for="s-shade">Shading<input type="checkbox" id="s-shade" checked></label>
+      <label class="sw" for="s-lines">Depth lines<input type="checkbox" id="s-lines" checked></label>
+      <label class="sw" for="s-spots">Spot depths<input type="checkbox" id="s-spots" checked></label>
+      <label class="sw" for="s-water">Water surface<input type="checkbox" id="s-water"></label>
+      <h2>On the map</h2>
+      <label class="sw" for="s-names">Names<input type="checkbox" id="s-names" checked></label>
+      <label class="sw" for="s-places">My points<input type="checkbox" id="s-places" checked></label>
+      <label class="sw" for="s-reserve">No-fishing area<input type="checkbox" id="s-reserve" checked></label>
+"""
 SAYS = {
     "panel.html": [
         ("<title>Tropo Pi</title>", "<title>Tropo Tab</title>"),
@@ -106,11 +128,13 @@ SAYS = {
          '  "Bay of Plenty and Hauraki Gulf grids: content provided by NIWA, for your own use and not for sale, under its Open Data Licence BY-NN-NC-SA 1.0. Round Slipper Island and the Aldermen: satellite photos (contains modified Copernicus Sentinel data 2017 to 2026). Further out: GMRT, CC BY 4.0. " +\n'
          '  "Depths count from about the lowest tide. <b>Not to be used for navigation.</b></p>" +\n'
          '  "<p>Crown Copyright: Department of Conservation'),
+        ("    const nice = [5, 10, 20,", "    const nice = [1, 2, 5, 10, 20,"),
         # The names of rivers, roads and lakes, after the towns', the peaks' and the huts' (web/map-worker.js, along())
         ("    place();\n    // The spot heights where theirs fit:", "    place();\n    if (this.more) this.more(free, placed, width);\n    // The spot heights where theirs fit:"),
-        # How close it goes: on the photos two steps closer than the rest, which makes the closest there are larger. And two fingers that want it closer than that no longer push it aside
+        # How close it goes: on the photos two steps closer than the rest, which makes the closest there are larger, and four where there are some of 6 cm to a dot (closer.py).
+        # And two fingers that want it closer than that no longer push it aside
         ("  moved() {\n    const v = this.view;\n    v.r = Math.min(Math.max(v.r, RES0), RES0 * Math.pow(2, ZMAX));",
-         "  least() { return this.pack === AERIAL ? RES0 / 4 : RES0; }\n  moved() {\n    const v = this.view;\n    v.r = Math.min(Math.max(v.r, this.least()), RES0 * Math.pow(2, ZMAX));"),
+         "  least() { return this.pack === AERIAL ? RES0 / (AERIAL.info && AERIAL.info.zmax > 19 ? 16 : 4) : RES0; }\n  moved() {\n    const v = this.view;\n    v.r = Math.min(Math.max(v.r, this.least()), RES0 * Math.pow(2, ZMAX));"),
         ("    v.r = Math.min(Math.max(v.r * k, RES0), RES0 * Math.pow(2, ZMAX));", "    v.r = Math.min(Math.max(v.r * k, this.least()), RES0 * Math.pow(2, ZMAX));"),
         ("          v.r *= k;\n", "          v.r = Math.min(Math.max(v.r * k, this.least()), RES0 * Math.pow(2, ZMAX));\n"),
         ("    this.drawLayers();\n    this.flush();\n  }\n  // A layer picked", "    this.view.r = Math.max(this.view.r, this.least());\n    this.drawLayers();\n    this.flush();\n  }\n  // A layer picked"),
@@ -122,13 +146,30 @@ SAYS = {
         ("3D sea floor - Tropo Pi", "3D map - Tropo Tab"),
         ("<h1>3D sea floor<small", "<h1>3D map<small"),
         ('aria-label="3D map of the sea floor. Arrow keys', 'aria-label="3D map of the sea floor and the land. Arrow keys'),
-        ('Depth stretch <output', 'Height and depth stretch <output'),
         ('Stretching the depth only changes the picture', 'Stretching only changes the picture'),
-        ('Island in real colours<input', 'Land in real colours<input'),
-        ('<label class="sw" for="s-water">', '<label class="sw" for="s-above">Buildings and trees<input type="checkbox" id="s-above" checked></label>\n      '
-         '<label class="sw" for="s-photo">Aerial photos on land<input type="checkbox" id="s-photo" checked></label>\n      <div id="rise" hidden></div>\n      '
-         '<label class="sw" for="s-water">'),
-        ('<div id="go" hidden><h2>Go to</h2><div id="golist" class="places"></div>', '<div id="go" hidden><h2>Go to</h2><div id="golist" class="places"></div><p id="groundsay" hidden></p>'),
+        # Layers is what lies on the map, one group after another; and where to go to is under a button of its own, Places
+        ('''      <div id="go" hidden><h2>Go to</h2><div id="golist" class="places"></div>
+        <h2 id="wreckhead" hidden>Wrecks</h2><div id="wrecklist" class="places"></div></div>
+      <label class="rng" for="stretch"><span>Depth stretch <output id="stretchv">2×</output></span>
+        <input type="range" id="stretch" min="1" max="5" step="0.5" value="2"></label>
+      <label class="sw" for="s-bed">Seabed colours<input type="checkbox" id="s-bed" checked></label>
+      <label class="sw" for="s-shade">Seabed shading<input type="checkbox" id="s-shade" checked></label>
+      <label class="sw" for="s-lines">Depth lines<input type="checkbox" id="s-lines" checked></label>
+      <label class="sw" for="s-spots">Spot depths<input type="checkbox" id="s-spots" checked></label>
+      <label class="sw" for="s-names">Names<input type="checkbox" id="s-names" checked></label>
+      <label class="sw" for="s-places">My points<input type="checkbox" id="s-places" checked></label>
+      <label class="sw" for="s-reserve">No-fishing area<input type="checkbox" id="s-reserve" checked></label>
+      <label class="sw" for="s-real">Island in real colours<input type="checkbox" id="s-real" checked></label>
+      <label class="sw" for="s-water">Water surface<input type="checkbox" id="s-water"></label>
+''', LAYERS),
+        ('    <button id="mineon" class="glass" aria-expanded="false" aria-controls="mine">', '''    <button id="goon" class="glass" aria-expanded="false" aria-controls="go"><svg viewBox="0 0 24 24">
+      <path d="M12 3v18M12 4.500h6.500l2.200 2.700-2.200 2.700H12M12 10.800H5.500l-2.200 2.700 2.200 2.700H12M9 21h6"/></svg>Places</button>
+    <button id="mineon" class="glass" aria-expanded="false" aria-controls="mine">'''),
+        ('    <div id="mine" class="glass sheet" hidden>\n', '''    <div id="go" class="glass sheet" hidden>
+      <div id="golist" class="places"></div>
+      <h2 id="wreckhead" hidden>Wrecks</h2><div id="wrecklist" class="places"></div>
+    </div>
+    <div id="mine" class="glass sheet" hidden>\n'''),
         ("Depths and land: LINZ (CC BY 4.0).", "Depths, land and aerial photos: LINZ (CC BY 4.0)."),
         ("<h2>Where the depths come from</h2>", "<h2>Where the depths and heights come from</h2>"),
         ('content="Tropo Pi"', 'content="Tropo Tab"'),
@@ -157,9 +198,9 @@ SAYS = {
     ],
     "sea3d/app.js": [
         # The tracks' own sheet, open or shut like the other two; and no line behind you while you go nowhere: a GPS that sits still draws a scribble
-        ('for (const e of [$("panel"), $("mine")])', 'for (const e of [$("panel"), $("mine"), $("trks")])'),
-        ('["open", "mineon", "panel", "mine", "card"]', '["open", "mineon", "trkon", "panel", "mine", "trks", "card"]'),
-        ('if (!$("panel").hidden || !$("mine").hidden) {', 'if (!$("panel").hidden || !$("mine").hidden || !$("trks").hidden) {'),
+        ('for (const e of [$("panel"), $("mine")])', 'for (const e of [$("panel"), $("go"), $("mine"), $("trks")])'),
+        ('["open", "mineon", "panel", "mine", "card"]', '["open", "goon", "mineon", "trkon", "panel", "go", "mine", "trks", "card"]'),
+        ('if (!$("panel").hidden || !$("mine").hidden) {', 'if ([$("panel"), $("go"), $("mine"), $("trks")].some(e => !e.hidden)) {'),
         ("  const panel = on => {\n", "\n".join([
             "  const trails = on => {",
             '    $("trks").hidden = !on;',
@@ -168,13 +209,23 @@ SAYS = {
             "    labels.when = 0;",
             "    dirty();",
             "  };",
+            "  const spots = on => {",
+            '    $("go").hidden = !on;',
+            '    $("goon").setAttribute("aria-expanded", String(on));',
+            "    labels.when = 0;",
+            "    dirty();",
+            "  };",
             "  const panel = on => {",
-            "    trails(false);\n"])),
+            "    trails(false);\n    spots(false);\n"])),
         ("    if (on && wake) wake.load(); // (today's may have grown)\n", ""),
         ('    $("in").addEventListener("click", () => ctl.zoom(0.55));', "\n".join([
             '    $("trkon").addEventListener("click", () => {',
             '      const on = $("trks").hidden;',
             "      Places.panel(false);\n      panel(false);\n      trails(on);",
+            "    });",
+            '    $("goon").addEventListener("click", () => {',
+            '      const on = $("go").hidden;',
+            "      Places.panel(false);\n      panel(false);\n      spots(on);",
             "    });",
             '    $("in").addEventListener("click", () => ctl.zoom(0.55));'])),
         ('if (fresh && radio.live && wake && mode !== "trip" && onMap(f)) wake.at(f.x, f.y, false);', 'if (fresh && radio.live && !f.stays && wake && mode !== "trip" && onMap(f)) wake.at(f.x, f.y, false);'),
@@ -219,14 +270,17 @@ SAYS = {
         ("    sites = about.places || [];", '    sites = [["Whitianga", "Mercury Bay", 387600, 5926200, 15000, 0.35, 0.86],\n      '
          '...(about.places || []).filter(p => p[0] !== "Whitianga")];'),
         # The ground by laser, and what lies on it (web/sea3d-ground.js). A place can say how high the ground is that is looked at; and at home, on land, the map doesn't go to you by itself
-        ("water: false, real: true }, kept.show);", "water: false, real: true, photo: true, above: true }, kept.show);"),
-        ('for (const k of ["lines", "reserve", "water", "real"]) view.show[k] = show[k];', 'for (const k of ["lines", "reserve", "water", "real", "photo", "above"]) view.show[k] = show[k];'),
-        ('"places", "reserve", "water", "real"]) {', '"places", "reserve", "water", "real", "photo", "above"]) {'),
+        ("water: false, real: true }, kept.show);", "water: false, real: true, photo: true, lidar: true, houses: true, trees: true }, (kept.show || {}).above === false ? { houses: false, trees: false } : {}, kept.show);\n  delete show.above;"),
+        ('for (const k of ["lines", "reserve", "water", "real"]) view.show[k] = show[k];', 'for (const k of ["lines", "reserve", "water", "real", "photo", "lidar", "houses", "trees"]) view.show[k] = show[k];'),
+        ('"places", "reserve", "water", "real"]) {', '"places", "reserve", "water", "real", "photo", "lidar", "houses", "trees"]) {'),
+        # (the places are always there to be opened: their button is hidden where there are none)
+        ('    $("go").hidden = sites.length < 2;\n', '    $("goon").hidden = sites.length < 2;\n'),
         ("z: -60, dist, yaw: p[5], tilt: p[6] };", "z: p[9] === undefined ? -60 : p[9], dist, yaw: p[5], tilt: p[6] };"),
         ("const away = r => !r || unknown(r.kind)", "const away = r => !r || !!r.ground || unknown(r.kind)"),
-        ('else if (r.h > HIGH_WATER) parts.push(big(height, "above the sea"));', 'else if (r.h > HIGH_WATER) {\n      const tall = r.ground ? view.land.tall(x + SCENE.cx, y + SCENE.cy) : 0;\n      '
-         'parts.push(big(height, r.ground === "water" ? "the water here, above the sea" : tall ? "the ground here, above the sea" : "above the sea"));\n      '
-         'if (tall) parts.push(el("p", "What stands on it is " + m1(tall) + " m tall."));\n    }'),
+        ('else if (r.h > HIGH_WATER) parts.push(big(height, "above the sea"));', 'else if (r.h > HIGH_WATER) {\n      const on = r.ground ? view.land.stands(x + SCENE.cx, y + SCENE.cy) : null, rough = r.ground === "rough";\n      '
+         'parts.push(big(rough ? "about " + Math.round(r.h) + " m" : height, r.ground === "water" ? "the water here, above the sea" : on ? "the ground here, above the sea" : "above the sea"));\n      '
+         'if (on) parts.push(el("p", (on.tree === null ? "What stands on it" : on.tree ? "The tree" : "The building") + " is " + m1(on.m) + " m tall."));\n      '
+         'if (rough) parts.push(el("p", "Switch LiDAR on, in Layers, for the height as the laser measured it."));\n    }'),
         ('    labels = new Labels($("ink"), view);', '    labels = new Labels($("ink"), view);\n    Ground.start({ view, about, its, show, el, api, dirty });'),
         ("        return j.map;", "        return { ...j.map, ground: j.ground };"),
         ('$("place").textContent = its.title || "";', '$("place").textContent = [its.title, ...(its.v.includes("-") && its.ground ? its.ground.names : [])].filter(Boolean).join(" and ");'),
@@ -240,7 +294,7 @@ SAYS = {
 DIFFS = {"panel.html": "panel.diff"}
 SEVERAL = re.compile(r"\b(the|The|this|This) Pi\b(?!-)")
 HEAD = '<link rel="stylesheet" href="/tab.css">\n<script src="/tab-head.js"></script>\n<script src="/sound.js"></script>\n'
-TAIL = '<script src="/tab.js"></script>\n<script src="/tides.js"></script>\n<script src="/sunmoon.js"></script>\n<script src="/bites.js"></script>\n<script src="/tab-weather.js"></script>\n<script src="/tab-rain.js"></script>\n<script src="/tab-field.js"></script>\n<script src="/tab-wind.js"></script>\n<script src="/tab-sea.js"></script>\n<script src="/tab-today.js"></script>\n<script src="/tab-fish.js"></script>\n<script src="/tab-front.js"></script>\n<script src="/tab-kestrel.js"></script>\n<script src="/starfix.js"></script>\n<script src="/tab-star.js"></script>\n<script src="/tab-screen.js"></script>\n<script src="/tab-gps.js"></script>\n<script src="/tab-tracks.js"></script>\n<script src="/tab-unit.js"></script>\n<script src="/tab-boards.js"></script>\n<script src="/tab-air.js"></script>\n<script src="/tab-shelf.js"></script>\n<script src="/tab-own.js"></script>\n<script src="/tab-sound.js"></script>\n'
+TAIL = '<script src="/tab.js"></script>\n<script src="/tides.js"></script>\n<script src="/sunmoon.js"></script>\n<script src="/bites.js"></script>\n<script src="/tab-weather.js"></script>\n<script src="/tab-rain.js"></script>\n<script src="/tab-field.js"></script>\n<script src="/tab-wind.js"></script>\n<script src="/tab-sea.js"></script>\n<script src="/tab-today.js"></script>\n<script src="/tab-fish.js"></script>\n<script src="/tab-front.js"></script>\n<script src="/tab-kestrel.js"></script>\n<script src="/starfix.js"></script>\n<script src="/tab-star.js"></script>\n<script src="/tab-screen.js"></script>\n<script src="/tab-gps.js"></script>\n<script src="/tab-tracks.js"></script>\n<script src="/tab-unit.js"></script>\n<script src="/tab-boards.js"></script>\n<script src="/tab-air.js"></script>\n<script src="/tab-shelf.js"></script>\n<script src="/tab-closer.js"></script>\n<script src="/tab-own.js"></script>\n<script src="/tab-sound.js"></script>\n'
 
 
 def words(text):

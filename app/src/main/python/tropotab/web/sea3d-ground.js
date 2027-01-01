@@ -6,8 +6,9 @@
 // square go side by side into one picture on the graphics chip, and from that onto the square through a net of 16 x 16 pieces, whose corners are worked out
 // exactly: none of a photo is as much as a twentieth of a cell out.
 //
-// The finest squares have a cell, and so a dot of their picture, every metre. Where the tablet has closer photos than that (on a memory card of its own: half a
-// metre a dot, in Hamilton) a quarter of such a square gets a picture of its own when it is close enough for it to show: as many dots on a quarter of the ground.
+// The finest squares have a cell, and so a dot of their picture, every metre or half metre. Where the tablet has closer photos than that (on a memory card of its own: 6 cm
+// to a dot, in Hamilton) a part of such a square gets a picture of its own when it is close enough for it to show: a quarter of it, a quarter of that and once more, each
+// of as many dots as the whole square's.
 "use strict";
 const LASER = 253, WATERS = 255; // what a cell of it is: ground, or water
 class Air {
@@ -62,9 +63,9 @@ class Air {
     }
     return null;
   }
-  // A quarter of a square (1 for its east, 2 for its south) as if it were a square of its own, its cells half as wide; and which tiles that needs, or null
-  // where there are none that are closer than what the square itself is painted with
-  static quarter(t, q) { return { x: t.x + (q & 1) * t.side / 2, y: t.y + (q < 2 ? t.side / 2 : 0), side: t.side / 2, cell: t.cell / 2 }; }
+  // A part of a square, by its column and its row from the north, 2^n of them each way, as if it were a square of its own, its cells as much narrower; and whether there are
+  // photos that are fine enough for it, and not only what the square itself is painted with
+  static part(t, n, a, b) { const k = 1 << n, side = t.side / k; return { x: t.x + a * side, y: t.y + t.side - (b + 1) * side, side, cell: t.cell / k }; }
   closer(f, areas) {
     const p = this.plan(f, areas);
     return !!p && p.best;
@@ -168,7 +169,7 @@ void main() {
   // The ground's colours in the program that a square is painted by (shaders.js, ground()): the photo, or a colour by its height, or with the land not in its
   // real colours the plain grey of its shape; and the light on it, which brings out what a photo hasn't: every kerb, bank and drain
   static RISES = 9;
-  static WORDS = `uniform sampler2D uAir; uniform float uAirOn; uniform vec4 uRise[${Air.RISES}]; uniform vec3 uPool;
+  static WORDS = `uniform sampler2D uAir; uniform float uAirOn, uLaser; uniform vec4 uRise[${Air.RISES}]; uniform vec3 uPool;
 vec3 rise(float h) {
   vec3 c = uRise[0].rgb;
   for (int k = 1; k < ${Air.RISES}; k++) c = mix(c, uRise[k].rgb, clamp((h - uRise[k - 1].a) / max(uRise[k].a - uRise[k - 1].a, 0.01), 0.0, 1.0));
@@ -176,12 +177,13 @@ vec3 rise(float h) {
 }
 `;
   static BRANCH = `  } else if (kind == ${LASER}u || kind == ${WATERS}u) {
-    float sun = min(lit, 1.75), on_ = BUSH(0,0) * 63.75;       // (how high what stands there is over the ground, in the picture)
+    float sun = min(lit, 1.75), code = floor(texelFetch(uL, ivec2(vT + 0.5), 0).a * 255.0 + 0.5), on_ = floor(code * 0.5) * 0.5; // (how high what stands there is over the ground, in the picture)
     if (uAirOn > 0.5) c = texelFetch(uAir, ivec2(gl_FragCoord.xy), 0).rgb * 1.06 * clamp(0.32 + 0.68 * sun + 0.30 * crest, 0.2, 1.6);
     else {
-      bool pool = kind == ${WATERS}u && on_ < 0.3;
-      float roof = smoothstep(0.2, 0.9, on_);                   // (paler than the ground, and not so bright in the sun that a tree is all white)
-      c = pool ? uPool : uReal > 0.5 ? mix(rise(h - on_), vec3(0.82, 0.83, 0.79), 0.55 * roof) : vec3(0.60, 0.60, 0.58);
+      bool pool = kind == ${WATERS}u && on_ < 0.3, tree = mod(code, 2.0) > 0.5;
+      float roof = smoothstep(0.2, 0.9, on_);                   // (a building is paler than the ground, and not so bright in the sun that it is all white; a tree is green)
+      vec3 land = uLaser > 0.5 ? rise(h - on_) : vec3(0.36, 0.42, 0.25);
+      c = pool ? uPool : uReal > 0.5 ? mix(land, tree ? vec3(0.27, 0.44, 0.22) : vec3(0.82, 0.83, 0.79), (tree ? 0.85 : 0.6) * roof) : vec3(0.60, 0.60, 0.58);
       if (!pool) c *= clamp(0.34 + 0.66 * sun + 0.22 * crest, 0.12, 1.5 - 0.3 * roof);
     }
     c *= uRealGain;
@@ -197,17 +199,19 @@ vec3 rise(float h) {
   }
 }
 
-// What the page has of it, in Layers: how the fetch of it goes while it isn't here; the switch for the photos, where there is ground for them to lie on; and
-// what the colours are that show without them
+// What the page has of it, in Layers: how the fetch of it goes while it isn't here; the switches for the photos, the laser's ground, the buildings and the trees, where there
+// are those; and what the colours are that show without the photos
 const Ground = {
   start({ view, about, its, show, el, api, dirty }) {
     const $ = id => document.getElementById(id), T = view.land, areas = T.areas = about.ground || [], row = $("s-photo").parentNode, rise = $("rise"), says = $("groundsay");
     const air = T.air || (T.air = new Air());
-    row.hidden = !areas.length;
+    row.hidden = $("s-lidar").parentNode.hidden = !areas.length;
     // Buildings and trees, where the survey has them. They are as high as they are: while the ground is being stretched they go with it, and are put right when
-    // the finger is off the slider
-    const tops = $("s-above").parentNode, slide = $("stretch");
-    tops.hidden = !areas.some(a => a.above);
+    // the finger is off the slider. One switch is for both where nobody knows which is which
+    const slide = $("stretch"), apart = T.apart = areas.some(a => a.apart), tops = areas.some(a => a.above), houses = $("s-houses").parentNode;
+    houses.hidden = !tops;
+    $("s-trees").parentNode.hidden = !apart;
+    if (tops && !apart) houses.firstChild.data = "Buildings and trees";
     for (const [on, now] of [["pointerdown", true], ["pointerup", false], ["pointercancel", false], ["change", false]]) {
       slide.addEventListener(on, () => { view.steady = now ? view.stretch : 0; dirty(); });
     }
@@ -215,7 +219,7 @@ const Ground = {
       const none = air.known && !air.info, own = none || !show.photo;
       $("s-photo").disabled = none;
       row.title = none ? "There are no aerial photos on the tablet yet: load them under GPS, Aerial photos" : "";
-      rise.hidden = !areas.length || !own || !show.real;
+      rise.hidden = !areas.length || !own || !show.real || show.lidar === false;
       if (rise.hidden || rise.firstChild) return;
       const c = areas[0].colours, lo = c[0][0], hi = c[c.length - 1][0], bar = el("i"), nums = el("div");
       bar.style.background = "linear-gradient(90deg, " + c.map(([h, k]) => k + " " + Math.round(100 * (h - lo) / (hi - lo)) + "%").join(", ") + ")";
@@ -223,7 +227,7 @@ const Ground = {
       rise.append(el("p", "How high the ground is in " + areas.map(a => a.name).join(", ") + ", in metres"), bar, nums);
     };
     const read = () => (areas.length ? air.read() : Promise.resolve()).then(() => { look(); dirty(); });
-    for (const k of ["s-photo", "s-real"]) $(k).addEventListener("change", () => setTimeout(look)); // (once the page itself has taken it)
+    for (const k of ["s-photo", "s-real", "s-lidar"]) $(k).addEventListener("change", () => setTimeout(look)); // (once the page itself has taken it)
     document.addEventListener("visibilitychange", () => { if (!document.hidden) read(); }); // (photos may have been loaded meanwhile)
     read();
     // It comes by itself, on Wi-Fi: how far it is, while the list is open

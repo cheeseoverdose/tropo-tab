@@ -7,9 +7,10 @@
 //   - the ground's shape is worked out beforehand (sea3d-reader.js), and drawn in quarters of a square: some fifty pieces to
 //     a picture instead of two hundred;
 //   - while it moves there are names on it and no depth numbers, and what of them shows is looked at three times a second.
-//   - what the laser measured on land, every metre, is painted with the aerial photos over it (sea3d-ground.js), and the
+//   - what the laser measured on land, every metre or half metre, is painted with the aerial photos over it (sea3d-ground.js), and the
 //     buildings and trees that stand there are put on that ground as a square is read: as high as they are, however much the
-//     ground's own ups and downs are stretched.
+//     ground's own ups and downs are stretched. Each of those four can be left out: the laser's own ground too, and then it is as
+//     smooth there as the map is round it.
 // Everything else is the Pi's page: the same map, names, places, tracks and fingers. (Its classes are taken over here,
 // before app.js makes any of them.)
 "use strict";
@@ -136,13 +137,21 @@ ${lines ? `  h += uBase;
   const speed = { of: 0, own: 0, pieces: 0, fine: 1, read: 0 };
 
   // --- The squares --------------------------------------------------------------------------------------------------
+  // The level whose squares stand in for the ground where the laser's isn't to show: 32 m to a cell, as coarse as the map's rough land is
+  const WIDE = () => Math.min(5, LEVELS - 1);
   Reader = class extends Reader {
-    // (times: how many times as high as they are the buildings and trees are put on it, 0 for none. The picture is stretched after)
+    // How a square is to be read just now: times: how many times as high as they are its buildings and trees are put on it, 0 for none (the picture is stretched
+    // after); show: which of them, 1 the trees, 2 the buildings, 3 both; plain: without what the laser measured
+    how(t) {
+      const show = this.old || !t.tops ? 0 : this.show || 0;
+      return { times: show ? this.times || 0 : 0, show, plain: !this.old && !!this.plain && !!t.laser && t.l < WIDE() };
+    }
+    static same(a, b) { return !!a && a.times === b.times && a.show === b.show && a.plain === b.plain; }
     async read(buf, t) {
-      const times = this.old || !t.tops ? 0 : this.times || 0;
-      const r = this.old ? await super.read(buf, t) : await this.ask({ buf, level: t.l, step: t.step, zero: t.zero, times }, [buf]);
+      const how = this.how(t), plain = how.plain && this.round ? this.round(t) : null;
+      const r = this.old ? await super.read(buf, t) : await this.ask({ buf, level: t.l, step: t.step, zero: t.zero, times: how.times, show: how.show, plain }, [buf]);
       if (r.took) speed.read = speed.read ? speed.read * 0.9 + r.took * 0.1 : r.took;
-      return Object.assign(r.mesh ? r : SquareLight.light(r, t.l, t.step, t.zero), { times }); // (a browser too old for the workers)
+      return Object.assign(r.mesh ? r : SquareLight.light(r, t.l, t.step, t.zero), { how, times: how.times }); // (a browser too old for the workers)
     }
     ask(m, files = []) {
       return new Promise((ok, no) => {
@@ -157,13 +166,17 @@ ${lines ? `  h += uBase;
         const even = SquareReader.even(t.h, t.k, t.l, t.step, t.zero);
         return Promise.resolve({ even, lean: SquareReader.leans(t.h, t.k, t.l, t.step) });
       }
-      return this.ask({ again: true, h: t.h, k: t.k, up: t.up, level: t.l, step: t.step, zero: t.zero, times: t.times });
+      return this.ask({ again: true, h: t.h, k: t.k, up: t.up, trees: t.trees, level: t.l, step: t.step, zero: t.zero, times: t.times });
     }
   };
 
   // A square on the graphics chip (t.on): {picture, tall: its heights, corners: of its meshes, ways: how each is read, as:
-  // what it is painted as}. And close up, a square of 1 m with closer photos on it: t.near, for each of its quarters what closer() says
-  const NEAR = 20, CLOSE = 1.5; // so many of those pictures at once; from so many dots to a metre on
+  // what it is painted as}. And close up, where there are closer photos than its own picture can show, parts of it have a picture of their own, as large as the whole
+  // square's: a quarter of it, a quarter of that, and once more, which is a 64th (t.near: what closer() says of each)
+  const NEAR = 34, CLOSE = 1.5; // so many of those pictures at once; and each where a dot of the one before it would be as many of the screen's
+  const DEEPEST = 3, PARTS = 1 << (DEEPEST - 1); // how many times a square is halved for them; and so how many such parts to a side of a quarter
+  // A quarter's 16 parts in the order that its meshes have them in, each four of them together (Morton's): which column and row each is
+  const ORDER = Array.from({ length: PARTS * PARTS }, (_, i) => [i & 1 | i >> 1 & 2, i >> 1 & 1 | i >> 2 & 2]);
   Terrain = class extends Terrain {
     constructor(gl, url, onChange) {
       super(gl, url, onChange);
@@ -173,69 +186,111 @@ ${lines ? `  h += uBase;
       this.job = null; // the one that is being painted: {t, at: how far it has got}
       this.asking = 0;
       this.room = 0; // how many more squares it could have here before it lets the oldest go (tidy())
-      this.close = []; // the quarters that this picture would show twice as fine if they were painted
+      this.close = []; // the parts of squares that this picture would show finer if they were painted
       this.nears = []; // ... and those that are
       this.asks = 0; // how many of them this picture has use for
-      this.held = new Set(); // squares whose heights are here once more, for their quarters to be painted from
+      this.held = new Set(); // squares whose heights are here once more, for parts of them to be painted from
       this.as = "";
       this.air = new Air();
       this.areas = []; // where the laser's ground is (about.json: ground)
       this.over = ""; // which photos lie on it: "" for none
+      this.mine = ""; // ... and what else its colours go by
+      this.apart = false; // whether its trees are told from its buildings
       this.asked = 0;
       this.renew = 0; // squares that are being read once more
+      this.first = 0; // the finest level there is: -1 where some of it is every half metre
+      this.grid[-1] = { i: 0, j: 0, w: 0, h: 0, t: [] };
+      this.reader.round = t => this.round(t);
     }
-    // (a row with a 1 at its end is a square of the laser's ground. Where that has squares of 1 m they are drawn as well)
+    // (a row with a 1 at its end is a square of the laser's ground. Where that has squares of 1 m they are drawn as well, and those of half a metre, which are level -1)
     index(rows) {
-      super.index(rows);
+      const fine = rows.filter(r => r[0] < 0);
+      super.index(fine.length ? rows.filter(r => r[0] >= 0) : rows);
+      if (fine.length) {
+        const g = this.grid[-1], cell = 0.5, side = CELLS * cell, from = Math.floor(FROM_ / side), most = k => fine.reduce((a, r) => Math.max(a, r[k]), -Infinity), least = k => fine.reduce((a, r) => Math.min(a, r[k]), Infinity);
+        Object.assign(g, { i: least(1) + from, j: least(2) + from, w: most(1) - least(1) + 1, h: most(2) - least(2) + 1 });
+        g.t = new Array(g.w * g.h).fill(null);
+        for (const [l, ni, nj, lo, hi] of fine) {
+          const i = ni + from, j = nj + from;
+          const t = { key: l + "_" + ni + "_" + nj, l, i, j, cell, side, x: SCENE.x + i * side, y: SCENE.y + j * side, lo, hi, step: STEP[0], zero: OFFSET[0], h: null, k: null, used: 0 };
+          this.tiles.push(t);
+          g.t[(j - g.j) * g.w + i - g.i] = t;
+        }
+        this.first = -1;
+        this.size = this.tiles.length;
+      }
       this.laser = 0;
       for (const [l, i, j, , , , laser] of rows) {
         if (!laser) continue;
-        const t = this.tile(l, i + nameShift(l), j + nameShift(l)), over = l ? null : this.tile(1, t.i >> 1, t.j >> 1);
+        const from = l < 0 ? Math.floor(FROM_ / (CELLS / 2)) : nameShift(l), t = this.tile(l, i + from, j + from), over = l > 0 ? null : this.tile(l + 1, t.i >> 1, t.j >> 1);
         t.laser = true;
         t.tops = laser > 1; // (something stands on it)
         this.laser++;
         if (over) over.deep = true;
       }
     }
-    // How tall what stands at a place is, in metres: 0 where nothing does, or nobody has measured it, or it isn't shown
-    tall(x, y) {
-      for (let l = 0; l < LEVELS; l++) {
+    under(l, x, y) { return l < 0 ? this.tile(l, Math.floor((x - SCENE.x) / (CELLS / 2)), Math.floor((y - SCENE.y) / (CELLS / 2))) : super.under(l, x, y); }
+    at(x, y, finest = 0) { return super.at(x, y, finest || this.first); }
+    // What stands at a place: {m: how tall it is, tree: whether that is a tree, or null where nobody knows}; null where nothing does, or nobody has measured it, or it
+    // isn't shown
+    stands(x, y) {
+      for (let l = this.first; l < LEVELS; l++) {
         const t = this.under(l, x, y);
         if (!t || !t.h) continue;
-        return t.up ? SquareLight.stands(t.up[(Math.round((t.y + t.side - y) / t.cell) + EDGE) * SIDE + Math.round((x - t.x) / t.cell) + EDGE]) : 0;
+        if (!t.up) return null;
+        const i = (Math.round((t.y + t.side - y) / t.cell) + EDGE) * SIDE + Math.round((x - t.x) / t.cell) + EDGE, m = SquareLight.stands(t.up[i]);
+        return m ? { m, tree: this.apart ? (t.trees[i >> 3] >> (i & 7) & 1) === 1 : null } : null;
       }
-      return 0;
+      return null;
     }
-    kindOf(k) { return k === LASER || k === WATERS ? { kind: KIND.LAND, bush: 0, ground: k === LASER ? "laser" : "water" } : super.kindOf(k); }
-    // What a square is painted as, just now
-    wants(t) { return t.laser ? this.as + this.over : this.as; }
-    // A quarter of a square close up: {t, q, f: the quarter as a square of its own, is: whether there are closer photos for it, picture: once that is painted,
-    // as: what as, air, asking: its photos, as a square's}; null while there is nothing closer to show. The nearest are asked for first, and no more than there is room for
-    closer(t, q, off) {
-      if (!this.over || !t.laser || t.cell > 1 || this.asks >= NEAR) return null;
-      const all = t.near || (t.near = [null, null, null, null]);
-      const n = all[q] || (all[q] = { t, q, f: Air.quarter(t, q), is: false, of: null, picture: null, as: "", used: 0, off: 0, air: undefined, asking: false });
-      if (n.of !== this.over) {
-        n.of = this.over;
-        n.is = this.air.closer(n.f, this.areas);
-        if (!(this.job && this.job.near === n)) Air.done(n.air);
-        n.air = undefined;
+    // What the map has of the ground round a square without the laser, for the reader (sea3d-reader.js, rough()): its heights every 32 m
+    round(t) {
+      const big = this.under(WIDE(), t.x + t.side / 2, t.y + t.side / 2);
+      if (!big || !big.h) return null;
+      const s = t.cell / big.cell, x = (t.x - big.x) / big.cell + EDGE - EDGE * s, y = (big.y + big.side - t.y - t.side) / big.cell + EDGE - EDGE * s;
+      const i = Math.floor(x) - 1, j = Math.floor(y) - 1, w = Math.floor(x + (SIDE - 1) * s) + 3 - i, n = Math.floor(y + (SIDE - 1) * s) + 3 - j;
+      if (i < 0 || j < 0 || i + w > SIDE || j + n > SIDE) return null;
+      const h = new Float32Array(w * n);
+      for (let b = 0; b < n; b++) {
+        for (let a = 0; a < w; a++) {
+          const v = big.h[(j + b) * SIDE + i + a];
+          if (v === NONE) return null;
+          h[b * w + a] = v * big.step - big.zero;
+        }
       }
-      if (!n.is) return null;
+      return { h, w, x: x - i, y: y - j, s };
+    }
+    kindOf(k) { return k === LASER || k === WATERS ? { kind: KIND.LAND, bush: 0, ground: this.reader.plain ? "rough" : k === LASER ? "laser" : "water" } : super.kindOf(k); }
+    // What a square is painted as, just now
+    wants(t) { return t.laser ? this.as + this.mine + this.over : this.as; }
+    // A part of a square close up: its column and row of 2^n: {t, n, a, b, f: the part as a square of its own, is: whether there are closer photos for it, picture: once that
+    // is painted, as: what as, air, asking: its photos, as a square's}; null while there is nothing closer to show. No more are asked for than there is room for
+    closer(t, n, a, b, off) {
+      if (!this.over || !t.laser || t.cell > 1 || this.asks >= NEAR) return null;
+      const all = t.near || (t.near = new Map()), key = n << 6 | a << 3 | b;
+      let q = all.get(key);
+      if (!q) all.set(key, q = { t, n, a, b, f: Air.part(t, n, a, b), is: false, of: null, picture: null, as: "", used: 0, off: 0, air: undefined, asking: false });
+      if (q.of !== this.over) {
+        q.of = this.over;
+        q.is = this.air.closer(q.f, this.areas);
+        if (!(this.job && this.job.near === q)) Air.done(q.air);
+        q.air = undefined;
+      }
+      if (!q.is) return null;
       this.asks++;
-      n.used = this.frame;
-      n.off = off;
-      if (n.as !== this.wants(t)) this.close.push(n);
-      return n.picture ? n : null;
+      q.used = this.frame;
+      q.off = off;
+      if (q.as !== this.wants(t)) this.close.push(q);
+      return q.picture ? q : null;
     }
     ready(t) {
       if (!t || !t.h) return false;
       t.used = this.frame;
-      if (t.tops && t.times !== this.reader.times && !this.reader.old) this.anew(t);
+      if (t.laser && !Reader.same(t.how, this.reader.how(t)) && !this.reader.old) this.anew(t);
       if (!t.on || t.on.as !== this.wants(t)) this.todo.push(t);
       return !!t.on;
     }
-    // A square read once more, with its buildings and trees or without: as it was it goes on being shown until that is painted
+    // A square read once more, with its buildings, its trees, its laser's ground or without: as it was it goes on being shown until that is painted
     async anew(t) {
       if (t.anew || this.renew >= 3) return;
       t.anew = true;
@@ -247,14 +302,14 @@ ${lines ? `  h += uBase;
         if (t.h && !(this.job && this.job.t === t)) {
           Object.assign(t, v);
           if (t.on) t.on.as = "";
-          for (const n of t.near || []) if (n) n.as = "";
+          if (t.near) for (const n of t.near.values()) n.as = "";
         }
       } catch (e) { console.warn(e); }
       this.renew--;
       t.anew = false;
       again();
     }
-    // The photos under a square, before it is painted: t.air, null where the tablet has none. Or under a quarter of one
+    // The photos under a square, before it is painted: t.air, null where the tablet has none. Or under a part of one
     photos(t, n = null) {
       if (this.asked >= 3) return;
       const it = n || t, of = this.over;
@@ -263,7 +318,7 @@ ${lines ? `  h += uBase;
       this.air.get(n ? n.f : t, this.areas).catch(e => { console.warn(e); return null; }).then(p => {
         this.asked--;
         it.asking = false;
-        if (t.h && (!n || t.near && t.near[n.q] === n && n.of === of)) it.air = p;
+        if (t.h && (!n || t.near && t.near.get(n.n << 6 | n.a << 3 | n.b) === n && n.of === of)) it.air = p;
         else Air.done(p);
         again();
       });
@@ -272,7 +327,7 @@ ${lines ? `  h += uBase;
     tidy() {
       super.tidy();
       this.room = this.keep - this.tiles.reduce((n, t) => n + (t.h && t.l < LEVELS - 2 ? 1 : 0), 0);
-      for (const t of this.held) { // (no quarter of it waits any more)
+      for (const t of this.held) { // (no part of it waits any more)
         if (this.close.some(n => n.t === t) || this.job && this.job.t === t) continue;
         this.held.delete(t);
         if (t.on && t.on.as === this.wants(t)) t.even = t.lean = null;
@@ -301,14 +356,13 @@ ${lines ? `  h += uBase;
       if (t.on && !gone) this.forget(t.on);
       Air.done(t.air);
       t.air = undefined;
-      for (const n of t.near || []) {
-        if (!n) continue;
+      for (const n of t.near ? t.near.values() : []) {
         if (n.picture && !gone) this.gl.deleteTexture(n.picture);
         Air.done(n.air);
       }
       if (t.near) this.nears = this.nears.filter(n => n.t !== t);
       this.held.delete(t);
-      t.on = t.h = t.k = t.up = t.even = t.lean = t.tall = t.mesh = t.near = null;
+      t.on = t.h = t.k = t.up = t.trees = t.even = t.lean = t.tall = t.mesh = t.near = t.how = null;
     }
   };
 
@@ -356,13 +410,18 @@ ${lines ? `  h += uBase;
       this.easel = null;
       this.list = [];
     }
-    // A mesh n pieces to a side, and its skirt: which corner is where, and the triangles between them (view.js, mesh())
+    // A mesh n pieces to a side, and its skirt: which corner is where, and the triangles between them (view.js, mesh()). Those come part after part, as ORDER has them, and
+    // the skirt's last, so that a part can be drawn by itself: each of as many corners as part says
     grid(n) {
-      const gl = this.gl, m = this.mesh(n), get = (what, which) => gl.getVertexAttrib(what, which);
+      const gl = this.gl, m = this.mesh(n), get = (what, which) => gl.getVertexAttrib(what, which), q = [], s = n / PARTS;
       gl.bindVertexArray(m.vao);
       const at = get(0, gl.VERTEX_ATTRIB_ARRAY_BUFFER_BINDING), order = gl.getParameter(gl.ELEMENT_ARRAY_BUFFER_BINDING);
+      for (const [c, r] of ORDER) {
+        for (let y = r * s; y < (r + 1) * s; y++) for (let x = c * s, a = y * (n + 1) + x; x < (c + 1) * s; x++, a++) q.push(a, a + n + 1, a + 1, a + 1, a + n + 1, a + n + 2);
+      }
+      gl.bufferSubData(gl.ELEMENT_ARRAY_BUFFER, 0, new Uint16Array(q));
       gl.bindVertexArray(null);
-      return { at, order, count: m.count };
+      return { at, order, count: m.count, part: 6 * s * s };
     }
     // How a mesh of a quarter is read off a square's corners: kept with the square, made when it is first drawn
     way(on, q, k) {
@@ -426,7 +485,23 @@ ${lines ? `  h += uBase;
         p.off = d;
         p.line = sea;
         p.fine = t.cell * dots > 2.2;
-        p.near = t.cell === 1 && dots > CLOSE && !sea && !p.holes ? T.closer(t, q, d) : null;
+        // Close up, which of its parts have a picture of their own: p.near, for each of the 16 (ORDER) the finest there is, or null. Each part is looked at from as near as
+        // it comes itself: a quarter is a hundred metres and more across, and its far side may do with what it has
+        p.near = null;
+        if (t.cell > 1 || sea || p.holes || !T.over || dots * t.cell < CLOSE) return;
+        const parts = p.parts || (p.parts = new Array(PARTS * PARTS)), zl = low * Z, zh = high * Z;
+        parts.fill(null);
+        const look = (n, a, b, from, many) => {
+          const w = t.side / (1 << n), x0 = t.x - SCENE.cx + a * w, y0 = t.y + t.side - SCENE.cy - (b + 1) * w, far = n > 1 ? off(x0, y0, zl, x0 + w, y0 + w, zh) : d;
+          if (focal / far * t.cell / (1 << (n - 1)) < CLOSE || n > 1 && out(x0, y0, zl, x0 + w, y0 + w, zh)) return;
+          const g = T.closer(t, n, a, b, far);
+          if (g) {
+            parts.fill(g, from, from + many);
+            p.near = parts;
+          }
+          if (n < DEEPEST) for (let i = 0; i < 4; i++) look(n + 1, 2 * a + (i & 1), 2 * b + (i >> 1), from + i * many / 4, many / 4);
+        };
+        look(1, q & 1, q >> 1, 0, PARTS * PARTS);
       };
       const visit = t => {
         t.used = T.frame;
@@ -454,7 +529,7 @@ ${lines ? `  h += uBase;
       if (!root) return list;
       // The squares over the middle of the view, of every size there: all asked for at once, so that a new place doesn't come
       // up one size after another
-      const c = this.cam, least = Math.max(0, Math.floor(Math.log2(1.5 * c.dist / whole)));
+      const c = this.cam, least = Math.max(T.first, Math.floor(Math.log2(1.5 * c.dist / whole)));
       for (let l = LEVELS - 1; l >= least; l--) {
         const t = T.under(l, c.x + SCENE.cx, c.y + SCENE.cy);
         if (l < T.finest && !(t && t.laser)) break;
@@ -537,11 +612,10 @@ ${lines ? `  h += uBase;
           g = this.use(was = kind);
           on = null;
         }
-        const near = p.near;
-        if ((near || t) !== on) {
-          on = near || t;
+        if (t !== on) {
+          on = t;
           gl.activeTexture(gl.TEXTURE0);
-          gl.bindTexture(gl.TEXTURE_2D, near ? near.picture : t.on.picture);
+          gl.bindTexture(gl.TEXTURE_2D, t.on.picture);
           if (kind & 3) {
             gl.activeTexture(gl.TEXTURE1);
             gl.bindTexture(gl.TEXTURE_2D, t.on.tall);
@@ -554,14 +628,29 @@ ${lines ? `  h += uBase;
         P[1] = t.y + t.side - SCENE.cy - (p.q >> 1) * QUARTER * t.cell;
         P[2] = s * t.cell;
         P[3] = p.skirt;
-        P[4] = (EDGE + (near ? 0 : (p.q & 1) * QUARTER) + 0.5) / SIDE;
-        P[5] = (EDGE + (near ? 0 : (p.q >> 1) * QUARTER) + 0.5) / SIDE;
-        P[6] = (near ? 2 * s : s) / SIDE;
         P[8] = t.step;
         P[9] = t.zero;
         P[10] = Z;
-        gl.uniform4fv(g.u.uP, P);
-        gl.drawElements(gl.TRIANGLES, m.count, gl.UNSIGNED_SHORT, 0);
+        // (its place on a picture of the square itself, or of a part of it, in which a cell is 2^n dots)
+        const lay = (from, count, n) => {
+          const k = n ? 1 << n.n : 1, x = (p.q & 1) * QUARTER - (n ? n.a * CELLS / k : 0), y = (p.q >> 1) * QUARTER - (n ? n.b * CELLS / k : 0);
+          P[4] = (EDGE + x * k + 0.5) / SIDE;
+          P[5] = (EDGE + y * k + 0.5) / SIDE;
+          P[6] = k * s / SIDE;
+          gl.uniform4fv(g.u.uP, P);
+          gl.drawElements(gl.TRIANGLES, count, gl.UNSIGNED_SHORT, 2 * from);
+        };
+        if (!p.near) lay(0, m.count, null);
+        else {
+          gl.activeTexture(gl.TEXTURE0);
+          for (let a = 0, b; a < p.near.length; a = b) {
+            for (b = a + 1; b < p.near.length && p.near[b] === p.near[a]; b++);
+            gl.bindTexture(gl.TEXTURE_2D, p.near[a] ? p.near[a].picture : t.on.picture);
+            lay(a * m.part, (b - a) * m.part, p.near[a]);
+          }
+          gl.bindTexture(gl.TEXTURE_2D, t.on.picture);      // (the skirt, by the square's own)
+          lay(p.near.length * m.part, m.count - p.near.length * m.part, null);
+        }
         this.drawn += m.count / 3;
       }
     }
@@ -598,13 +687,13 @@ ${lines ? `  h += uBase;
             }
             heights(t);
           }
-          // (when every square is there: the quarters that could be finer, the nearest first, and those of one square together)
+          // (when every square is there: the parts that could be finer, the larger ones first and the nearest of those, and those of one square together)
           if (!next && T.close.length) {
             const here = n => !!n.t.even && !!this.easel && n.t.even === this.easel.of;
-            T.close.sort((a, b) => here(b) - here(a) || a.off - b.off);
+            T.close.sort((a, b) => a.n - b.n || here(b) - here(a) || a.off - b.off);
             for (const n of T.close) {
               const t = n.t;
-              if (!t.h || !t.on || t.on.as !== T.wants(t) || n.as === T.wants(t) || !t.near || t.near[n.q] !== n) continue;
+              if (!t.h || !t.on || t.on.as !== T.wants(t) || n.as === T.wants(t) || !t.near || t.near.get(n.n << 6 | n.a << 3 | n.b) !== n) continue;
               if (n.air === undefined) {
                 if (!n.asking) T.photos(t, n);
                 continue;
@@ -640,7 +729,7 @@ ${lines ? `  h += uBase;
         gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, from, SIDE, rows, f, type, data);
       };
       if (at === 0) {
-        if (j.near && E.of === t.even) { // (its square's are there from the quarter before)
+        if (j.near && E.of === t.even) { // (its square's are there from the part before)
           j.at = LAID;
           j.picture = this.store(gl.RGBA8, 5, gl.LINEAR_MIPMAP_LINEAR);
           return false;
@@ -688,11 +777,15 @@ ${lines ? `  h += uBase;
         const red = this.show.reserve && r && x < r[2] && x + t.side > r[0] && y < r[3] && y + t.side > r[1];
         gl.uniform4f(u.uShow, 0, red ? 1 : 0, 0, 0);
         gl.uniform4f(u.uAt, x, y + t.side, t.cell, 0);
-        if (j.near) gl.uniform3f(u.uFrom, (j.near.q & 1) * QUARTER + EDGE / 2, (j.near.q >> 1) * QUARTER + EDGE / 2, 0.5);
+        if (j.near) {
+          const { n, a, b } = j.near, k = 1 << n;
+          gl.uniform3f(u.uFrom, a * CELLS / k + EDGE - EDGE / k, b * CELLS / k + EDGE - EDGE / k, 1 / k);
+        }
         else gl.uniform3f(u.uFrom, 0, 0, 1);
         gl.uniform4f(u.uZ, t.step, t.zero, this.stretch, 0);
         gl.uniform1i(u.uAir, 3);
         gl.uniform1f(u.uAirOn, j.more ? 1 : 0);
+        gl.uniform1f(u.uLaser, this.show.lidar === false ? 0 : 1);
         if (t.laser) Air.hues(gl, u, T.areas.find(a => t.x < a.box[2] && t.x + t.side > a.box[0] && t.y < a.box[3] && t.y + t.side > a.box[1]));
         [E.h, E.k, E.l, j.more ? E.photo : E.l].forEach((q, i) => {
           gl.activeTexture(gl.TEXTURE0 + i);
@@ -723,7 +816,7 @@ ${lines ? `  h += uBase;
           else T.nears.push(n);
           n.picture = j.picture;
           n.as = j.as;
-          return true; // (its heights stay for its other quarters: tidy())
+          return true; // (its heights stay for its other parts: tidy())
         }
         if (T.close.some(n => n.t === t)) T.held.add(t);
         else t.even = t.lean = null;
@@ -796,7 +889,12 @@ ${lines ? `  h += uBase;
       // (null: which photos the tablet has isn't known yet, and the laser's ground waits for that)
       this.land.over = !this.land.laser || s.photo === false ? "" : !this.land.air.known ? null : this.land.air.info ? "," + this.land.air.info.v : "";
       this.land.as = [PAL.name, s.bed !== false, s.tint !== false, s.lit !== false, !!s.real, !!s.reserve && !!this.span].join();
-      this.land.reader.times = s.above === false ? 0 : 1 / (this.steady || this.stretch);
+      // (without the photos the ground of the laser's squares is coloured otherwise when that isn't to show: Air.BRANCH)
+      this.land.mine = !this.land.over && s.lidar === false ? ",plain" : "";
+      const R = this.land.reader;
+      R.show = (s.trees === false ? 0 : 1) | (s.houses === false ? 0 : 2);
+      R.times = R.show ? 1 / (this.steady || this.stretch) : 0;
+      R.plain = s.lidar === false;
       this.aim();
       this.choose();
       gl.viewport(0, 0, this.cv.width, this.cv.height);

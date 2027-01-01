@@ -23,31 +23,35 @@ def keys(text):
     return out
 
 
-def several(folder, wanted):
+def several(folders, wanted):
     """For each: four bytes that say how long it is, with its format in the highest (map_packs.py: 0 a list of colours and its
-    dots, 1 a JPEG), and then itself. All four 0: there isn't one"""
+    dots, 1 a picture), and then itself. All four 0: there isn't one. folders: a map's, or several: each tile is the first's that has it"""
+    folders = [folders] if isinstance(folders, str) else folders
     import map_packs as mp
     out, files = [], {}
     try:
         for z, x, y in wanted:
-            at = os.path.join(folder, str(z), "%d_%d.tdp" % (x // mp.BLOCK, y // mp.BLOCK))
             data, fmt = b"", 0
-            try:
-                if at not in files:
-                    files[at] = None
-                    f = open(at, "rb")
-                    files[at] = (f, mp.head(f.read(mp.HDR))["fmt"])
-                if files[at]:
-                    f, fmt = files[at]
-                    f.seek(mp.HDR + ((y % mp.BLOCK) * mp.BLOCK + x % mp.BLOCK) * 8)
-                    start, n = struct.unpack("<II", f.read(8))
-                    if 0 < n <= 4 << 20:
-                        f.seek(start)
-                        data = f.read(n)
-                        if len(data) != n:
-                            data = b""
-            except (OSError, ValueError, struct.error):
-                data = b""
+            for folder in folders:
+                at = os.path.join(folder, str(z), "%d_%d.tdp" % (x // mp.BLOCK, y // mp.BLOCK))
+                try:
+                    if at not in files:
+                        files[at] = None
+                        f = open(at, "rb")
+                        files[at] = (f, mp.head(f.read(mp.HDR))["fmt"])
+                    if files[at]:
+                        f, fmt = files[at]
+                        f.seek(mp.HDR + ((y % mp.BLOCK) * mp.BLOCK + x % mp.BLOCK) * 8)
+                        start, n = struct.unpack("<II", f.read(8))
+                        if 0 < n <= 4 << 20:
+                            f.seek(start)
+                            data = f.read(n)
+                            if len(data) != n:
+                                data = b""
+                except (OSError, ValueError, struct.error):
+                    data = b""
+                if data:
+                    break
             out += [struct.pack("<I", len(data) | (fmt << 24 if data else 0)), data]
     finally:
         for f in files.values():

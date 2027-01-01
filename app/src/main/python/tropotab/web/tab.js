@@ -163,6 +163,7 @@
     if (window.tropoOwn) tropoOwn.tab(j);
     if (window.tropoUnit) tropoUnit.tab(j.set);
     if (window.tropoShelf) { tropoShelf.draw(j.maps.card); tropoShelf.look = () => look(true); }
+    if (window.tropoCloser) { tropoCloser.draw(j.maps.closer, j.maps.card); tropoCloser.look = () => look(true); }
     if (window.tropoWx) tropoWx.tab(j);
     if (window.tropoSounds) tropoSounds.tab(j);
     if (window.tropoGps) tropoGps.tab(j);
@@ -176,7 +177,7 @@
     try { draw(await api("/api/tab" + (cur === "s-wx" && tropoWx.part() === "kes" && !document.hidden ? "?on=wx" : ""))); } catch (e) { /* the status line says so */ }
     loading = false;
     const l = T && T.maps.load, fast = l && l.running || T && (T.update.get.running || T.maps.card.job.running);
-    tabT = setTimeout(look, document.hidden ? 15000 : fast ? 700 : ["s-pi", "s-gps", "s-wx", "s-fish", "s-cam", "s-msg"].includes(cur) ? 3000 : 10000);
+    tabT = setTimeout(look, document.hidden ? 15000 : fast ? 700 : T && T.maps.closer && T.maps.closer.fetch.running ? 1500 : ["s-pi", "s-gps", "s-wx", "s-fish", "s-cam", "s-msg"].includes(cur) ? 3000 : 10000);
   }
 
   // --- From the page's own status, each second: the cable, the battery, the screen ---
