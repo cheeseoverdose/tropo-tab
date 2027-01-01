@@ -1,0 +1,120 @@
+# Makes the aerial photos of a town for looking at it from close by (tools/photos/make.py), on GitHub's own computers, and puts them in a release of their own, where the tablet
+# fetches them from. Only by hand: it is some 130 GB to read for Hamilton, and nothing in it changes until the town is flown again.
+#
+# That release is marked as a try-out and never as the newest, so that no tablet takes it for a new version of the app (tropotab/update.py asks for the newest).
+name: Photos
+on:
+  workflow_dispatch:
+    inputs:
+      area:
+        description: Which town (tools/photos/AREA.json)
+        type: string
+        default: hamilton
+      blocks:
+        description: Only these blocks of it (as a list, like ["8084_5025"]); empty for all
+        type: string
+        default: ""
+permissions:
+  contents: read
+concurrency:
+  group: photos
+  cancel-in-progress: false
+env:
+  GH_TOKEN: ${{ github.token }}
+  AREA: ${{ inputs.area }}
+
+jobs:
+  plan:
+    name: What there is to do
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    outputs:
+      blocks: ${{ steps.it.outputs.blocks }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install numpy==2.2.6
+      - id: it
+        env:
+          ONLY: ${{ inputs.blocks }}
+        run: |
+          [[ "$AREA" =~ ^[a-z0-9-]{1,30}$ ]]
+          blocks=$(python3 tools/photos/make.py "tools/photos/$AREA.json" out blocks)
+          if [ -n "$ONLY" ]; then blocks=$(ONLY="$ONLY" python3 -c 'import json, os; print(json.dumps([str(b) for b in json.loads(os.environ["ONLY"])]))'); fi
+          echo "blocks=$blocks" >> "$GITHUB_OUTPUT"
+          echo "$blocks"
+      - name: The release they go in
+        run: |
+          python3 tools/photos/notes.py "tools/photos/$AREA.json" > notes.md
+          tag="$AREA-photos"
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            gh release edit "$tag" --repo "$GITHUB_REPOSITORY" --prerelease --latest=false --notes-file notes.md
+          else
+            gh release create "$tag" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --latest=false \
+              --title "$(python3 tools/photos/notes.py "tools/photos/$AREA.json" title)" --notes-file notes.md
+          fi
+
+  part:
+    name: Block ${{ matrix.block }}
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    permissions:
+      contents: write
+    strategy:
+      fail-fast: false
+      max-parallel: 9
+      matrix:
+        block: ${{ fromJSON(needs.plan.outputs.blocks) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install numpy==2.2.6 pillow==11.3.0 rasterio==1.4.4
+      - run: python3 tools/photos/make.py "tools/photos/$AREA.json" out part "$BLOCK"
+        env:
+          BLOCK: ${{ matrix.block }}
+      - name: Into the release
+        run: |
+          python3 tools/photos/notes.py sums out > "out/some/sums.json"
+          ls -la out | tail -30
+          for n in 1 2 3 4; do
+            gh release upload "$AREA-photos" out/*.tdp --repo "$GITHUB_REPOSITORY" --clobber && exit 0
+            sleep 60
+          done
+          exit 1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: some-${{ matrix.block }}
+          path: out/some
+          retention-days: 5
+
+  join:
+    name: The zooms from further off, and the list
+    needs: [plan, part]
+    if: inputs.blocks == ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install numpy==2.2.6 pillow==11.3.0 rasterio==1.4.4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: some-*
+          path: some
+      - run: |
+          python3 tools/photos/make.py "tools/photos/$AREA.json" out join some
+          python3 tools/photos/notes.py list "tools/photos/$AREA.json" out some > "$AREA-photos.json"
+          for n in 1 2 3 4; do
+            gh release upload "$AREA-photos" out/*.tdp "$AREA-photos.json" --repo "$GITHUB_REPOSITORY" --clobber && break
+            sleep 60
+          done
+          wc -c "$AREA-photos.json"
+          echo "LIST $(gzip -9c "$AREA-photos.json" | base64 -w0)"
