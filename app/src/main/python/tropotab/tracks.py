@@ -61,7 +61,7 @@ def view(db, link, cable):
     have = {d for (d,) in db.db.execute("SELECT day FROM days")}
     lines = {k[len(KEY):]: json.loads(v) for k, v in db.db.execute("SELECT k, v FROM meta WHERE k LIKE ?", (KEY + "%",))}
     r = link.get("radio") if link.get("state") in ("connected", "copying", "up to date") else None
-    if r and r.get("id"):
+    if r and r.get("id") and r.get("gps", True):                # (a relay has no GPS, and so no track)
         lines.setdefault(r["id"], {"board": r.get("board"), "lily": bool(r.get("lily")), "days": [], "newest": 0, "at": 0})
     out = []
     for rid, n in lines.items():

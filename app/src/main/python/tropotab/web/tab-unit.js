@@ -17,6 +17,7 @@
     { id: "tdeck", name: "T-Deck", radio: "SX1262, 865 or 433 MHz", lily: true, board: "T-DECK", link: "865 MHz link" },
     { id: "p4", name: "T-Display P4", radio: "SX1262, 433 MHz", lily: true, board: "T-DISPLAY-P4", link: "70 cm link",
       how: " Use the USB-C socket farther from its headphone socket." },
+    { id: "t3s3", name: "T3-S3 relay", radio: "SX1262, 865 MHz", lily: true, board: "T3-S3", link: "865 MHz link" },
     { id: "all", name: "All", radio: "show everything" },
   ];
   const of = id => UNITS.find(u => u.id === id);

@@ -262,8 +262,9 @@ body:not(.no-radio) #tab-unit-f > summary, body.no-radio #tab-unit > h2, body:no
 .tab-units b { font-weight:600; font-size:16px; line-height:1.2; } .tab-units small { color:var(--dim); font-weight:400; font-size:14.5px; line-height:1.25; }
 .tab-units button.on { background:var(--sel); outline:2px solid var(--accent); } .tab-units button.on small { color:var(--dim2); }
 .tab-units button.there::after { content:""; position:absolute; right:8px; top:8px; width:9px; height:9px; border-radius:50%; background:var(--accent); }
-@media (max-width:480px) { .tab-units { grid-template-columns:repeat(2, minmax(0, 1fr)); } }
-#bd-which { grid-template-columns:repeat(2, minmax(0, 1fr)); } #bd-which button.no { opacity:.45; }
+@media (min-width:481px) { #tab-unit .tab-units button:last-child:nth-child(3n+1) { grid-column:1 / -1; } }           /* (one that would be alone in its row has all of it) */
+@media (max-width:480px) { .tab-units { grid-template-columns:repeat(2, minmax(0, 1fr)); } #tab-unit .tab-units button:last-child:nth-child(odd) { grid-column:1 / -1; } }
+#bd-which { grid-template-columns:repeat(2, minmax(0, 1fr)); } #bd-which button:last-child:nth-child(odd) { grid-column:1 / -1; } #bd-which button.no { opacity:.45; }
 #bd-help { margin-top:12px; padding:12px 14px; border-radius:8px; background:var(--well); box-shadow:inset 0 0 0 2px var(--warn); } #bd-help b { font-weight:600; font-size:17px; } #bd-help ol { margin:8px 0 0; padding-left:24px; } #bd-help li { margin:6px 0; line-height:1.35; } #bd-help .note { margin:8px 0 0; }
 
 /* === Shapes. What one presses has a face and an edge, and is 48 high at the least; the one thing that matters most on a page is in the accent; what can't be undone is red === */

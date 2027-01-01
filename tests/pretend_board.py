@@ -1,4 +1,4 @@
-# pretend_board.py - a T-Beam, a T-Deck or a T-Display P4 on the cable that isn't there, for the tests of what puts Tropo on one (tropotab/boards.py, esp32.py): a chip with a flash, whose ROM
+# pretend_board.py - a T-Beam, a T-Deck, a T-Display P4 or a T3-S3 on the cable that isn't there, for the tests of what puts Tropo on one (tropotab/boards.py, esp32.py): a chip with a flash, whose ROM
 # has the program that writes it. The two lines of its port start it in that, as a real one's do (they are read from what tests/fake_tablet.py writes down of them), and with Tropo
 # in its flash it answers as Tropo does (Tropo Pi's fake_lily.py). Shop is GitHub with a release of the firmware.
 
@@ -26,6 +26,7 @@ TWO = (*PARTS[:2], ("ota_0", 0, 0x10, 0x10000, 0x17E000), ("otadata", 1, 0, 0x18
 
 P4_PARTS = (("nvs", 1, 2, 0x9000, 0x6000), ("phy_init", 1, 1, 0xF000, 0x1000), ("factory", 0, 0, 0x10000, 0x400000), ("web", 1, 0x41, 0x410000, 0x200000), ("nav", 1, 0x40, 0x610000, 0x200000),
             ("store", 1, 0x81, 0x810000, 0x7F0000))
+RELAY_PARTS = (("nvs", 1, 2, 0x9000, 0x6000), ("phy_init", 1, 1, 0xF000, 0x1000), ("factory", 0, 0, 0x10000, 0x1F0000), ("store", 1, 0x81, 0x200000, 0x200000))
 
 
 def image(version, size=150000, mb=8, seed=1, chip=9, revs=(0, 99), parts=None):
@@ -34,7 +35,7 @@ def image(version, size=150000, mb=8, seed=1, chip=9, revs=(0, 99), parts=None):
     dice = random.Random(seed)
     some = lambda n: b"".join(bytes([dice.randrange(256)]) * dice.randrange(1, 6) for _ in range(n))[:n]                        # noqa: E731
     head = bytes([0xE9, 3, 2, {4: 2, 8: 3, 16: 4}[mb] << 4]) + bytes(8) + struct.pack("<HBHH", chip, 0, *revs) + bytes(5)
-    table = b"".join(struct.pack("<HBBII16sI", 0x50AA, kind, sub, at, n, name.encode(), 0) for name, kind, sub, at, n in parts or (P4_PARTS if chip == 18 else PARTS))
+    table = b"".join(struct.pack("<HBBII16sI", 0x50AA, kind, sub, at, n, name.encode(), 0) for name, kind, sub, at, n in parts or (P4_PARTS if chip == 18 else RELAY_PARTS if mb == 4 else PARTS))
     table += b"\xeb\xeb" + b"\xff" * 14 + hashlib.md5(table).digest()
     desc = struct.pack("<III4x32s32s", 0xABCD5432, 0, 0, version.encode(), b"tropo_deck").ljust(256, b"\0")
     # (the program as ESP-IDF's elf2image writes one: a part of it here, the sum of what is in it, and its SHA-256)
@@ -189,6 +190,15 @@ class Board(fake_lily.FakeLily):
         inside = {8: 1, 4: 2, 0: 0}[self.inside[0]] << 27, {8: 1, 2: 2, 0: 0}[self.inside[1]] << 3
         fuses = {0x60007044: 0xDDEEFF01, 0x60007048: 0xAABB, 0x60007050: inside[0], 0x60007054: inside[1]}
         return self.regs.get(at, {0x40001000: 9, 0x60004038: 0 if self.by_button else 8, **fuses}.get(at, 0))
+
+
+class Relay(Board, fake_lily.FakeRelay):
+    """A T3-S3: a chip with 4 MB of flash and 2 of PSRAM in it. Tropo makes it a relay"""
+
+    MB = 4
+
+    def __init__(self, files, **kw):
+        super().__init__(files, **{"inside": (4, 2), **kw})
 
 
 class P4(Board, fake_lily.FakeP4):

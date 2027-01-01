@@ -1,5 +1,5 @@
-# boards.py - Tropo put on a LilyGO radio from the tablet: a T-Beam, a T-Deck or a T-Display P4 on the cable gets the newest firmware, or its first; and a T-Beam Supreme or a T-Deck
-# that has Tropo already, and is connected by Bluetooth, gets it that way (renew.py, in the bridge, sends it).
+# boards.py - Tropo put on a LilyGO radio from the tablet: a T-Beam, a T-Deck, a T-Display P4 or a T3-S3 on the cable gets the newest firmware, or its first; and a T-Beam
+# Supreme or a T-Deck that has Tropo already, and is connected by Bluetooth, gets it that way (renew.py, in the bridge, sends it).
 # The images are the releases of tropo-deck on GitHub (the P4's has one of its own), one file for each board, checked against the SHA-256 that the
 # release gives. All of them are fetched as soon as there are newer ones and the tablet is on a Wi-Fi that costs nothing (settings: fw_keep), or when that is asked for,
 # and kept: where there is no internet, what is here goes onto the radio. esp32.py writes them. What is on the page is web/tab-boards.js's.
@@ -21,17 +21,17 @@ import zlib
 from . import air, droid, esp32, paths, serialport, settings, update
 
 REPO = "cheeseoverdose/tropo-deck"
-# Where a board's firmware is: the newest release has the T-Beams' and the T-Deck's; the T-Display P4's, built from a branch of its own, is always under one name
+# Where a board's firmware is: the newest release has the T-Beams', the T-Deck's and the T3-S3's; the T-Display P4's, built from a branch of its own, is always under one name
 AT = {"main": os.environ.get("TROPOTAB_BOARDS", "https://api.github.com/repos/%s/releases/latest" % REPO),
       "p4": os.environ.get("TROPOTAB_BOARDS_P4", "https://api.github.com/repos/%s/releases/tags/p4" % REPO)}
 # What each has on the tablet's end of its cable: the ESP32-S3 itself, or the CH343P in a T-Display P4
 PORTS = {esp32.S3: lambda c: c.get("vid") == 0x303A, esp32.P4: lambda c: (c.get("vid"), c.get("pid")) == serialport.BARE}
-# "inside": how many MB of flash and of PSRAM are inside the chip itself, which tells a Supreme from the others (None: it isn't known)
+# "inside": how many MB of flash and of PSRAM are inside the chip itself, which tells a Supreme and a T3-S3 from the others (None: it isn't known)
 BOARDS = {"T-BEAM-SUPREME": {"name": "T-Beam Supreme", "file": "tropo-supreme.bin", "at": "main", "chip": esp32.S3, "inside": (8, 0)},
           "T-BEAM-1W": {"name": "T-Beam 1W", "file": "tropo-beam.bin", "at": "main", "chip": esp32.S3, "inside": None},
           "T-DECK": {"name": "T-Deck", "file": "tropo-deck.bin", "at": "main", "chip": esp32.S3, "inside": None},
-          "T-DISPLAY-P4": {"name": "T-Display P4", "file": "tropo-p4.bin", "at": "p4", "chip": esp32.P4, "inside": None}}
-SUPREME = (8, 0)
+          "T-DISPLAY-P4": {"name": "T-Display P4", "file": "tropo-p4.bin", "at": "p4", "chip": esp32.P4, "inside": None},
+          "T3-S3": {"name": "T3-S3 relay", "file": "tropo-relay.bin", "at": "main", "chip": esp32.S3, "inside": (4, 2)}}
 MOST, PIECE = 16 << 20, 1 << 19
 EVERY_S = 3000              # how often GitHub is asked for newer ones, by the hourly timer (panel.py)
 AWAY_S = 120                # a radio that is updated by Bluetooth may be out of reach for so long, and takes less to start again
@@ -292,7 +292,9 @@ class Boards:
                 job.log("%s. So it is the one that is on the tablet" % e)
         b = self.here(board)
         if b is None:
-            raise self.panel.JobError(self.error.get(BOARDS[board]["at"]) or "No firmware is downloaded yet. Connect to the internet once")
+            at, name = BOARDS[board]["at"], BOARDS[board]["name"]
+            raise self.panel.JobError(self.error.get(at) or ("The newest release has no firmware for the %s yet" % name if self.new.get(at) and not self.of(board) else
+                                                             "No firmware is downloaded yet. Connect to the internet once"))
         job.log("From the tablet: %s" % self.have[board]["name"])
         return b
 
@@ -508,9 +510,11 @@ class Boards:
                 raise self.panel.JobError("This P4 has a chip of revision %s, and the firmware is for %s to %s. Nothing was changed on it" % (rev, oldest, newest))
         else:
             job.log("An ESP32-S3, %s, with %s MB of flash and %s MB of PSRAM in it" % (c["mac"], c["flash"], c["psram"]))
-            supreme = (c["flash"], c["psram"]) == SUPREME
-            if not anyway and (b["inside"] == SUPREME) != supreme:
-                raise self.panel.JobError("This looks like a T-Beam Supreme, not a %s" % b["name"] if supreme else "This doesn't look like a T-Beam Supreme. It has a different chip", code="other")
+            looks = next((x["name"] for x in BOARDS.values() if x["inside"] == (c["flash"], c["psram"])), None)
+            if not anyway and looks != (b["name"] if b["inside"] else None):
+                raise self.panel.JobError("This looks like a %s, not a %s" % (looks, b["name"]) if looks else "This doesn't look like a %s. It has a different chip" % b["name"], code="other")
+            if 0 < c["flash"] < what["flash"]:
+                raise self.panel.JobError("That firmware is for %d MB of flash, and this radio has %d MB. Nothing was changed on it" % (what["flash"], c["flash"]))
 
     def _put(self, job, rom, image, what):
         rom.attach(what["flash"])

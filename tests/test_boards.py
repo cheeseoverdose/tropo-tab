@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# test_boards.py - Tropo put on a T-Beam, a T-Deck or a T-Display P4 from the tablet (tropotab/boards.py, esp32.py, web/tab-boards.js): the first time, over other firmware; again, with
+# test_boards.py - Tropo put on a T-Beam, a T-Deck, a T-Display P4 or a T3-S3 from the tablet (tropotab/boards.py, esp32.py, web/tab-boards.js): the first time, over other firmware; again, with
 # what it has kept; and all that can go wrong. The board is a pretend one (pretend_board.py). With Espressif's emulator at hand (TROPOTAB_QEMU: its qemu-system-xtensa,
 # TROPOTAB_QEMU_P4: its qemu-system-riscv32) the same is asked of the program in the chip's own ROM.
 
@@ -34,7 +34,8 @@ class TestBoards(unittest.TestCase):
     def setUp(self):
         self.shop = pretend_board.Shop()
         self.addCleanup(self.shop.close)
-        self.new = {"tropo-supreme.bin": pretend_board.image(NEW[:7]), "tropo-beam.bin": pretend_board.image(NEW[:7], seed=2), "tropo-deck.bin": pretend_board.image(NEW[:7], mb=16, seed=3)}
+        self.new = {"tropo-supreme.bin": pretend_board.image(NEW[:7]), "tropo-beam.bin": pretend_board.image(NEW[:7], seed=2), "tropo-deck.bin": pretend_board.image(NEW[:7], mb=16, seed=3),
+                    "tropo-relay.bin": pretend_board.image(NEW[:7], mb=4, seed=5)}
         self.shop.put(self.new, NEW, "The T-Beam on the tablet's Bluetooth")
         with mock.patch.dict(os.environ, self.shop.env):
             self.h = run_here.Here(more={"online": True})
@@ -69,7 +70,7 @@ class TestBoards(unittest.TestCase):
         dice = random.Random(8)
         b = self.board(flash=bytes(dice.randrange(256) for _ in range(1 << 16)) * 128)
         v = self.view()
-        self.assertEqual([(x["name"], x["cable"]) for x in v["boards"]], [(n, {"in": n != "T-Display P4", "allowed": n != "T-Display P4"}) for n in ("T-Beam Supreme", "T-Beam 1W", "T-Deck", "T-Display P4")])
+        self.assertEqual([(x["name"], x["cable"]) for x in v["boards"]], [(n, {"in": n != "T-Display P4", "allowed": n != "T-Display P4"}) for n in ("T-Beam Supreme", "T-Beam 1W", "T-Deck", "T-Display P4", "T3-S3 relay")])
         self.assertIsNone(v["radio"])
         j = self.done(install="T-BEAM-SUPREME")
         self.assertEqual((j["error"], j["result"]), (None, {"version": NEW[:7], "runs": True}), j)
@@ -135,11 +136,11 @@ class TestBoards(unittest.TestCase):
     def test_kept_for_where_there_is_no_internet(self):
         """All of them come by themselves on a Wi-Fi that costs nothing; one that is here goes onto a radio with no internet, a newer one known of or not; and it goes from the tablet when the newer one has come"""
         v = self.view()
-        self.assertEqual((v["keep"], [(x["have"], x["here"]) for x in v["boards"]], v["get"]["running"]), (True, [(None, False)] * 4, False))
+        self.assertEqual((v["keep"], [(x["have"], x["here"]) for x in v["boards"]], v["get"]["running"]), (True, [(None, False)] * 5, False))
         v = self.fetched(look=True)
-        self.assertEqual([x["here"] for x in v["boards"]], [True, True, True, False])
+        self.assertEqual([x["here"] for x in v["boards"]], [True, True, True, False, True])
         self.assertEqual((v["boards"][2]["have"], v["boards"][3]["have"], v["get"]["error"]), ({"name": "Tropo Deck and Tropo Beam 1.7", "date": "2026-12-29T07:00:00Z", "sha": NEW, "bytes": len(self.new["tropo-deck.bin"])}, None, None))
-        self.assertEqual((len(self.kept()), [n for n in self.kept() if n.endswith(".json")]), (5, ["here.json", "newest.json"]))
+        self.assertEqual((len(self.kept()), [n for n in self.kept() if n.endswith(".json")]), (6, ["here.json", "newest.json"]))
         # No internet: it goes on from the tablet, and GitHub isn't asked
         self.h.given(online=False)
         n, b = len(self.shop.asked), self.board(inside=(0, 8), board="T-DECK")
@@ -147,11 +148,11 @@ class TestBoards(unittest.TestCase):
         self.assertEqual((j["error"], j["result"], len(self.shop.asked)), (None, {"version": NEW[:7], "runs": True}, n), j)
         self.right(b, self.new["tropo-deck.bin"])
         # A newer one is out, and this internet costs something: it is known of, and not fetched
-        newer = {n: pretend_board.image("fedcba9", mb=16 if "deck" in n else 8, seed=20 + i) for i, n in enumerate(self.new)}
+        newer = {n: pretend_board.image("fedcba9", mb=16 if "deck" in n else 4 if "relay" in n else 8, seed=20 + i) for i, n in enumerate(self.new)}
         self.shop.put(newer, "fedcba9" + "0" * 33, "Newer")
         self.h.given(online=True, free=False)
         v = self.fetched(look=True)
-        self.assertEqual([(x["here"], bool(x["have"])) for x in v["boards"]], [(False, True)] * 3 + [(False, False)])
+        self.assertEqual([(x["here"], bool(x["have"])) for x in v["boards"]], [(False, True)] * 3 + [(False, False), (False, True)])
         # ... and away from it, the older one goes on all the same
         self.h.given(online=False)
         b.flash[0x10000:0x10100] = bytes(256)
@@ -165,7 +166,7 @@ class TestBoards(unittest.TestCase):
         # By a press it comes over any internet, and the older ones are gone then
         self.shop.down = False
         v = self.fetched(fetch=True)
-        self.assertEqual(([x["here"] for x in v["boards"]], len(self.kept())), ([True, True, True, False], 5))
+        self.assertEqual(([x["here"] for x in v["boards"]], len(self.kept())), ([True, True, True, False, True], 6))
         self.h.given(online=False)
         self.assertEqual(self.done(install="T-DECK")["result"], {"version": "fedcba9", "runs": True})
         self.right(b, newer["tropo-deck.bin"])
@@ -174,7 +175,7 @@ class TestBoards(unittest.TestCase):
         """Not by itself once that is turned off; stopped, or damaged on its way, what was there before is there still"""
         self.assertEqual(self.h.ask("/api/tab/boards", {"keep": False})[1]["keep"], False)
         v = self.fetched(look=True)
-        self.assertEqual([(bool(x["bytes"]), x["here"]) for x in v["boards"]], [(True, False)] * 3 + [(False, False)])
+        self.assertEqual([(bool(x["bytes"]), x["here"]) for x in v["boards"]], [(True, False)] * 3 + [(False, False), (True, False)])
         self.shop.slow = 4
         self.h.ask("/api/tab/boards", {"fetch": True})
         end = time.monotonic() + 20
@@ -183,13 +184,13 @@ class TestBoards(unittest.TestCase):
             time.sleep(0.05)
         self.assertEqual((v["get"]["running"], v["get"]["what"], v["get"]["size"]), (True, "T-Beam Supreme", sum(map(len, self.new.values()))))
         v = self.fetched(stop=True)
-        self.assertEqual(([x["have"] for x in v["boards"]], [n for n in self.kept() if n != "newest.json"]), ([None] * 4, []))
+        self.assertEqual(([x["have"] for x in v["boards"]], [n for n in self.kept() if n != "newest.json"]), ([None] * 5, []))
         self.shop.slow, self.shop.spoilt = 0, True
         v = self.fetched(fetch=True)
-        self.assertEqual((v["get"]["error"], [x["have"] for x in v["boards"]]), ("The download was damaged. Try again", [None] * 4))
+        self.assertEqual((v["get"]["error"], [x["have"] for x in v["boards"]]), ("The download was damaged. Try again", [None] * 5))
         self.shop.spoilt = False
         v = self.fetched(keep=True)             # (turned on, it begins)
-        self.assertEqual([x["here"] for x in v["boards"]], [True, True, True, False])
+        self.assertEqual([x["here"] for x in v["boards"]], [True, True, True, False, True])
 
     def test_one_from_before(self):
         """A tablet that had one of them before all of them were kept: it is known of"""
@@ -201,7 +202,7 @@ class TestBoards(unittest.TestCase):
         self.addCleanup(shutil.rmtree, files, True)
         shutil.copytree(folder, os.path.join(files, "data", "boards"))
         with mock.patch.dict(os.environ, self.shop.env), run_here.Here(files=files, more={"online": False}) as h:
-            self.assertEqual([x["here"] for x in h.ask("/api/tab/boards")[1]["boards"]], [True, False, True, False])
+            self.assertEqual([x["here"] for x in h.ask("/api/tab/boards")[1]["boards"]], [True, False, True, False, True])
 
     def test_laid_out_anew(self):
         """A Tropo with room for two programs over one that had room for one: its settings, the pairing among them, its tracks and messages stay. And over one that runs its second
@@ -250,6 +251,43 @@ class TestBoards(unittest.TestCase):
         self.assertEqual(j["error"], None)
         self.right(s, self.new["tropo-beam.bin"])
 
+    def test_a_relay(self):
+        """A T3-S3, over Meshtastic; again, with its settings kept; and not another board's firmware on it, nor its own on another board"""
+        dice = random.Random(8)
+        b = self.board(pretend_board.Relay, flash=bytes(dice.randrange(256) for _ in range(1 << 16)) * 64)
+        j = self.done(install="T-DECK")
+        self.assertEqual((j["code"], j["error"]), ("other", "This looks like a T3-S3 relay, not a T-Deck"))
+        j = self.done(install="T-DECK", anyway=True)                                    # (there isn't the room for it, whatever one says)
+        self.assertEqual((j["code"], j["error"]), (None, "That firmware is for 16 MB of flash, and this radio has 4 MB. Nothing was changed on it"))
+        self.assertFalse([x for x in b.log if x[0] in ("wrote", "erased")])
+        j = self.done(install="T3-S3")
+        self.assertEqual((j["error"], j["result"]), (None, {"version": NEW[:7], "runs": True}), j)
+        self.right(b, self.new["tropo-relay.bin"])
+        for at, n in ((0x9000, 0x7000), (0x200000, 0x200000)):
+            self.assertEqual(bytes(b.flash[at:at + n]).count(0xFF), n, hex(at))
+        self.assertIn("with 4 MB of flash and 2 MB of PSRAM in it", "\n".join(j["log"]))
+        v = self.view()
+        self.assertEqual((v["radio"], v["boards"][4]["name"], v["boards"][4]["here"]), ({"board": "T3-S3", "firmware": NEW[:7], "newest": True, "air": False, "takes": False}, "T3-S3 relay", True))
+        kept = {at: bytes(range(256)) * 8 for at in (0x9000, 0x200000, 0x3FF800)}
+        for at, x in kept.items():
+            b.flash[at:at + len(x)] = x
+        self.shop.files = dict(self.new, **{"tropo-relay.bin": pretend_board.image("fedcba9", mb=4, seed=9)})
+        j = self.done(install="T3-S3")
+        self.assertEqual((j["error"], b.runs), (None, "fedcba9"), j)
+        for at, x in kept.items():
+            self.assertEqual(bytes(b.flash[at:at + len(x)]), x, hex(at))
+        self.board()
+        self.assertEqual(self.done(install="T3-S3")["error"], "This looks like a T-Beam Supreme, not a T3-S3 relay")
+        self.board(inside=(0, 8), board="T-DECK")
+        self.assertEqual(self.done(install="T3-S3")["error"], "This doesn't look like a T3-S3 relay. It has a different chip")
+
+    def test_a_release_without_it(self):
+        """The newest release is from before there was a relay"""
+        self.shop.files = {n: f for n, f in self.new.items() if n != "tropo-relay.bin"}
+        b = self.board(pretend_board.Relay)
+        j = self.done(install="T3-S3")
+        self.assertEqual((j["error"], b.flash.count(0xFF)), ("The newest release has no firmware for the T3-S3 relay yet", len(b.flash)))
+
     def test_with_the_button(self):
         """One that doesn't start its loader by itself: how to is said, and then it goes; its own watchdog starts it at the end"""
         b = self.board(stays=True)
@@ -291,7 +329,7 @@ class TestBoards(unittest.TestCase):
 
 class TestP4(TestBoards):
     """The same with a T-Display P4: another chip, a serial port's before it, a release of its own"""
-    test_the_first_time = test_a_newer_one = test_another_board = test_with_the_button = test_what_goes_wrong = None
+    test_the_first_time = test_a_newer_one = test_another_board = test_a_relay = test_a_release_without_it = test_with_the_button = test_what_goes_wrong = None
     test_kept_for_where_there_is_no_internet = test_fetched_only_when_it_is_meant = test_one_from_before = test_laid_out_anew = None
 
     def setUp(self):
@@ -307,7 +345,7 @@ class TestP4(TestBoards):
         """Over LilyGO's own firmware: at the higher speed; what that one kept is wiped, what is written isn't wiped before it too; and it starts and answers as Tropo"""
         dice = random.Random(8)
         b = self.board(pretend_board.P4, flash=bytes(dice.randrange(256) for _ in range(1 << 16)) * 256)
-        self.assertEqual([x["cable"]["in"] for x in self.view()["boards"]], [False, False, False, True])
+        self.assertEqual([x["cable"]["in"] for x in self.view()["boards"]], [False, False, False, True, False])
         self.assertIn("isn't connected", self.done(install="T-DECK")["error"])
         j = self.done(install="T-DISPLAY-P4")
         self.assertEqual((j["error"], j["result"]), (None, {"version": NEW[:7], "runs": True}), j)
@@ -374,7 +412,7 @@ class TestP4(TestBoards):
         self.shop.p4 = None
         self.board(pretend_board.P4)
         self.assertEqual(self.done(install="T-DISPLAY-P4")["error"], "GitHub shows no release of the T-Display P4's firmware. Try again later")
-        self.assertEqual([bool(x["bytes"]) for x in self.view()["boards"]], [True, True, True, False])
+        self.assertEqual([bool(x["bytes"]) for x in self.view()["boards"]], [True, True, True, False, True])
 
     def test_a_programming_cable_like_it(self):
         """A DM-32UV's cable can have the P4's chip in it: while that radio is on it, there is no P4"""
@@ -409,7 +447,7 @@ class TestBoardsPage(unittest.TestCase):
         pg.locator('#s-more a[data-go="s-tbfw"]').tap()
         self.until(pg, "document.getElementById('bd-new').textContent.startsWith('Newest: 29 December')", 10)
         self.assertEqual((text("state"), text("how"), pg.locator("#bd-go").is_disabled()), ("No radio connected", "Plug it in with a USB-C cable that carries data, then choose which radio it is.", False))
-        # (one of the four has no release here)
+        # (two of the five have no release here)
         self.until(pg, "document.getElementById('bk-how').textContent === 'You can install what is here without internet.'", 20)
         row = lambda n: pg.locator("#bk-all .check", has_text=n).inner_text().split("\n")                                       # noqa: E731
         self.assertEqual((row("T-Deck"), row("T-Beam 1W"), row("P4")), (["T-Deck", "Tropo 1.7, 29 December", "Newest"], ["T-Beam 1W", "Not here yet"], ["T-Display P4", "Tropo 1.8, 30 December", "Newest"]))
@@ -455,6 +493,44 @@ class TestBoardsPage(unittest.TestCase):
         keep("p4-done")
         self.assertEqual(bad, [])
 
+
+    def test_a_relay(self):
+        """A T3-S3 from its box: what it is for is said before anything is put on it, another board's firmware isn't, and then it runs as the relay"""
+        shop = pretend_board.Shop()
+        self.addCleanup(shop.close)
+        shop.put({"tropo-supreme.bin": pretend_board.image(NEW[:7]), "tropo-deck.bin": pretend_board.image(NEW[:7], mb=16), "tropo-relay.bin": pretend_board.image(NEW[:7], mb=4)}, NEW, "A relay")
+        with mock.patch.dict(os.environ, shop.env):
+            h = self.tablet(online=True)
+        pg, bad = self.page(h, "/")
+        self.until(pg, "typeof tropoUnit !== 'undefined' && !!S")
+        go, text, tile = pg.locator("#bd-go"), lambda k: pg.locator("#bd-" + k).inner_text(), lambda n: pg.locator("#bd-which button", has_text=n)     # noqa: E731
+        said = lambda: pg.evaluate("[...document.querySelectorAll('#s-tbfw [data-for]')].filter(e => !e.hidden).map(e => e.textContent).join(' ')")       # noqa: E731
+        pg.evaluate("go('s-tbfw')")
+        self.until(pg, "document.getElementById('bd-new').textContent.startsWith('Newest: 29 December')", 10)
+        self.assertIn("Fit the aerial before you turn the radio on", said())
+        tile("T3-S3").tap()
+        for says in ("Fit the aerial before you plug it in", "a relay: two radios that can’t hear each other reach each other through it", "needs no memory card", "SX1262 radio for 868 and 915 MHz"):
+            self.assertIn(says, said())
+        self.assertEqual((text("keeps"), go.inner_text()), ("its settings", "Install on the T3-S3 relay"))
+        go.tap()                                                                                # nothing is there yet
+        self.assertEqual(pg.locator("#bd-help li").count(), 3)
+        self.assertNotIn("Switch", pg.locator("#bd-help").inner_text())
+        self.assertIn("hold BOOT, press RST, then let go of BOOT", pg.locator("#bd-help").inner_text())
+        b = pretend_board.Relay(h.files)
+        self.addCleanup(b.close)
+        h.given(usb=[b.usb()])
+        self.until(pg, "document.getElementById('bd-state').textContent === 'Radio without Tropo'", 10)
+        tile("T-Deck").tap()
+        self.assertEqual(text("keeps"), "your callsign, settings, tracks and messages")
+        go.tap()
+        self.until(pg, "document.getElementById('bd-title').textContent === \"It didn't install\"", 40)
+        self.assertEqual(text("end"), "This looks like a T3-S3 relay, not a T-Deck")
+        tile("T3-S3").tap()
+        go.tap()
+        self.until(pg, "document.getElementById('bd-title').textContent === 'Done' && document.getElementById('bd-state').textContent === 'T3-S3 relay connected'", 60)
+        self.assertEqual((text("step"), text("how")), ("Now running Tropo %s." % NEW[:7], "Up to date (Tropo %s)." % NEW[:7]))
+        self.until(pg, "document.querySelector('#s-more a[data-go=s-lily] .grow').textContent.startsWith('T3-S3 relay')", 20)
+        self.assertEqual(bad, [])
 
     def test_when_no_radio_is_seen(self):
         """Install pressed with nothing that it could go onto: what to try, for the radio that is chosen, and what is on the USB port; until the radio is there"""
@@ -530,10 +606,11 @@ class TestBoardsPage(unittest.TestCase):
         """The card for it: all of them fetched by a press, what has come shown as it comes; by itself when that is on; and what it says without internet"""
         shop = pretend_board.Shop()
         self.addCleanup(shop.close)
-        files = {"tropo-supreme.bin": pretend_board.image(NEW[:7], size=1400000), "tropo-beam.bin": pretend_board.image(NEW[:7], seed=2, size=1200000), "tropo-deck.bin": pretend_board.image(NEW[:7], mb=16, size=1700000)}
+        files = {"tropo-supreme.bin": pretend_board.image(NEW[:7], size=1400000), "tropo-beam.bin": pretend_board.image(NEW[:7], seed=2, size=1200000), "tropo-deck.bin": pretend_board.image(NEW[:7], mb=16, size=1700000),
+                 "tropo-relay.bin": pretend_board.image(NEW[:7], mb=4, size=1000000)}
         shop.put(files, NEW, "The T-Deck too")
         shop.put_p4(pretend_board.image(NEW[:7], mb=16, chip=18, size=6000000, revs=(100, 199)), NEW, "The P4 from a tablet")
-        mb = ["%.1f MB" % (len(f) / 1e6) for f in (files["tropo-supreme.bin"], files["tropo-beam.bin"], files["tropo-deck.bin"], shop.p4[0])]
+        mb = ["%.1f MB" % (len(f) / 1e6) for f in (files["tropo-supreme.bin"], files["tropo-beam.bin"], files["tropo-deck.bin"], shop.p4[0], files["tropo-relay.bin"])]
         all_ = "%.1f MB" % ((sum(map(len, files.values())) + len(shop.p4[0])) / 1e6)
         with mock.patch.dict(os.environ, shop.env):
             h = self.tablet(online=True, free=False)
@@ -560,11 +637,11 @@ class TestBoardsPage(unittest.TestCase):
         keep("all")
         # A newer one is out: what is here is for the place without internet
         shop.slow = 0
-        shop.put({n: pretend_board.image("fedcba9", mb=16 if "deck" in n else 8, seed=30 + i) for i, n in enumerate(files)}, "fedcba9" + "0" * 33, "Newer")
+        shop.put({n: pretend_board.image("fedcba9", mb=16 if "deck" in n else 4 if "relay" in n else 8, seed=30 + i) for i, n in enumerate(files)}, "fedcba9" + "0" * 33, "Newer")
         with mock.patch.object(shop, "p4", shop.p4):
             pg.evaluate("api('/api/tab/boards', { body: { look: true } })")
             self.until(pg, how + ".startsWith('New firmware is out.')", 10)
-        self.assertEqual(pg.evaluate("[...document.querySelectorAll('#bk-all .val')].map(e => e.textContent)"), ["1.7 is out"] * 3 + ["Newest"])
+        self.assertEqual(pg.evaluate("[...document.querySelectorAll('#bk-all .val')].map(e => e.textContent)"), ["1.7 is out"] * 3 + ["Newest", "1.7 is out"])
         keep("newer")
         h.given(online=False)
         self.until(pg, "document.getElementById('bd-new').textContent === 'You are offline, so it installs the one on the tablet: Tropo 1.7 of 29 December.'", 10)

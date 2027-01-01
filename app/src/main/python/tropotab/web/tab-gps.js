@@ -52,7 +52,7 @@
     return r;
   }
   function draw() {
-    const r = J.radio, g = J.tablet, p = J.phone, none = tropoUnit.none(), rows = [["The radio", r.live ? ["Connected" + sats(r.sats), "good"] : [RADIO[r.state] || "Connected, no position yet"], J.uses === "radio"],
+    const r = J.radio, g = J.tablet, p = J.phone, none = tropoUnit.none(), rows = [["The radio", r.live ? ["Connected" + sats(r.sats), "good"] : [RADIO[r.state] || (((drawGpsLink.L || {}).radio || {}).gps === false ? "Connected, no GPS in it" : "Connected, no position yet")], J.uses === "radio"],
       ["This tablet", own(g), J.uses === "tablet"], ["A phone", phone(p), J.uses === "phone"]].slice(none ? 1 : 0);         // (with none attached nothing is said of a radio)
     hid($("gp-first").closest("label"), none && J.first === "radio" && !p.on);           // (then there is nothing to choose between)
     txt($("gp-v"), J.uses === "tablet" ? "This tablet" + metres(g.acc) : J.uses === "phone" ? "A phone" : J.uses === "radio" ? "The radio" : "None yet");

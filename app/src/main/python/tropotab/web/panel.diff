@@ -1132,12 +1132,12 @@
 +  const words = { "no cable": "Not connected", "looking": "Connecting…", "no answer": "Not answering",
 +    connected: "Connected", copying: "Copying…", "up to date": "Up to date", off: "Connection stopped" };
    let text = words[st] || st;
-@@ -2498,3 +2473,3 @@
+@@ -2499,3 +2474,3 @@
    txt($("g-alt"), f && f.alt !== null ? f.alt + " m" : "–");
 -  txt($("g-time"), f && f.time ? new Date(f.time * 1000).toLocaleString() : "–");
 +  txt($("g-time"), f && f.time ? new Date(f.time * 1000).toLocaleString("en-NZ", { dateStyle: "medium", timeStyle: "short" }) : "–");
    const t = info && info.trip;
-@@ -2509,8 +2484,7 @@
+@@ -2510,8 +2485,7 @@
    if (f && f.here.days) out.push(f.firmware ?
 -    still(f.here.days) + "the radio: it needs a firmware update (More > Firmware) before it can delete days. After that " +
 -    (f.here.days === 1 ? "it goes" : "they go") + " by " + (f.here.days === 1 ? "itself" : "themselves") + "." :
@@ -1149,27 +1149,27 @@
 -  if (f && f.away.days) out.push(still(f.away.days) + (L.radio ? "another radio" : "the radio") + ": deleted there the next time it's on the cable.");
 +  if (f && f.away.days) out.push(still(f.away.days) + (L.radio ? "another radio" : "the radio") + ", and will be deleted when it is next connected.");
    txt($("g-wait"), out.join(" ")); hid($("g-wait"), !out.length);
-@@ -2614,3 +2588,3 @@
+@@ -2615,3 +2589,3 @@
      const open = gpsMonth === k;
 -    box.appendChild(head(dayDate(k + "-01").toLocaleDateString([], { month: "long", year: "numeric" }), days, open,
 +    box.appendChild(head(dayDate(k + "-01").toLocaleDateString("en-NZ", { month: "long", year: "numeric" }), days, open,
                           old ? "in" : "", () => { gpsMonth = open ? null : k; drawDays(); }));
-@@ -2621,3 +2595,3 @@
+@@ -2622,3 +2596,3 @@
        if (sel) { b.appendChild(el("i", sel.has(d.day) ? "on" : "")); b.setAttribute("role", "checkbox"); b.setAttribute("aria-checked", sel.has(d.day) ? "true" : "false"); }
 -      b.append(el("b", "", dt.toLocaleDateString([], { weekday: "short" }) + " " + dt.getDate()),
 +      b.append(el("b", "", dt.toLocaleDateString("en-NZ", { weekday: "short" }) + " " + dt.getDate()),
                 el("small", "", km(d.dist_m || 0) + " · up " + Math.round(d.up_m || 0) + " m"));
-@@ -2632,3 +2606,3 @@
+@@ -2633,3 +2607,3 @@
    hid($("g-sel"), sel); hid($("g-selall"), !sel); hid($("g-selbar"), !sel);
 -  txt($("g-seln"), !sel ? "" : n ? nDays(n) + " picked" : "Pick days, or a whole month");
 +  txt($("g-seln"), !sel ? "" : n ? nDays(n) + " chosen" : "Choose days or months");
    txt($("g-selall"), n && n === gpsDays.length ? "Select none" : "Select all");
-@@ -2648,3 +2622,3 @@
+@@ -2649,3 +2623,3 @@
    const n = days.length, one = n === 1, L = drawGpsLink.L || {};
 -  const short = d => dayDate(d).toLocaleDateString([], Object.assign({ day: "numeric", month: "short" },
 +  const short = d => dayDate(d).toLocaleDateString("en-NZ", Object.assign({ day: "numeric", month: "short" },
      days[0].slice(0, 4) === days[n - 1].slice(0, 4) ? {} : { year: "numeric" }));
-@@ -2652,5 +2626,4 @@
+@@ -2653,5 +2627,4 @@
    const where = L.radio && L.radio.forgets ? "the tablet and the radio." :
 -    L.radio ? "the tablet. The radio needs a firmware update (More > Firmware) before it can delete days: after that " +
 -      (one ? "it goes" : "they go") + " from the radio too." :
@@ -1177,37 +1177,37 @@
 +    L.radio ? "the tablet. To delete from the radio too, update its firmware (More > DM-32UV firmware)." :
 +    "the tablet now, and from the radio when it is next connected.";
    if (!await ask("Delete " + what + "? " + (one ? "Its track goes" : "Their tracks go") + " from " + where +
-@@ -2663,3 +2636,3 @@
+@@ -2664,3 +2637,3 @@
        f.here.days ? " from the tablet. Still on the radio until its firmware is updated" :
 -      f.away.days ? " from the tablet. The radio deletes " + it + " when it's next on the cable" : ""));
 +      f.away.days ? " from the tablet. The radio follows when it is next connected" : ""));
      await loadGps(true);
-@@ -2683,3 +2656,3 @@
+@@ -2684,3 +2657,3 @@
    if (!gmap && window.TropoMap) {
 -    gmap = new TropoMap($("g-mapbox"), Object.assign({ onNoFix: () => toast("No position from the radio yet, and no day picked"),
 +    gmap = new TropoMap($("g-mapbox"), Object.assign({ onNoFix: () => toast("No position yet"),
        onNoSea: () => packHow("sea"), onOldSea: seaOld, onNoAerial: () => packHow("aerial") }, plHands(() => gmap)));
-@@ -2779,3 +2752,3 @@
+@@ -2780,3 +2753,3 @@
    const p = c.id === null ? { name: "", note: "", kind: "spot" } : PL.list.find(x => x.id === c.id);
 -  if (!p) { toast("That point isn't on the tablet any more"); plClose(); return; }
 +  if (!p) { toast("That point has been deleted"); plClose(); return; }
    PL.cur = c;
-@@ -2785,3 +2758,3 @@
+@@ -2786,3 +2759,3 @@
    $("pl-name").value = f.name; $("pl-note").value = f.note; plKinds(f.kind);
 -  $("pl-name").placeholder = c.id === null ? "A name, or leave it: Spot " + (PL.list.length + 1) : "";
 +  $("pl-name").placeholder = c.id === null ? "Leave empty for Spot " + (PL.list.length + 1) : "";
    txt($("pl-save"), c.id === null ? "Add" : "Save"); hid($("pl-del"), c.id === null);
-@@ -2809,3 +2782,3 @@
+@@ -2810,3 +2783,3 @@
    if (!map) return;
 -  const at = await map.aimFor("Drag the map until the cross is on the spot. Zoom in to be exact.", "Add here");
 +  const at = await map.aimFor("Drag the map until the cross is on the spot.", "Add here");
    if (at) plNew(at, map);
-@@ -2841,3 +2814,3 @@
+@@ -2842,3 +2815,3 @@
    if (!document.querySelector(".tmap.tm-full")) scrollToEl(map.el);
 -  const at = await map.aimFor("Drag the map until the cross is on the new spot. Zoom in to be exact.", c.id === null ? "Put it here" : "Move here",
 +  const at = await map.aimFor("Drag the map until the cross is on the new spot.", c.id === null ? "Put it here" : "Move here",
      TropoMap.lib.grid(c.lat * 1e-7, c.lon * 1e-7));
-@@ -2881,9 +2854,9 @@
+@@ -2882,9 +2855,9 @@
    sea: { layer: "Sea floor", done: "The sea floor is on the tablet",
 -    what: "The map you made for the T-Deck: depth contours, reefs, bays and the areas closed to fishing, on the GPS and APRS maps here too.",
 -    none: "No sea floor map in that folder: on the T-Deck's card, open maps and pick sea",
@@ -1223,24 +1223,24 @@
 +    none: "No aerial photos in that folder: on the T-Deck's card, open maps and choose aerial",
 +    remove: "Remove the aerial photos from the tablet? The memory card keeps its copy." },
  };
-@@ -2897,3 +2870,3 @@
+@@ -2898,3 +2871,3 @@
      txt($(id + "-st"), mine ? "Loading" : half ? "Not finished" : here ? "On the tablet" : "Not on the tablet");
 -    txt($(id + "-what"), here ? "On the map, tap the layer's name (top left) and pick " + P.layer + ". " + mb(s.bytes) + " on the tablet." : P.what);
 +    txt($(id + "-what"), here ? "To see it, tap the layer button at the top left of the map and choose " + P.layer + ". It takes " + mb(s.bytes) + "." : P.what);
      const box = $(id + "-lines"); box.textContent = "";
-@@ -2902,3 +2875,3 @@
+@@ -2903,3 +2876,3 @@
      txt($(id + "-warn"), j.read_only ? "The tablet's SD card is read-only: a map can't be kept on it." : half ?
 -      "A load stopped with " + half.here + " of " + half.files + " files here. Load the same folder again to carry on." : "");
 +      "Loading stopped at " + half.here + " of " + half.files + " files. Load the same folder again to carry on." : "");
      hid($(id + "-how"), here && !half); txt($(id + "-addt"), half ? "Carry on" : here ? "Load newer" : "Load");
-@@ -2910,4 +2883,4 @@
+@@ -2911,4 +2884,4 @@
    hid($("g-sea-old"), !old);
 -  txt($("g-sea-old"), !old ? "" : "This is an older map: it has no dark colours" + (s.names ? "" : ", its names are part of its pictures and blur close in, and lines can show where its tiles meet") +
 -    ". Build it again with Tropo Deck's newest map builder, then press Load newer and pick the card's maps\\sea folder again.");
 +  txt($("g-sea-old"), !old ? "" : "This is an older map, without dark colours" + (s.names ? "" : " and with blurry names") +
 +    ". Build it again with Tropo Deck's newest map builder, then load it again.");
    return j;
-@@ -3025,6 +2998,6 @@
+@@ -3026,6 +2999,6 @@
  const mhz = hz => (hz / 1e6).toFixed(hz % 1000 ? 4 : 3) + " MHz";
 -const clock = t => new Date(t * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 -const hm = t => new Date(t * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false });
@@ -1250,7 +1250,7 @@
 -  return d.toDateString() === new Date().toDateString() ? clock(t) : d.toLocaleDateString([], { day: "numeric", month: "short" }) + " " + clock(t); }
 +  return d.toDateString() === new Date().toDateString() ? clock(t) : d.toLocaleDateString("en-NZ", { day: "numeric", month: "short" }) + " " + clock(t); }
  let pkBusy = false, pkAgain = false;       // one at a time, as the status's poll()
-@@ -3053,7 +3026,7 @@
+@@ -3054,7 +3027,7 @@
    let state, note = "", warn = false;
 -  if (j.service && j.service !== "active") { state = "Bridge stopped"; note = "Start it in More > Weather station: it runs the programming cable."; warn = true; }
 -  else if (!st || !st.radio) { state = s.on ? "Waiting for the radio" : "Off"; note = "Plug the programming cable into the radio (Tropo on it)."; }
@@ -1263,7 +1263,7 @@
 +  else if (!s.on && (!st.on || st.listen)) { state = "Off"; note = "Turn it on for the terminal, the mailbox and the stations heard. APRS messages work without it."; }
 +  else if (st.kiss) { state = "Can't start"; note = "On the radio, turn off KISS on USB (Tools > APRS)."; warn = true; }
    else if (!st.on) { state = "Starting…"; }
-@@ -3061,6 +3034,6 @@
+@@ -3062,6 +3035,6 @@
      state = "On, " + mhz(st.rx_hz);
 -    note = st.listen ? "Its frames go over the link, on the link's channel, as " + (st.term_call || st.call) + ": the stations at the other end have a LilyGO radio on it too." :
 -      !st.rx ? "Not hearing anything: put the radio on an FM channel, with Tools > SSTV closed." :
@@ -1274,16 +1274,16 @@
 +      st.can_send ? "On the radio's channel" + (st.narrow ? " (12.5 kHz)" : "") + ", as " + (st.term_call || st.call) + "." :
 +      "Receive only. To send, choose an FM simplex channel in the amateur band.";
      note += " Heard " + st.heard + ", sent " + st.sent + (st.dropped ? ", unsent " + st.dropped : "") + (st.lost ? ", lost " + st.lost : "") + ".";
-@@ -3070,2 +3043,3 @@
+@@ -3071,2 +3044,3 @@
    txt($("k-note"), note);
 +  $("k-onoff").disabled = !!st && st.supported === false && !s.on;
    txt($("k-onoff"), s.on ? "Turn off" : "Turn on"); cls($("k-onoff"), s.on ? "" : "primary");
-@@ -3080,3 +3054,3 @@
+@@ -3081,3 +3055,3 @@
    txt($("k-lnote"), linked ? "Lines go to " + t.peer + (t.pending ? " (" + t.pending + " bytes on their way)" : "") + "." :
 -    "Not connected: lines go out to " + s.unproto_to + (s.unproto_via ? " via " + s.unproto_via : "") + " for anyone listening (unproto).");
 +    "Not connected. Lines go to anyone listening, as " + s.unproto_to + (s.unproto_via ? " via " + s.unproto_via : "") + ".");
    const rc = JSON.stringify(j.recent);
-@@ -3086,10 +3060,10 @@
+@@ -3087,10 +3061,10 @@
    fillPkSettings(s);
 -  txt($("k-mnote"), !s.mailbox ? "The mailbox is off (Setup)." : (st && st.mailbox_call ? "Stations connect to " + st.mailbox_call :
 -    "Stations connect to your callsign with SSID " + s.mailbox_ssid) + " to read what's for them and leave messages" +
@@ -1300,27 +1300,27 @@
 +    st.kiss_apps + (st.kiss_apps === 1 ? " app connected" : " apps connected") + "." :
 +    "Only frames from your own callsign are sent.");
  }
-@@ -3098,3 +3072,3 @@
+@@ -3099,3 +3073,3 @@
    const d = document.createElement("div"), sp = document.createElement("span");
 -  d.className = r.kind; d.title = new Date(r.t * 1000).toLocaleString();
 +  d.className = r.kind; d.title = new Date(r.t * 1000).toLocaleString("en-NZ", { dateStyle: "medium", timeStyle: "short" });
    sp.textContent = (r.kind === "tx" ? "› " : r.kind === "ui" ? "[" + r.peer + "] " : r.kind === "uitx" ? "[" + r.peer + "] › " : "") + r.text;
-@@ -3213,3 +3187,3 @@
+@@ -3214,3 +3188,3 @@
    try { const m = await api("/api/packet/mail/" + id); pkMailSel = m; $("k-mview").hidden = false; $("k-mvt").textContent = m.subject;
 -    $("k-mbody").textContent = "From " + m.from + " to " + m.to + ", " + new Date(m.t * 1000).toLocaleString() + "\n\n" + m.body;
 +    $("k-mbody").textContent = "From " + m.from + " to " + m.to + ", " + new Date(m.t * 1000).toLocaleString("en-NZ", { dateStyle: "medium", timeStyle: "short" }) + "\n\n" + m.body;
      scrollToEl($("k-mview")); } catch (e) { toast(e.message); } }
-@@ -3244,3 +3218,3 @@
+@@ -3245,3 +3219,3 @@
          a.appendChild(b);
 -      } else { const n = document.createElement("small"); n.textContent = "No position heard from it on APRS, so it can't go on the map"; a.appendChild(n); }
 +      } else { const n = document.createElement("small"); n.textContent = "It hasn't sent a position"; a.appendChild(n); }
        d.appendChild(a);
-@@ -3253,3 +3227,3 @@
+@@ -3254,3 +3228,3 @@
  }
 -$("k-hclear").onclick = async () => await ask("Clear the stations heard and the monitor?", "Clear", true) && api("/api/packet/heard", { method: "DELETE" })
 +$("k-hclear").onclick = async () => await ask("Clear the stations and the monitor?", "Clear", true) && api("/api/packet/heard", { method: "DELETE" })
    .then(() => { $("k-mon").textContent = ""; pkMon = 0; pkPoll(); }).catch(e => toast(e.message));
-@@ -3306,9 +3280,9 @@
+@@ -3307,9 +3281,9 @@
    let state, note = "", warn = false;
 -  if (j.service && j.service !== "active") { state = "Bridge stopped"; note = "Start it in More > Weather station: it runs the programming cable."; warn = true; }
 -  else if (!st || !st.radio) { state = s.on ? "Waiting for the radio" : "Off"; note = "Plug the programming cable into the radio (Tropo on it)."; }
@@ -1335,7 +1335,7 @@
 -    note = "Turned on, the radio is this tablet's DMR data modem on the channel it is on (its screen shows DATA). Put both radios on the same DMR simplex channel in the amateur band." +
 +    note = "Messages and files between two DM-32UVs. Put both on the same DMR simplex channel in the amateur band, then turn it on." +
        (st.own_id ? " This radio is DMR ID " + st.own_id + (st.call ? ", " + st.call : "") + "." : ""); }
-@@ -3317,6 +3291,6 @@
+@@ -3318,6 +3292,6 @@
      state = "On, " + mhz(st.rx_hz);
 -    if (!st.call) { note = "The radio has no callsign, and every piece of data carries it: set it in Tools > APRS on the radio."; warn = true; }
 +    if (!st.call) { note = "Set your callsign on the radio first, in Tools > APRS."; warn = true; }
@@ -1345,18 +1345,18 @@
 +    else note = "On the radio's channel, as " + st.call + " (DMR ID " + st.own_id + ").";
 +    if (st.lost) note += " " + st.lost + " for this tablet " + (st.lost === 1 ? "was" : "were") + " missed.";
      if (st.refused && st.can_send) { note += " " + st.refused + "."; warn = true; }
-@@ -3325,2 +3299,3 @@
+@@ -3326,2 +3300,3 @@
    txt($("d-note"), note);
 +  $("d-onoff").disabled = !!st && st.supported === false && !s.on;
    txt($("d-onoff"), s.on ? "Turn off" : "Turn on"); cls($("d-onoff"), s.on ? "" : "primary");
-@@ -3331,4 +3306,4 @@
+@@ -3332,4 +3307,4 @@
    for (const z of ["small", "medium", "large"]) txt($("d-z-" + z), "about " + dur2(L.photo[z].air_s));
 -  txt($("d-lim"), "A photo is shrunk to the size picked. Any other file can be " + Math.round(L.file / 1024) + " KB (packed) at most, about " + dur2(L.file_s) +
 -    " on the air. Nothing of yours is on the air more than " + (L.air_s / 60) + " minutes: a file stops by itself before that. Nothing is encrypted, and every piece begins with your callsign.");
 +  txt($("d-lim"), "Photos are shrunk to the size you choose. Other files: up to " + Math.round(L.file / 1024) + " KB, about " + dur2(L.file_s) +
 +    " on the air. Sending always stops within " + (L.air_s / 60) + " minutes. Nothing is encrypted.");
    drawDmTest(j.test, s, L);
-@@ -3343,11 +3318,10 @@
+@@ -3344,11 +3319,10 @@
    let text = "", bad = false;
 -  if (!t) text = "Test the link sends one short piece and waits for the other radio's acknowledgment and its Pi's answer. The speed test sends " + kb(L.test_bytes) +
 -    " of plain text, about " + dur2(L.test_s) + " on the air.";
@@ -1373,17 +1373,17 @@
 +    const pi = t.rcpt === null || t.rcpt === undefined ? "Its Tropo didn't answer. Is DMR data turned on there?" :
 +      t.kind === "speed" ? "It got " + t.rcpt + " of " + t.pieces + "." : "Its Tropo answered " + secs(t.rcpt_s) + " later.";
      bad = t.rcpt === null || t.rcpt === undefined || (t.kind === "speed" && t.rcpt < t.pieces);
-@@ -3367,3 +3341,3 @@
+@@ -3368,3 +3342,3 @@
    if (m.state === "sending") return file ? m.done + " of " + m.pieces + " pieces acknowledged" + (m.est_s ? " · about " + dur2(m.est_s) + " on the air in all" : "") : "Sending…";
 -  if (m.state === "acked") return m.rcpt === 0 ? "✓ The other radio has it (" + clock(m.t_ack) + "). Its Pi didn't answer" + air : "✓ The other radio has it · waiting for its Pi…";
 +  if (m.state === "acked") return m.rcpt === 0 ? "✓ The other radio has it (" + clock(m.t_ack) + "), but its Tropo didn't answer" + air : "✓ The other radio has it";
    if (m.state === "received") return "✓✓ Received" + (file ? " and checked" : "") + " " + when(m.t_rcpt) + air;
-@@ -3425,3 +3399,3 @@
+@@ -3426,3 +3400,3 @@
  $("d-clear").onclick = async e => { e.preventDefault();
 -  if (await ask("Clear the messages and files here? What is going now stays.", "Clear", true)) dmDo("/api/dmr/msgs", { method: "DELETE" }); };
 +  if (await ask("Clear the messages and files here?", "Clear", true)) dmDo("/api/dmr/msgs", { method: "DELETE" }); };
  $("d-size").querySelectorAll("button").forEach(b => b.onclick = () => { dmSize = b.dataset.z;
-@@ -3478,6 +3452,6 @@
+@@ -3479,6 +3453,6 @@
    let state, note = "", warn = false;
 -  if (j.service && j.service !== "active") { state = "Bridge stopped"; note = "Start it in More > Weather station: it runs the programming cable."; warn = true; }
 +  if (j.service && j.service !== "active") { state = "Connection stopped"; note = "Start it again in Weather > Kestrel, under Connection."; warn = true; }
@@ -1393,12 +1393,12 @@
 +  else if (!st || !st.radio) { state = s.on ? "Waiting for the radio" : "Off"; note = "Connect the radio to use it."; }
 +  else if (st.supported === false) { state = "Not on this radio"; note = "Update the radio's firmware in More > DM-32UV firmware."; warn = true; }
    else if (lily) {
-@@ -3485,3 +3459,3 @@
+@@ -3486,3 +3460,3 @@
      state = st.on ? "On, " + mhz(st.hz) : "Off"; warn = !!st.note;
 -    note = st.note ? st.note + "." : "The radio is always on it, as " + st.call + ", and picks the speed for each station by itself, up to " + st.top + ".";
 +    note = st.note ? st.note + "." : "On the air as " + st.call + ". It picks the best speed for each station, up to " + st.top + ".";
    }
-@@ -3489,7 +3463,6 @@
+@@ -3490,7 +3464,6 @@
      // on for mail alone: said, so the radio's data mode isn't a surprise
 -    note = "The radio is in the link's data mode for mail check-ins (More > Mail, 70 cm link)" + (st.hz ? ", on " + mhz(st.hz) : "") +
 -      ". Messages and files here are off: turn the link on to use them." + (st.note ? " " + st.note + "." : ""); warn = !!st.note; }
@@ -1409,18 +1409,18 @@
 -      ", and this page sends through it. The LilyGO radios use the same channel, and are faster between themselves." + (st.call ? " This radio is " + st.call + "." : ""); }
 +    note = "Messages, photos and files between Tropo radios" + (st.hz ? ", on " + mhz(st.hz) : "") + "." + (st.call ? " This radio is " + st.call + "." : ""); }
    else if (!st.on) { state = "Starting…"; if (st.note) { note = st.note + "."; warn = true; } }
-@@ -3498,4 +3471,4 @@
+@@ -3499,4 +3472,4 @@
      if (st.note) { note = st.note + "."; warn = true; }
 -    else note = "Sending and hearing on the link's channel, as " + st.call + ", at " + st.top + ".";
 -    if (st.counts && st.counts.lost) note += " " + st.counts.lost + " heard for this tablet " + (st.counts.lost === 1 ? "was" : "were") + " lost: it wasn't reading.";
 +    else note = "On the air as " + st.call + ", at " + st.top + ".";
 +    if (st.counts && st.counts.lost) note += " " + st.counts.lost + " for this tablet " + (st.counts.lost === 1 ? "was" : "were") + " missed.";
    }
-@@ -3504,2 +3477,3 @@
+@@ -3505,2 +3478,3 @@
    drawTkChan(j);
 +  $("t-onoff").disabled = !!st && st.supported === false && !s.on;
    txt($("t-onoff"), s.on ? "Turn off" : "Turn on"); $("t-onoff").classList.toggle("primary", !s.on);
-@@ -3510,5 +3484,4 @@
+@@ -3511,5 +3485,4 @@
    for (const z of ["small", "medium", "large"]) txt($("t-z-" + z), "about " + dur2(L.photo[z].air_s));
 -  txt($("t-lim"), "A photo is shrunk to the size picked. " + (lily && !(st && st.radio) ? "" : "Any other file can be " + Math.round(L.file / 1024) + " KB at most " +
 -    (lily ? (s.to && s.to !== "QST" ? "to " + s.to : "to a station not heard yet") + " now" : "through this radio") + ", about " + dur2(L.file_s) +
@@ -1428,7 +1428,7 @@
 +  txt($("t-lim"), "Photos are shrunk to the size you choose. " + (lily && !(st && st.radio) ? "" : "Other files" + (lily ? s.to && s.to !== "QST" ? " to " + s.to : " to a station not heard yet" : "") + ": up to " + Math.round(L.file / 1024) + " KB, about " + dur2(L.file_s) +
 +    " on the air. ") + "Sending always stops within " + (L.air_s / 60) + " minutes. Nothing is encrypted.");
    const c = st && st.coming;
-@@ -3525,7 +3498,7 @@
+@@ -3526,7 +3499,7 @@
    const spot = ch.spots.find(x => x.hz === hz);
 -  if (st.whole) txt($("t-fnote"), (hz === ch.default ? "The default" + (hz >= 864e6 && hz < 868e6 ? ": in New Zealand 864 to 868 MHz needs no licence, and it suits the aerial an 868 radio comes with." : ".") :
 -    (spot ? spot.what + ". " : "") + "Not the default, " + mhz(ch.default) + ": the other radios on the link have to be moved too.") +
@@ -1441,40 +1441,44 @@
 +  else txt($("t-fnote"), hz === ch.default ? "The usual channel, set aside for data in New Zealand's band plan." :
 +    (spot ? spotName(spot.what) + " in New Zealand's band plan. " : "") + "Not the usual channel, " + mhz(ch.default) + ". Move your other radios here too.");
    cls($("t-fnote"), "note" + (hz === ch.default ? "" : " warn"));
-@@ -3538,3 +3511,3 @@
+@@ -3539,3 +3512,3 @@
        b.innerHTML = "<span></span><small style='display:block;font-weight:400'></small>";
 -      b.firstChild.textContent = mhz(x.hz); b.lastChild.textContent = x.what;
 +      b.firstChild.textContent = mhz(x.hz); b.lastChild.textContent = spotName(x.what);
        b.style.flex = "1 1 100%";      // one to a row: two side by side broke their words into four lines on a phone
-@@ -3563,4 +3536,4 @@
+@@ -3564,4 +3537,4 @@
    hid($("t-nopeers"), peers.length > 0); hid(box, !peers.length);
 -  txt($("t-speed"), peers.length && KIND.lily ? "The speed is the fastest that station's radio has. Yours goes as fast as both can while the signal carries it, and slower as it gets weak." :
 -    peers.length ? "The speed is the fastest that station's radio has. Through this radio everything goes at 1 kbit/s, the speed every radio on the link has; two LilyGO radios pick a faster one between themselves." : "");
 +  txt($("t-speed"), peers.length && KIND.lily ? "The speed shown is each radio's fastest. The link slows down when the signal is weak." :
 +    peers.length ? "The speed shown is each radio's fastest. This radio sends at 1 kbit/s." : "");
  }
-@@ -3651,3 +3624,3 @@
+@@ -3652,3 +3625,3 @@
  $("t-clear").onclick = async e => { e.preventDefault();
 -  if (await ask("Clear the messages and files here? What is going now stays.", "Clear", true)) tkDo("/api/tlink/msgs", { method: "DELETE" }); };
 +  if (await ask("Clear the messages and files here?", "Clear", true)) tkDo("/api/tlink/msgs", { method: "DELETE" }); };
  $("t-size").querySelectorAll("button").forEach(b => b.onclick = () => { tkSize = b.dataset.z;
-@@ -3699,6 +3672,6 @@
+@@ -3700,8 +3673,8 @@
    if (on) {
--    rows.push(["Radio inside", b.radio || "–"], ["Battery", st.battery_mv > 0 ? st.battery_pct + " %, " + (st.battery_mv / 1000).toFixed(2) + " V" + (st.charging ? ", charging" : "") : st.battery_mv === 0 ? "none in it" : "–"],
--      ["GPS", (st.gps === "fix" ? "a fix, " + st.sats + " satellites" : st.gps === "looking" ? "looking, " + (st.sats || 0) + " satellites" : st.gps === "none" ? "none found" : "–")]);
+-    rows.push(["Radio inside", b.radio || "–"], ["Battery", st.battery_mv > 0 ? st.battery_pct + " %, " + (st.battery_mv / 1000).toFixed(2) + " V" + (st.charging ? ", charging" : "") : st.battery_mv === 0 ? "none in it" : "–"]);
+-    if (!b.state || "gps" in st) rows.push(["GPS", (st.gps === "fix" ? "a fix, " + st.sats + " satellites" : st.gps === "looking" ? "looking, " + (st.sats || 0) + " satellites" : st.gps === "none" ? "none found" : "–")]);      // (a relay has none)
 -    if (st.gps_name) rows.push(["", st.gps_name + (st.southpan ? ", with SouthPAN's corrections" : "")]);
--    rows.push(["Radio", st.radio || "–"], ...(st.own || []), ["Unread on it", st.unread || "none"]);
-+    rows.push(["Radio inside", b.radio || "–"], ["Battery", st.battery_mv > 0 ? st.battery_pct + " %, " + (st.battery_mv / 1000).toFixed(2) + " V" + (st.charging ? ", charging" : "") : st.battery_mv === 0 ? "none fitted" : "–"],
-+      ["GPS", (st.gps === "fix" ? "Has a position, " + st.sats + " satellites" : st.gps === "looking" ? "Searching, " + (st.sats || 0) + " satellites" : st.gps === "none" ? "Not found" : "–")]);
+-    rows.push(["Radio", st.radio || "–"], ...(st.own || []));
+-    if (st.hears) rows.push(...(st.hears.length ? st.hears.slice(0, 12).map((h, i) => [i ? "" : "It hears", h.call + ", " + h.rssi + " dBm, " + ago(h.ago_s)]) : [["It hears", "nobody yet"]]));
+-    if (!b.state || "unread" in st) rows.push(["Unread on it", st.unread || "none"]);
++    rows.push(["Radio inside", b.radio || "–"], ["Battery", st.battery_mv > 0 ? st.battery_pct + " %, " + (st.battery_mv / 1000).toFixed(2) + " V" + (st.charging ? ", charging" : "") : st.battery_mv === 0 ? "none fitted" : "–"]);
++    if (!b.state || "gps" in st) rows.push(["GPS", (st.gps === "fix" ? "Has a position, " + st.sats + " satellites" : st.gps === "looking" ? "Searching, " + (st.sats || 0) + " satellites" : st.gps === "none" ? "Not found" : "–")]);      // (a relay has none)
 +    if (st.gps_name) rows.push(["", st.gps_name + (st.southpan ? ", with SouthPAN corrections" : "")]);
-+    rows.push(["Status", st.radio ? st.radio.charAt(0).toUpperCase() + st.radio.slice(1) : "–"], ...(st.own || []), ["Unread messages", st.unread || "None"]);
++    rows.push(["Status", st.radio ? st.radio.charAt(0).toUpperCase() + st.radio.slice(1) : "–"], ...(st.own || []));
++    if (st.hears) rows.push(...(st.hears.length ? st.hears.slice(0, 12).map((h, i) => [i ? "" : "Hears", h.call + ", " + h.rssi + " dBm, " + ago(h.ago_s)]) : [["Hears", "Nobody yet"]]));
++    if (!b.state || "unread" in st) rows.push(["Unread messages", st.unread || "None"]);
      if (s) rows.push([s.app || "Tropo Beam", s.version]);
-@@ -3708,3 +3681,3 @@
+@@ -3711,3 +3684,3 @@
      for (const [k, v] of rows) { const a = document.createElement("div"), c = document.createElement("div"); a.textContent = k; c.textContent = v; kv.append(a, c); } }
 -  txt($("ly-note"), on ? s ? "" : "Reading its settings…" : plugIn() + ": its settings are read from it.");
 +  txt($("ly-note"), on ? s ? "" : "Reading its settings…" : plugIn() + " to see and change its settings.");
    $("ly-set").disabled = !s; hid($("ly-set"), !s);
-@@ -3719,5 +3692,5 @@
+@@ -3722,5 +3695,5 @@
      lyErr(r.error || no.map(x => x.why).join(". ") + (no.length ? (Object.keys(sent).length > no.length ? ". The rest is saved." : ".") : ""));
 -    if (!r.error && !no.length) toast("Saved on the radio");
 -  } else if (LY.saved && Date.now() - LY.saved > 15000) { LY.saved = 0; lyErr("The radio hasn't answered: is its cable in?"); }
@@ -1483,7 +1487,7 @@
 +  } else if (LY.saved && Date.now() - LY.saved > 15000) { LY.saved = 0; lyErr("The radio didn't answer. Is it still connected?"); }
 +  $("ly-save").disabled = !s || !LY.dirty.size || !!LY.saved; txt($("ly-save"), LY.saved ? "Saving…" : "Save to the radio");
  }
-@@ -3733,6 +3706,6 @@
+@@ -3736,6 +3709,6 @@
    lyOpts("track_m", Array.from({ length: 10 }, (_, i) => [5 * i + 5, (5 * i + 5) + " m"]));
 -  txt($("ly-range"), s.freq_range || "");
 +  txt($("ly-range"), s.freq_range || "MHz");
@@ -1492,33 +1496,33 @@
 -    const b = document.createElement("button"), m = document.createElement("small"); b.type = "button"; b.dataset.mhz = x.mhz; b.append(x.mhz + " MHz", m); m.textContent = x.what;
 +    const b = document.createElement("button"), m = document.createElement("small"); b.type = "button"; b.dataset.mhz = x.mhz; b.append(x.mhz + " MHz", m); m.textContent = spotName(x.what);
      b.onclick = () => { $("ly-freq_mhz").value = x.mhz; lyTouch("freq_mhz"); }; return b; })); }
-@@ -3740,3 +3713,3 @@
+@@ -3743,3 +3716,3 @@
    if (rp.children.length !== said.length) rp.replaceChildren(...said.map((_, i) => { const e = document.createElement("input"); e.type = "text"; e.maxLength = s.reply_len || 40;
 -    e.placeholder = "Reply " + (i + 1) + " (empty: none)"; e.autocomplete = "off"; e.oninput = () => lyTouch("replies"); return e; }));
 +    e.placeholder = "Reply " + (i + 1) + ""; e.autocomplete = "off"; e.oninput = () => lyTouch("replies"); return e; }));
    LY.base = s;
-@@ -3749,3 +3722,3 @@
+@@ -3754,3 +3727,3 @@
    if (!LY.dirty.has("replies")) said.forEach((t, i) => { const e = rp.children[i]; if (document.activeElement !== e && e.value !== t) e.value = t; });
--  txt($("ly-oh"), "screen_off" in s ? "Its screen, track and battery" : "Its track");
-+  txt($("ly-oh"), "screen_off" in s ? "Screen, track and battery" : "Track");
+-  txt($("ly-oh"), !("screen_off" in s) ? "Its track" : "track_m" in s ? "Its screen, track and battery" : "Its screen");
++  txt($("ly-oh"), !("screen_off" in s) ? "Track" : "track_m" in s ? "Screen, track and battery" : "Screen");
    lyOwn(s.own || []);
-@@ -3869,2 +3842,3 @@
+@@ -3880,2 +3853,3 @@
  function apWhere(s) { const me = apMe(); return s.lat === null || !me ? "" : km(apDist(me, s)) + " " + compass(apBearing(me, s)); }
 +const spotName = w => { const t = String(w).replace(/, a (second|third)$/, ""); return t.charAt(0).toUpperCase() + t.slice(1); };
  const apWhat = s => s.kind === "station" ? s.what : s.what + ", " + (s.kind === "object" ? "an object" : "an item") + " from " + s.by;
-@@ -3893,4 +3867,4 @@
+@@ -3904,4 +3878,4 @@
    txt($("ap-n"), list.length ? String(list.length) : "");
 -  txt($("ap-none"), "None heard in the last " + apHours + (apHours === 1 ? " hour." : " hours.") +
 -    (PK && PK.settings && !PK.settings.on && !(PK.status && PK.status.listen) ? " Turn on Listen at the top to hear them." : ""));
 +  txt($("ap-none"), "No stations in the last " + apHours + (apHours === 1 ? " hour." : " hours.") +
 +    (PK && PK.settings && !PK.settings.on && !(PK.status && PK.status.listen) ? " Turn on Listen at the top." : ""));
    hid($("ap-none"), list.length > 0);
-@@ -3974,3 +3948,3 @@
+@@ -3985,3 +3959,3 @@
  $("ap-clear").onclick = async () => {
 -  if (!await ask("Clear the stations heard? Your APRS messages stay.", "Clear", true)) return;
 +  if (!await ask("Clear the list of stations? Your messages stay.", "Clear", true)) return;
    try { await api("/api/aprs", { method: "DELETE" }); apPick(null); await loadStations(); } catch (e) { toast(e.message); } };
-@@ -3991,7 +3965,7 @@
+@@ -4002,7 +3976,7 @@
    const r = apR = j.aprs_radio, res = j.aprs_beacon, now = Date.now() / 1000, rows = [];
 -  if (!r) rows.push(["Radio", "not on the cable"]);
 -  else if (!r.built) rows.push(["Radio", "its firmware has no APRS"]);
@@ -1530,12 +1534,12 @@
 +    rows.push(["Sends as", r.call || "No callsign"], [r.link ? "Channel" : "APRS frequency", r.freq_hz ? mhz(r.freq_hz) + (r.link ? ", the link" : "") : "None"],
 +      ["Last beacon", r.last_t ? ago(now - r.last_t) + (LAST_WHY[r.last_why] ? ", " + LAST_WHY[r.last_why] : "") : "None yet"],
        ["Automatic beacons", r.auto ? "on" : "off"]);
-@@ -4003,3 +3977,3 @@
+@@ -4014,3 +3988,3 @@
    const wrongHz = !!(r && r.built && !r.freq_ok);
 -  const warn = wrongHz ? "The radio's APRS frequency is " + mhz(r.freq_hz) + ", not New Zealand's 144.575 MHz: the tablet won't send a beacon on it." :
 +  const warn = wrongHz ? "The radio's APRS frequency is " + mhz(r.freq_hz) + ". New Zealand uses 144.575 MHz, so no beacon can be sent." :
      r && r.built ? r.block_text || "" : "";
-@@ -4018,6 +3992,6 @@
+@@ -4029,6 +4003,6 @@
    const rd = S && S.bridge && S.bridge.reading;
 -  txt($("ap-bwxnote"), r && r.built && !settable ? "Update Tropo (More > Firmware) to pick this here. Until then it goes as set on the radio (Tools > APRS > Send weather)." :
 -    apB.wx === "off" ? "No weather in it." : rd ? "From the DROP: " + [fmt(rd.temp_c, 1, " °C"), fmt(rd.rh, 0, " %"), fmt(rd.press_hpa, 0, " hPa")].join(", ") +
@@ -1546,12 +1550,12 @@
 +    (apB.wx === "station" ? ". It is also sent as a weather station, -13, once the radio has been still for 3 minutes." : ".") :
 +    "No Kestrel reading now, so the beacon goes without weather.");
    $("ap-bsend").disabled = !!(r && r.built && (wrongHz || r.block_text)) || !r || !r.built;
-@@ -4042,3 +4016,3 @@
+@@ -4053,3 +4027,3 @@
  $("ap-bfix").onclick = async () => {
 -  if (!await ask("Set the radio's APRS frequency to New Zealand's, 144.575 MHz? It's the radio's Tools > APRS > Frequency.", "Set it")) return;
 +  if (!await ask("Set the radio's APRS frequency to 144.575 MHz, New Zealand's?", "Set it")) return;
    try { await api("/api/aprs/region", { body: {} }); apB.asked = Date.now(); toast("Setting it on the radio…"); setTimeout(pkPoll, 800); }
-@@ -4050,12 +4024,12 @@
+@@ -4061,12 +4035,12 @@
    let state, note = "", tone = "";
 -  if (j.service && j.service !== "active") { state = "Bridge stopped"; note = "Start it in More > Weather station: it runs the programming cable."; tone = "warn"; }
 -  else if (!st || !st.radio) { state = "Radio not on the cable"; note = "The tablet hears APRS through the radio: plug in its programming cable."; tone = "warn"; }
@@ -1571,19 +1575,19 @@
 -    note = "APRS in New Zealand is on 144.575 MHz: put the radio on it to hear the stations."; }
 +    note = "Put the radio on 144.575 MHz, New Zealand's APRS frequency."; }
    else {
-@@ -4078,3 +4052,3 @@
+@@ -4089,3 +4063,3 @@
  const V_STATE = { queued: "waiting", sending: "sending", "sending again": "sending again", "waiting for an answer":
 -  "sent, listening for a reply", receiving: "coming in", preparing: "getting it ready", loading: "loading into the radio",
 +  "sent, listening for a reply", receiving: "receiving", preparing: "getting ready", loading: "loading into the radio",
    waiting: "waiting for a clear channel" };
-@@ -4092,4 +4066,4 @@
+@@ -4103,4 +4077,4 @@
    if (force || j.rev !== V.rev) { V.rev = j.rev; V.memos = j.memos; vList(); }
 -  const tools = !j.ffmpeg ? "The tablet needs ffmpeg to read recordings, and codec2 for memos as data: run the install again." :
 -    !j.codec ? "The tablet needs codec2 for memos as data: run the install again." : "";
 +  const tools = !j.ffmpeg ? "Recordings can't be read: update Tropo Tab." :
 +    !j.codec ? "Memos can't go as data: update Tropo Tab." : "";
    txt($("v-tools"), tools); hid($("v-tools"), !tools);
-@@ -4098,10 +4072,7 @@
+@@ -4109,10 +4083,7 @@
    // On FM: the DM-32UV plays it itself; else the sound card into whichever radio is on the APRS-K1 cable
 -  txt($("v-fmhow"), card ? "The headset jack plays it into the radio on the APRS-K1 cable (any radio: the KG-UV8D, a UV-5R), " +
 -    "then your callsign in Morse" + (j.callsign ? " (" + j.callsign + ")" : "") + ". " + (j.vox ?
@@ -1599,22 +1603,22 @@
 +  const fmNote = card ? (j.callsign ? "" : "First set your callsign, in More > Callsign.") : !rv ? "" :
 +    rv.supported === false ? "Update the radio's firmware to play memos (More > DM-32UV firmware)." :
      rv.note ? rv.note + "." : "";
-@@ -4109,3 +4080,3 @@
+@@ -4120,3 +4091,3 @@
    const fmOk = !card && rv && rv.supported && !rv.note ? "Ready on " + rv.channel_mhz.toFixed(4) + " MHz" +
 -    (rv.call ? ", Morse ID " + rv.call : "") + (rv.busy ? " (busy now: it waits for a clear channel)" : "") + "." : "";
 +    (rv.call ? ", Morse ID " + rv.call : "") + (rv.busy ? " (busy: it will wait)" : "") + "." : "";
    txt($("v-fmok"), fmOk); hid($("v-fmok"), !fmOk);
-@@ -4129,3 +4100,3 @@
+@@ -4140,3 +4111,3 @@
    $("v-go").toggleAttribute("data-dm32", V.how === "packet" || (V.how === "fm" && V.fmVia === "radio"));
 -  txt($("v-air"), "About " + vAir(r.ms, V.mode) + " s on the air in packet frames, each with your callsign. Packet goes on for it, and off after.");
 +  txt($("v-air"), "About " + vAir(r.ms, V.mode) + " s on the air.");
  }
-@@ -4136,3 +4107,3 @@
+@@ -4147,3 +4118,3 @@
      const who = m.dir === "in" ? "From " + m.peer + (m.dst ? " to " + m.dst : "") :
 -      m.via === "fm" ? "On FM" : "To " + (m.peer || "anyone");
 +      m.via === "fm" ? "On FM" : "To " + (m.peer || "everyone");
      const st = V_STATE[m.state] || m.state;
-@@ -4217,8 +4188,8 @@
+@@ -4228,8 +4199,8 @@
    const checked = n.checked ? " Checked " + ago(Date.now() / 1000 - n.checked) + (n.fetch_ok === false ? ": " + n.error : "") + "." : "";
 -  txt($("r-mnote"), have ? "Updated " + (n.maps_updated || "by NZART") + ". Tap a map to open it and zoom in." + checked
 -    : "Not on the tablet yet. Connect the tablet to the internet and tap Check for new maps." + checked);
@@ -1627,7 +1631,7 @@
 -    : "Not on the tablet yet: it comes with the maps (Repeater maps, Check for new maps).");
 +    : "Not on the tablet yet. It comes with the repeater maps: check for updates there.");
    hid($("r-p2pdf"), !p2); if (p2) $("r-p2pdf").href = nzUrl(p2.file);
-@@ -4250,7 +4221,7 @@
+@@ -4261,7 +4232,7 @@
    const current = newest && r.git && short(newest.git) === short(r.git);
 -  txt($("f-state"), !newest ? "No build on the tablet yet" : current ? "Up to date" : r.git ? "A newer build is here" : "Plug in the radio");
 +  txt($("f-state"), !newest ? "No firmware here yet" : current ? "Up to date" : r.git ? "Update available" : "No radio connected");
@@ -1639,7 +1643,7 @@
 +  txt($("f-newest"), newest ? newest.tag : "None yet");
 +  txt($("f-subject"), newest ? "New in it: " + newest.subject + (newest.committed ? " (" + when(newest.committed) + ")" : "") : "");
    const busy = !!(f.job && f.job.running) || !!f.cable;
-@@ -4259,5 +4230,5 @@
+@@ -4270,5 +4241,5 @@
    // Why it can't install now, said where the button is
 -  const why = f.job && f.job.running ? f.job.title + " is running: the install waits until it's done." :
 -    f.cable === "editor" ? "RadioFoundry's codeplug editor has the programming cable. Close it, or give the cable back here." :
@@ -1648,19 +1652,19 @@
 +    f.cable === "editor" ? "RadioFoundry's editor is using the cable. Close it first." :
 +    f.cable ? "The cable is busy." : "";
    txt($("f-why"), why); hid($("f-why"), !why); hid($("f-cablebox"), f.cable !== "editor");
-@@ -4273,3 +4244,3 @@
+@@ -4284,3 +4255,3 @@
    }
 -  if (!f.builds.length) box.innerHTML = '<p class="note">None yet. The tablet fetches them from GitHub when it has the internet.</p>';
 +  if (!f.builds.length) box.innerHTML = '<p class="note">None yet. Connect to the internet to get them.</p>';
    const sel = f.builds.find(b => b.tag === rBuild);
-@@ -4284,4 +4255,4 @@
+@@ -4295,4 +4266,4 @@
    drawRadios(f, busy);
 -  txt($("f-stock"), f.stock ? "On the tablet: your stock file (" + (f.stock.name || f.stock.file) + ")." : "No stock file on the tablet.");
 -  hid($("f-stockdel"), !f.stock); txt($("f-stockadd").firstChild, f.stock ? "Replace it" : "Add your stock file");
 +  txt($("f-stock"), f.stock ? "Baofeng's file is here (" + (f.stock.name || f.stock.file) + ")." : "Baofeng's file isn't here yet.");
 +  hid($("f-stockdel"), !f.stock); txt($("f-stockadd").firstChild, f.stock ? "Replace it" : "Add Baofeng's file");
    $("f-boot").disabled = busy || !f.stock || !newest;
-@@ -4293,12 +4264,12 @@
+@@ -4304,12 +4275,12 @@
    const m = f.map || {}, fil = m.file, r = m.radio, db = r && r.database;
 -  txt($("f-mstate"), !fil ? "No map file on the tablet" : !r ? "Not checked yet" :
 +  txt($("f-mstate"), !fil ? "No map here" : !r ? "Not checked yet" :
@@ -1678,7 +1682,7 @@
 -  txt($("f-mload"), r && r.state === "part" ? "Go on loading" : loaded ? "Load it again" : "Load the map");
 +  txt($("f-mload"), r && r.state === "part" ? "Carry on loading" : loaded ? "Load again" : "Load onto the radio");
    $("f-mload").className = loaded ? "" : "primary";
-@@ -4315,6 +4286,6 @@
+@@ -4326,6 +4297,6 @@
  }
 -$("f-mload").onclick = async () => await ask("Load the contour map onto the radio? About 20 minutes: keep the radio on and the cable in until it's done.", "Load") && mapJob("load");
 +$("f-mload").onclick = async () => await ask("Load the contour map onto the radio? It takes about 20 minutes. Keep the radio on and the cable in.", "Load") && mapJob("load");
@@ -1688,17 +1692,17 @@
 +$("f-many").onclick = async () => await ask("Load the map and erase the radio's DMR ID database? A database of up to about 17,000 callsigns fits with the map.", "Load anyway", true) && mapJob("load", true);
 +$("f-merase").onclick = async () => await ask("Remove the contour map from the radio?", "Remove", true) && mapJob("erase");
  // Several radios, a cable each: who is on which (Find the radios: each one's name and DMR ID from its codeplug), then
-@@ -4335,3 +4306,3 @@
+@@ -4346,3 +4317,3 @@
      sub.textContent = [r.dmr_id ? "DMR ID " + r.dmr_id : "", r.answer === false ? "" : r.tag || (r.git ? short(r.git) : ""),
 -      r.map === "loaded" ? "contour map on it" : "", r.label].filter(Boolean).join(" · ");
 +      r.map === "loaded" ? "has the contour map" : "", r.label].filter(Boolean).join(" · ");
      t.append(name, sub);
-@@ -4342,3 +4313,3 @@
+@@ -4353,3 +4324,3 @@
    const picked = list.filter(r => r.ok && rPick.has(r.port)), n = picked.length, them = n === 1 ? "1 radio" : n + " radios";
 -  txt($("f-rinst"), newest ? "Install the newest on " + them : "No build on the tablet");
 +  txt($("f-rinst"), newest ? "Install the newest on " + them : "No firmware here");
    txt($("f-rmap"), "Load the contour map on " + them);
-@@ -4346,6 +4317,5 @@
+@@ -4357,6 +4328,5 @@
    $("f-rinst").disabled = busy || !n || !newest; $("f-rmap").disabled = busy || !n;
 -  $("f-rfind").disabled = busy; txt($("f-rfind"), rv.time ? "Look again" : "Find the radios");
 +  $("f-rfind").disabled = busy; txt($("f-rfind"), rv.time ? "Look again" : "Find radios");
@@ -1707,17 +1711,17 @@
 -    " (" + first.label + "). That's weather, the GPS copy, packet, one-radio installs, backups, the editor and the contour map box." : "");
 +  txt($("f-rfirst"), list.length > 1 ? "Everything else here uses the first one: " + radioName(first) + " (" + first.label + ")." : "");
    hid($("f-rfirst"), list.length < 2);
-@@ -4357,3 +4327,3 @@
+@@ -4368,3 +4338,3 @@
    $("f-rany").onclick = async () => await ask("Load the map on " + refused.map(p => p.name).join(", ") +
 -    " and wipe their DMR ID databases? One of about 17,000 callsigns or fewer fits beside it afterwards.", "Load anyway", true) &&
 +    " and erase their DMR ID databases? A database of up to about 17,000 callsigns fits with the map.", "Load anyway", true) &&
      radiosJob({ op: "map", anyway: true, radios: refused.map(p => ({ port: p.port, uid: p.uid })) });
-@@ -4372,3 +4342,3 @@
+@@ -4383,3 +4353,3 @@
    if (newest && await ask("Install " + newest.tag + " on " + (them.length === 1 ? "1 radio" : them.length + " radios") +
 -    " at once? Each is backed up first. Keep them on with their cables in until all are done.", "Install"))
 +    "? Each is backed up first. Keep them on and their cables in.", "Install"))
      radiosJob({ op: "install", tag: newest.tag, radios: them });
-@@ -4378,6 +4348,6 @@
+@@ -4389,6 +4359,6 @@
    if (await ask("Load the contour map onto " + (them.length === 1 ? "1 radio" : them.length + " radios") +
 -    " at once? About 20 minutes: keep them on with their cables in.", "Load")) radiosJob({ op: "map", radios: them });
 +    "? It takes about 20 minutes. Keep them on and their cables in.", "Load")) radiosJob({ op: "map", radios: them });
@@ -1726,12 +1730,12 @@
 -  const steps = route === "bootloader" ? "\n\nThen: switch the radio off, hold PTT and SK1, switch it on and let go. The tablet waits two minutes."
 +  const steps = route === "bootloader" ? "\n\nThen switch the radio off, hold PTT and SK1, switch it on and let go. You have two minutes."
      : "\n\nKeep the radio on and the cable in until it restarts.";
-@@ -4388,3 +4358,3 @@
+@@ -4399,3 +4369,3 @@
  $("f-selinstall").onclick = () => rBuild && install(rBuild, "auto");
 -$("f-cable").onclick = () => api("/api/link/close?any=1", { body: {} }).then(() => { toast("The cable is back with the bridge"); rLoad(); })
 +$("f-cable").onclick = () => api("/api/link/close?any=1", { body: {} }).then(() => { toast("The cable is free again"); rLoad(); })
    .catch(e => toast(e.message));
-@@ -4401,17 +4371,17 @@
+@@ -4412,17 +4382,17 @@
    fetch("/api/firmware/stock", { method: "POST", body: fd, headers: { "X-Tropo": "1" } })
 -    .then(r => r.json().catch(() => ({ error: "The tablet didn't take it (HTTP " + r.status + ")" }))).then(j => {
 +    .then(r => r.json().catch(() => ({ error: "It didn't load (HTTP " + r.status + ")" }))).then(j => {
@@ -1756,156 +1760,156 @@
 -  txt($("c-count"), list.length ? list.length + (list.length === 1 ? " backup" : " backups") : "none");
 +  txt($("c-count"), list.length ? String(list.length) : "None");
    const editorHas = c.cable === "editor";
-@@ -4435,4 +4405,4 @@
+@@ -4446,4 +4416,4 @@
    if (sel) {
 -    txt($("c-seltitle"), new Date(sel.time * 1000).toLocaleString());
 -    txt($("c-selnote"), (REASON[sel.reason] || sel.reason) + (sel.checked && sel.checked - sel.time > 60 ? ", still the radio's codeplug " + ago(Date.now() / 1000 - sel.checked) : "") +
 +    txt($("c-seltitle"), new Date(sel.time * 1000).toLocaleString("en-NZ", { dateStyle: "medium", timeStyle: "short" }));
 +    txt($("c-selnote"), (REASON[sel.reason] || sel.reason) + (sel.checked && sel.checked - sel.time > 60 ? ", unchanged " + ago(Date.now() / 1000 - sel.checked) : "") +
        (sel.firmware ? " · firmware " + short(sel.firmware) : ""));
-@@ -4445,3 +4415,3 @@
+@@ -4456,3 +4426,3 @@
    const b = RC.backups.find(x => x.id === rBackup); if (!b) return;
 -  if (!await ask("Write the backup of " + new Date(b.time * 1000).toLocaleString() + " to the radio? The tablet backs up what's on the radio first, so you can go back.", "Write it")) return;
 +  if (!await ask("Restore the backup of " + new Date(b.time * 1000).toLocaleString("en-NZ", { dateStyle: "medium", timeStyle: "short" }) + " to the radio? The radio is backed up first.", "Restore")) return;
    api("/api/codeplug/" + encodeURIComponent(b.uid) + "/" + encodeURIComponent(b.id) + "/restore", { body: {} })
-@@ -4454,3 +4424,3 @@
+@@ -4465,3 +4435,3 @@
  };
 -$("c-cable").onclick = () => api("/api/link/close?any=1", { body: {} }).then(() => { toast("The cable is back with the bridge"); rLoad(); }).catch(e => toast(e.message));
 +$("c-cable").onclick = () => api("/api/link/close?any=1", { body: {} }).then(() => { toast("The cable is free again"); rLoad(); }).catch(e => toast(e.message));
  // --- The codeplug editor: the tablet keeps the working copy (codeplug_edit.py), each save changes it there ---
-@@ -4489,4 +4459,4 @@
+@@ -4500,4 +4470,4 @@
    txt($("ce-id"), have && m.general.dmr_id ? "DMR ID " + m.general.dmr_id : "");
 -  txt($("ce-from"), j.base ? (j.editing ? "Edited from the backup of " : "The radio's codeplug, backed up ") + when(j.base.time) +
 -    (j.connected ? " · radio on the cable" : " · radio not on the cable") : "");
 +  txt($("ce-from"), j.base ? (j.editing ? "Changed from the backup of " : "Backed up ") + when(j.base.time) +
 +    (j.connected ? " · radio connected" : " · radio not connected") : "");
    const ch = j.changes, n = ch ? ch.total : 0;
-@@ -4495,4 +4465,4 @@
+@@ -4506,4 +4476,4 @@
    if (ch && ch.general) parts.push("the radio's name or ID");
 -  txt($("ce-changes"), !have ? "" : j.editing ? (n ? n + (n === 1 ? " change" : " changes") + " not on the radio yet: " + parts.join(", ") :
 -    "Edited, but the same as the radio's") : "No changes");
 +  txt($("ce-changes"), !have ? "" : j.editing ? (n ? n + (n === 1 ? " change" : " changes") + " to write: " + parts.join(", ") :
 +    "Same as the radio") : "No changes");
    const busy = !!(job && job.running);
-@@ -4523,4 +4493,4 @@
+@@ -4534,4 +4504,4 @@
      CE.kind === "contacts" ? CE.j.model.contacts.length : CE.j.model.lists.length;
 -  txt($("ce-empty"), total ? (rows.length ? "" : "None match.") : ({ channels: "No channels yet.", zones: "No zones yet: a zone is a list of channels the radio steps through.",
 -    contacts: "No contacts yet: talkgroups and people for DMR.", lists: "No RX group lists yet: the talkgroups a DMR channel listens to." })[CE.kind]);
 +  txt($("ce-empty"), total ? (rows.length ? "" : "None match.") : ({ channels: "No channels yet.", zones: "No zones yet. A zone is a group of channels.",
 +    contacts: "No contacts yet. These are DMR talkgroups and people.", lists: "No groups yet. A group is the talkgroups a DMR channel listens to." })[CE.kind]);
    hid($("ce-empty"), !$("ce-empty").textContent);
-@@ -4541,3 +4511,3 @@
+@@ -4552,3 +4522,3 @@
    sec.classList.toggle("ce-radio", CE.kind === "radio");
 -  if (!g || g.kind !== CE.kind) { box.innerHTML = '<p class="note" style="margin:0">Choose one, or Add a new one.</p>'; return; }
 +  if (!g || g.kind !== CE.kind) { box.innerHTML = '<p class="note" style="margin:0">Choose one, or add a new one.</p>'; return; }
    if (f && box.dataset.k === JSON.stringify([g.kind, g.key, CE.j.edited])) return;     // drawn already: keep what's typed
-@@ -4553,3 +4523,3 @@
+@@ -4564,3 +4534,3 @@
      const r = await api("/api/cpedit/" + kind, { body });
 -    CE.j = r; CE.form = { kind: CE.kind, key: r.at }; $("ce-form").dataset.k = ""; toast(what + " saved on the tablet: Write to the radio when you're ready"); ceDraw();
 +    CE.j = r; CE.form = { kind: CE.kind, key: r.at }; $("ce-form").dataset.k = ""; toast(what + " saved. Write it to the radio when you are ready"); ceDraw();
    } catch (e) { toast(e.message); }
-@@ -4575,3 +4545,3 @@
+@@ -4586,3 +4556,3 @@
    box.innerHTML = '<h2 style="margin-top:0">' + (isNew ? "New channel" : "Channel " + c.n) + "</h2>" +
 -    ceField("Name, 16 letters at most", '<input id="cf-name" type="text" maxlength="16" autocomplete="off" value="' + esc(c.name) + '">') +
 +    ceField("Name (up to 16 letters)", '<input id="cf-name" type="text" maxlength="16" autocomplete="off" value="' + esc(c.name) + '">') +
      '<div class="seg" id="cf-mode"><button data-v="fm">FM</button><button data-v="dmr">DMR</button></div>' +
-@@ -4583,3 +4553,3 @@
+@@ -4594,3 +4564,3 @@
        R.power.map((p, i) => ceOpt(i, p, c.power === null ? "" : c.power)).join("") + "</select>") +
 -    ceField("Time-out", '<select id="cf-tot">' + [0, 30, 60, 90, 120, 180, 240, 300, 600].map(s => ceOpt(s, s ? s + " s" : "The radio's", c.tot)).join("") +
 +    ceField("Time-out", '<select id="cf-tot">' + [0, 30, 60, 90, 120, 180, 240, 300, 600].map(s => ceOpt(s, s ? s + " s" : "The radio's setting", c.tot)).join("") +
        (![0, 30, 60, 90, 120, 180, 240, 300, 600].includes(c.tot) ? ceOpt(c.tot, c.tot + " s", c.tot) : "") + "</select>") + "</div>" +
-@@ -4602,3 +4572,3 @@
+@@ -4613,3 +4583,3 @@
      try { const tx = ceMhz("cf-tx", "Transmit"); if (!cf("cf-rxonly").checked && !R.ham.some(([lo, hi]) => tx >= lo && tx <= hi))
 -      t = "Transmit is outside New Zealand's 2 m and 70 cm amateur bands: an amateur licence doesn't cover sending there. Tick Receive only unless you're licensed for it."; } catch (e) {}
 +      t = "This is outside the 2 m and 70 cm amateur bands. Tick Receive only unless you have another licence for it."; } catch (e) {}
      txt(cf("cf-warn"), t); hid(cf("cf-warn"), !t); cls(cf("cf-warn"), "note warn");
-@@ -4644,3 +4614,3 @@
+@@ -4655,3 +4625,3 @@
    box.innerHTML = '<h2 style="margin-top:0">' + (isNew ? "New zone" : esc(z.name)) + "</h2>" +
 -    ceField("Name, 16 letters at most", '<input id="cf-name" type="text" maxlength="16" autocomplete="off" value="' + esc(z.name) + '">') +
 +    ceField("Name (up to 16 letters)", '<input id="cf-name" type="text" maxlength="16" autocomplete="off" value="' + esc(z.name) + '">') +
      '<div class="hd"><b>Channels</b><span class="note" id="cf-count" style="margin:0"></span></div><div class="mlist ce-members" id="cf-items"></div>' +
-@@ -4664,3 +4634,3 @@
+@@ -4675,3 +4645,3 @@
    box.innerHTML = '<h2 style="margin-top:0">' + (isNew ? "New contact" : esc(c.name)) + "</h2>" +
 -    ceField("Name, 16 letters at most", '<input id="cf-name" type="text" maxlength="16" autocomplete="off" value="' + esc(c.name) + '">') +
 +    ceField("Name (up to 16 letters)", '<input id="cf-name" type="text" maxlength="16" autocomplete="off" value="' + esc(c.name) + '">') +
      '<div class="seg three" id="cf-type"><button data-v="group">Talkgroup</button><button data-v="private">Private</button><button data-v="all">All call</button></div>' +
-@@ -4680,3 +4650,3 @@
+@@ -4691,3 +4661,3 @@
    box.innerHTML = '<h2 style="margin-top:0">' + (isNew ? "New RX group list" : esc(g.name)) + "</h2>" +
 -    ceField("Name, 16 letters at most", '<input id="cf-name" type="text" maxlength="16" autocomplete="off" value="' + esc(g.name) + '">') +
 +    ceField("Name (up to 16 letters)", '<input id="cf-name" type="text" maxlength="16" autocomplete="off" value="' + esc(g.name) + '">') +
      '<div class="hd"><b>Talkgroups it hears</b><span class="note" id="cf-count" style="margin:0"></span></div><div class="mlist ce-members" id="cf-items"></div>' +
-@@ -4694,3 +4664,3 @@
+@@ -4705,3 +4675,3 @@
    box.innerHTML = '<h2 style="margin-top:0">The radio</h2>' +
 -    ceField("Radio name: your callsign, 8 letters at most", '<input id="cf-name" type="text" maxlength="8" autocapitalize="characters" autocomplete="off" value="' + esc(g.name) + '">') +
 +    ceField("Radio name (your callsign, up to 8 letters)", '<input id="cf-name" type="text" maxlength="8" autocapitalize="characters" autocomplete="off" value="' + esc(g.name) + '">') +
      ceField("Your DMR ID", '<input id="cf-id" type="text" inputmode="numeric" autocomplete="off" value="' + esc(g.dmr_id || "") + '">') +
-@@ -4707,3 +4677,3 @@
+@@ -4718,3 +4688,3 @@
    const n = CE.j.changes ? CE.j.changes.total : 0;
 -  if (!await ask("Write your " + n + (n === 1 ? " change" : " changes") + " to the radio? The tablet backs up what's on the radio first, so you can go back. Keep the radio on and the cable in.", "Write")) return;
 +  if (!await ask("Write your " + n + (n === 1 ? " change" : " changes") + " to the radio? The radio is backed up first. Keep it on and the cable in.", "Write")) return;
    try { await api("/api/cpedit/write", { body: {} }); rJobSeen = null; poll(); } catch (e) { toast(e.message); }
-@@ -4711,3 +4681,3 @@
+@@ -4722,3 +4692,3 @@
  $("ce-force").onclick = async () => {
 -  if (!await ask("The radio's codeplug changed since your edits began. Write yours over it anyway? What's on the radio now is backed up first.", "Write anyway", true)) return;
 +  if (!await ask("The radio's codeplug has changed since you started. Write yours over it? The radio is backed up first.", "Write anyway", true)) return;
    try { await api("/api/cpedit/write", { body: { force: true } }); rJobSeen = null; poll(); } catch (e) { toast(e.message); }
-@@ -4715,3 +4685,3 @@
+@@ -4726,3 +4696,3 @@
  $("ce-discard").onclick = async () => {
 -  if (!await ask("Discard your changes? The codeplug here goes back to the radio's newest backup.", "Discard", true)) return;
 +  if (!await ask("Discard your changes and go back to the newest backup?", "Discard", true)) return;
    try { CE.j = await api("/api/cpedit/discard", { body: {} }); CE.form = null; $("ce-form").dataset.k = ""; ceDraw(); } catch (e) { toast(e.message); }
-@@ -4725,4 +4695,4 @@
+@@ -4736,4 +4706,4 @@
    // Every tab says when the programming cable is busy: weather, the GPS copy, packet and SSTV through it wait
 -  txt($("cablenote"), owner === "editor" ? "The Codeplug Editor has the programming cable: weather, the GPS copy and packet carry on when it's done (More > Codeplug backups gives it back at once)."
 -    : owner === "job" && j ? j.title + ": keep the radio on and the cable in. Weather, the GPS copy and packet carry on when it's done." : "");
 +  txt($("cablenote"), owner === "editor" ? "RadioFoundry's editor is using the radio's cable. Everything else waits until it is closed (More > Codeplug backups)."
 +    : owner === "job" && j ? j.title + ". Keep the radio on and the cable in." : "");
    const show = JOB_PAGES.has(cur) && !!j && (j.running || (j.finished && rJobSeen !== j.id && Date.now() / 1000 - j.finished < 3600));
-@@ -4733,3 +4703,3 @@
+@@ -4744,3 +4714,3 @@
    txt($("r-jt"), j.title);
 -  txt($("r-jstep"), j.running ? j.step : j.error ? "Didn't work" : "Done");
 +  txt($("r-jstep"), j.running ? j.step : j.error ? "It didn't work" : "Done");
    cls($("r-jstep"), "big" + (j.running ? "" : j.error ? " bad" : " good"));
-@@ -4740,4 +4710,4 @@
+@@ -4751,4 +4721,4 @@
    if (!j.running && !j.error) note = res.note || (res.tag ? "The radio runs " + res.tag + (res.git ? " (" + short(res.git) + ")" : "") + "." :
 -    res.restored ? "Written. What the radio had is the newest backup, if you want it back." : res.backup ? (res.new ? "Kept as a new backup." : "The same as the last backup: nothing new to keep.") : "");
 -  if (j.running && /update mode/i.test(j.step)) note = "Switch the radio off, hold PTT and SK1, switch it on, then let go. The screen stays dark.";
 +    res.restored ? "Written. What was on the radio is now the newest backup." : res.backup ? (res.new ? "Backed up." : "Nothing has changed since the last backup.") : "");
 +  if (j.running && /update mode/i.test(j.step)) note = "Switch the radio off, hold PTT and SK1, switch it on, then let go. Its screen stays dark.";
    else if (j.running && p) note = p.done + " of " + p.total + " " + (p.what || "") + jobLeft(j.id, p);
-@@ -4751,3 +4721,3 @@
+@@ -4762,3 +4732,3 @@
      st.className = pt.done ? (pt.error ? "bad" : "good") : "dim";
 -    st.textContent = pt.done ? (pt.error ? "Didn't work" : "Done") : pt.step;
 +    st.textContent = pt.done ? (pt.error ? "It didn't work" : "Done") : pt.step;
      h.append(n, st); d.append(h);
-@@ -4759,3 +4729,3 @@
+@@ -4770,3 +4740,3 @@
      const r = pt.result || {}, say = pt.error || (pp ? pp.done + " of " + pp.total + " " + (pp.what || "") +
 -      jobLeft(j.id + "/" + i, pp) : pt.done ? r.note || (r.tag ? "Runs " + r.tag + "." : r.answer === false ? "Nothing answered." : "") : "");
 +      jobLeft(j.id + "/" + i, pp) : pt.done ? r.note || (r.tag ? "Runs " + r.tag + "." : r.answer === false ? "No answer." : "") : "");
      if (say) { const q = document.createElement("p"); q.className = "note" + (pt.error ? " warn" : ""); q.textContent = say; d.append(q); }
-@@ -4793,4 +4763,4 @@
+@@ -4804,4 +4774,4 @@
  // (the P4 has two USB-C sockets: a radio answers on the one that it is flashed by)
 -const plugIn = () => KIND.pick && KIND.pick.board === "T-DISPLAY-P4" ? "Plug a cable into the T-Display P4's USB-C socket, the one farther from its headphone socket" :
 -  "Plug the " + (KIND.name === "The radio" ? "radio" : KIND.name) + "'s USB cable in";
 +const plugIn = () => KIND.pick && KIND.pick.board === "T-DISPLAY-P4" ? "Connect the T-Display P4 by the USB-C socket farther from its headphone socket" :
 +  "Connect the " + (KIND.name === "The radio" ? "radio" : KIND.name);
  function drawKind(j) {
-@@ -4806,3 +4776,3 @@
+@@ -4817,3 +4787,3 @@
      s.dataset.title = name[s.dataset.named]; if (cur === s.id) txt($("ttl"), s.dataset.title); }
 -  txt($("mo-lily"), KIND.radio);
 +  txt($("mo-lily"), "");
    const up = on && lk && lk.on;
-@@ -4820,3 +4790,3 @@
+@@ -4831,3 +4801,3 @@
  function drawPi(p) {
 -  $("p-clock").textContent = new Date(p.time * 1000).toLocaleString() + (p.clock_synced ? "" : " (from phone)");
 +  $("p-clock").textContent = new Date(p.time * 1000).toLocaleString("en-NZ", { dateStyle: "medium", timeStyle: "short" }) + (p.clock_synced ? "" : " (from phone)");
    $("p-up").textContent = p.uptime ? dur(p.uptime) : "–";
-@@ -4864,3 +4834,3 @@
+@@ -4875,3 +4845,3 @@
    const d = new Date(v.date);
 -  return v.sha.slice(0, 7) + (isNaN(d) ? "" : ", " + d.toLocaleDateString(undefined, { day: "numeric", month: "short" })) +
 +  return v.sha.slice(0, 7) + (isNaN(d) ? "" : ", " + d.toLocaleDateString("en-NZ", { day: "numeric", month: "short" })) +
      ": " + v.subject;
-@@ -4948,10 +4918,10 @@
+@@ -4959,10 +4929,10 @@
    const L = j.bridge.gps || {}, st = L.state || "off", up = ["connected", "copying", "up to date"].includes(st);
 -  txt($("u-radio"), up ? L.radio && L.radio.lily ? (LILY[L.radio.board] || L.radio.board) + " on the cable" : "On the cable" : ({ "no cable": "No cable", looking: "Cable in: asking…", "no answer": "Not answering",
 -    off: "Bridge stopped" })[st] || st);
@@ -1921,7 +1925,7 @@
 -  txt($("u-wx"), r ? [fmt(r.temp_c, 1, "\u00a0°C"), fmt(r.rh, 0, "\u00a0%"), fmt(r.press_hpa, 0, "\u00a0hPa")].join(" · ") : "No reading");   // a number and its unit on one line
 +  txt($("u-wx"), r ? [fmt(r.temp_c, 1, "\u00a0°C"), fmt(r.rh, 0, "\u00a0%"), fmt(r.press_hpa, 0, "\u00a0hPa")].join(" · ") : "No Kestrel reading");   // a number and its unit on one line
    txt($("u-pkt"), j.packet_on ? "On" : "Off");
-@@ -5005,6 +4975,6 @@
+@@ -5016,6 +4986,6 @@
    txt($("mo-aprs"), j.aprs_heard ? j.aprs_heard + " heard" : j.packet_on ? "Listening" : "");
 -  txt($("mo-wx"), j.bridge.service !== "active" ? "Stopped" : j.bridge.state === "connected" ? "Running" : "Running, no DROP");
 -  txt($("mo-call"), j.settings.callsign || "not set");
@@ -1932,87 +1936,87 @@
 +  txt($("mo-snd"), "");
 +  txt($("mo-pi"), "");
    const m = j.mail; hid($("mo-mailrow"), !m); hid($("m-mailbtn"), !m);
-@@ -5033,3 +5003,3 @@
+@@ -5044,3 +5014,3 @@
    if (!l) return m.outbox ? m.outbox + " to send at your first check-in" : "Not checked in yet";
 -  if (l.state === "failed") return "The last check-in didn't work (" + when(l.t) + "): " + (l.error || "");
 +  if (l.state === "failed") return "The last check-in failed (" + when(l.t) + "): " + (l.error || "");
    return "Last check-in " + when(l.t) + " with " + (l.peer || m.home_call) + (l.via ? " through " + l.via : "") +
-@@ -5072,3 +5042,3 @@
+@@ -5083,3 +5053,3 @@
  }
 -const SENT_STATE = { "at home": "At home, going out", mailed: "Mailed ✓", failed: "Didn't go" };
 +const SENT_STATE = { "at home": "Going out from home", mailed: "Mailed ✓", failed: "Didn't go" };
  function drawMail() {
-@@ -5090,3 +5060,3 @@
+@@ -5101,3 +5071,3 @@
    for (const m of j.inbox) {
 -    const bits = ["Fetched", ...attsText(m.atts), kb(m.bytes), Math.round(m.air_s) + " s"];
 +    const bits = ["Fetched", ...attsText(m.atts), kb(m.bytes), Math.round(m.air_s) + " s on the air"];
      if (m.more) bits.push((j.rest.includes(m.num) ? "the rest comes next time" : "more at home"));
-@@ -5099,3 +5069,3 @@
+@@ -5110,3 +5080,3 @@
      const bits = [first ? "Comes first next time ✓" : "Waits in Gmail", ...(x.photo ? ["photo"] : []), ...(x.file ? ["file"] : []),
 -      kb(x.bytes), x.air_s + " s"];
 +      kb(x.bytes), x.air_s + " s on the air"];
      mlRow(ib, { who: x.from, subject: x.subject, sub: bits.join(" · "), click: () => wantFirst(x.num, !first) });
-@@ -5111,3 +5081,3 @@
+@@ -5122,3 +5092,3 @@
      mlRow(ob, { who: "To " + (m.rcpt[0] || "") + (m.rcpt.length > 1 ? " +" + (m.rcpt.length - 1) : ""), t: m.t, subject: m.subject,
 -      sub: ["Goes at the next check-in", ...attsText(m.atts), Math.round(m.air_s) + " s"].join(" · "),
 +      sub: ["Goes at the next check-in", ...attsText(m.atts), Math.round(m.air_s) + " s on the air"].join(" · "),
        sel: ML.open && ML.open.id === m.id && ML.pane === "read", click: () => mailOpen(m.id) });
-@@ -5149,3 +5119,3 @@
+@@ -5160,3 +5130,3 @@
  async function wantFirst(num, on) {
 -  try { await api("/api/mail/want", { body: { num, on } }); toast(on ? "It comes first at the next check-in (tap again: in its turn)" : "It comes in its turn"); mailLoad(true); }
 +  try { await api("/api/mail/want", { body: { num, on } }); toast(on ? "It comes first at the next check-in" : "Back in its normal place"); mailLoad(true); }
    catch (e) { toast(e.message); }
-@@ -5155,3 +5125,3 @@
+@@ -5166,3 +5136,3 @@
    txt($("mh-addr"), st.address || "No Gmail address yet");
 -  txt($("mh-state"), !st.address || !st.has_password ? "Put in the mailbox's address and app password: Settings." :
 +  txt($("mh-state"), !st.address || !st.has_password ? "Add the Gmail address and app password in Settings." :
      !mb ? "Not read yet: it's read every " + st.every_min + " minutes" :
-@@ -5165,3 +5135,3 @@
+@@ -5176,3 +5146,3 @@
    const field = st.field_call || (st.mycall ? st.mycall + "-7" : "your field station");
 -  txt($("mh-anote"), st.answer ? "On: answers " + field + " only, " + (st.link === "dmr" ? "over DMR data" : st.link === "70cm" ? "over the 70 cm link" : "on the mail channel") : "Off: check-ins get no answer");
 +  txt($("mh-anote"), st.answer ? "On: answers " + field + " only, " + (st.link === "dmr" ? "over DMR data" : st.link === "70cm" ? "over the 70 cm link" : "on the mail channel") : "Off");
    const wb = $("mh-wait"); wb.textContent = "";
-@@ -5190,3 +5160,3 @@
+@@ -5201,3 +5171,3 @@
    txt($("mr-state"), live ? (c.step || "Passing a check-in on") + " · " + (c.frames || 0) + " frames, " + mmss(c.tx_s || 0) + " on the air" :
 -    "On: the radio stays on the mail channel, listening for your field station's check-ins.");
 +    "On. The radio stays on the mail channel, listening for your field station.");
    txt($("mr-last"), live ? "Now" : l && l.t ? when(l.t) + " · " + (l.frames || 0) + " frames, " + mmss(l.tx_s || 0) +
-@@ -5215,3 +5185,3 @@
+@@ -5226,3 +5196,3 @@
    txt($("ml-raddr"), m.box === "in" || m.box === "wait" || m.box === "held" ? (m.name && m.name !== m.frm ? m.frm : "") : "");
 -  txt($("ml-rcame"), m.box === "in" ? "Came " + when(m.t_box) + " in " + Math.round(m.air_s) + " s" :
 +  txt($("ml-rcame"), m.box === "in" ? "Came " + when(m.t_box) + ", " + Math.round(m.air_s) + " s on the air" :
      m.box === "out" ? "Goes at the next check-in" : m.box === "sent" ? (SENT_STATE[m.state] || m.state) :
-@@ -5243,3 +5213,3 @@
+@@ -5254,3 +5224,3 @@
      txt($("ml-rmoret"), "The rest of this email, " + m.more.toLocaleString() + " more characters, is still at home.");
 -    txt($("ml-rrest"), asked ? "It comes at the next check-in" : "Get the rest next check-in · about " + Math.max(3, Math.round(Math.min(m.more, 1500) * 0.6 / BPS + 1)) + " s");
 +    txt($("ml-rrest"), asked ? "It comes at the next check-in" : "Get the rest at the next check-in · about " + Math.max(3, Math.round(Math.min(m.more, 1500) * 0.6 / BPS + 1)) + " s");
      $("ml-rrest").disabled = asked;
-@@ -5254,3 +5224,3 @@
+@@ -5265,3 +5235,3 @@
    const m = ML.open; if (!m) return;
 -  const q = m.box === "out" ? "Don't send this email?" : m.box === "wait" || m.box === "held" ? "Delete it from this tablet? It stays in Gmail." : "Delete this email?";
 +  const q = m.box === "out" ? "Delete this email without sending it?" : m.box === "wait" || m.box === "held" ? "Delete it from this tablet? It stays in Gmail." : "Delete this email?";
    if (!await ask(q, m.box === "out" ? "Don't send" : "Delete", true)) return;
-@@ -5324,3 +5294,3 @@
+@@ -5335,3 +5305,3 @@
    for (const a of d.atts) parts.push((a.kind === "photo" ? "photo " : "file ") + Math.round((a.bytes + a.name.length + 4) / BPS) + " s");
 -  txt($("ml-airnote"), parts.join(", ") + ". " + (over ? "Too much for one email: take something out." : "Fits your next check-in."));
 +  txt($("ml-airnote"), parts.join(", ") + ". " + (over ? "Too big for one email. Take something out." : "Fits your next check-in."));
    $("ml-queue").disabled = over;
-@@ -5346,3 +5316,3 @@
+@@ -5357,3 +5327,3 @@
  $("ml-discard").onclick = async () => {
 -  if (!await ask("Throw this email away?", "Throw away", true)) return;
 +  if (!await ask("Discard this email?", "Discard", true)) return;
    clearTimeout(ML.saveT);
-@@ -5386,3 +5356,3 @@
+@@ -5397,3 +5367,3 @@
    hid($("ml-atterr"), true); await flushDraft();
 -  if (f.size > 2 << 20) { txt($("ml-atterr"), f.name + " is " + kb(f.size) + ": files by radio are 5 KB packed at most."); hid($("ml-atterr"), false); return; }
 +  if (f.size > 2 << 20) { txt($("ml-atterr"), f.name + " is " + kb(f.size) + ": files by radio can be 5 KB at most."); hid($("ml-atterr"), false); return; }
    try { ML.d = await upload("/api/mail/draft/file", "file", f, f.name); drawCompose(); }
-@@ -5393,3 +5363,3 @@
+@@ -5404,3 +5374,3 @@
  async function checkIn() {
 -  try { await api("/api/mail/checkin", { body: {} }); toast("Checking in: the radio calls home"); poll(); if (mailOn()) mailLoad(true); }
 +  try { await api("/api/mail/checkin", { body: {} }); toast("Checking in: calling your home station"); poll(); if (mailOn()) mailLoad(true); }
    catch (e) { toast(e.message); } }
-@@ -5418,12 +5388,7 @@
+@@ -5429,12 +5399,7 @@
    for (const b of $("ms-link").children) b.classList.toggle("on", b.dataset.v === (dmr ? "dmr" : l70 ? "70cm" : "fm"));
 -  txt($("ms-linknote"), KIND.lily ? (l70 ?
 -    "The check-in goes over the link, on its channel, to your other station's radio by its callsign, and each piece is acknowledged. That station needs a LilyGO radio with the same kind of band inside, on the same channel. " +
@@ -2030,7 +2034,7 @@
 +    dmr ? "Mail goes over DMR. Put both radios on the same DMR simplex channel, and set both stations to DMR data. It can't go through a relay, and hasn't been tried on the air yet." :
 +    "Mail goes as 1200 baud packet on the mail channel below. Set both stations the same.");
    for (const id of ["ms-fmhz", "ms-hmhz"]) hid($(id).closest("label"), dmr || l70);
-@@ -5442,9 +5407,9 @@
+@@ -5453,9 +5418,9 @@
    $("ms-relaycall").placeholder = me + "-2"; $("ms-rfieldcall").placeholder = me + "-7"; $("ms-rhomecall").placeholder = me + "-10";
 -  txt($("ms-rnote"), st.relay === "off" ? "Off: check-ins go straight to your home station." :
 -    (st.relay === "auto" ? "Auto: the check-in goes the way that worked last time; if your home station doesn't answer, it tries the other way. When each station hears the other directly, it goes direct again. " :
@@ -2046,7 +2050,7 @@
 -  $("ms-pw").placeholder = st.has_password ? "Set: type a new one to change it" : "16 letters from Google";
 +  $("ms-pw").placeholder = st.has_password ? "Saved. Type a new one to change it" : "16 letters from Google";
    $("ms-answer").checked = !!st.answer;
-@@ -5452,5 +5417,5 @@
+@@ -5463,5 +5428,5 @@
    txt($("ms-fnote"), st.mycall ? "This station is " + st.mycall + "-" + st.field_ssid + " when it checks in." :
 -    "The radio's callsign (Tools > APRS) goes with the SSID: the radio's on the cable when you check in.");
 -  txt($("ms-hnote"), st.answer ? "This station answers your field station's check-ins " + (dmr ? "on the DMR channel its radio is on" : "on the mail channel") + ", and only then: it never transmits on its own." :
@@ -2055,7 +2059,7 @@
 +  txt($("ms-hnote"), st.answer ? "This station answers your field station's check-ins " + (dmr ? "on the DMR channel its radio is on" : "on the mail channel") + ". It sends nothing by itself." :
 +    "Off. Check-ins get no answer.");
    const box = $("ms-approved"); box.textContent = "";
-@@ -5459,5 +5424,5 @@
+@@ -5470,5 +5435,5 @@
      d.innerHTML = '<span class="grow"><b></b><small class="sub2"></small></span><button class="x" style="flex:none;width:44px;min-height:40px;padding:0;background:none;color:var(--dim);font-size:22px">×</button>';
 -    d.querySelector("b").textContent = a.name || a.addr; d.querySelector("small").textContent = a.name ? a.addr : a.how === "you wrote to them" ? "you wrote to them" : "";
 +    d.querySelector("b").textContent = a.name || a.addr; d.querySelector("small").textContent = a.name ? a.addr : a.how === "you wrote to them" ? "you emailed them" : "";
@@ -2063,19 +2067,19 @@
 -      if (!await ask("Take " + a.addr + " off the approved list? Their mail then stays in Gmail.", "Take off", true)) return;
 +      if (!await ask("Remove " + a.addr + " from the approved list? Their mail will stay in Gmail.", "Remove", true)) return;
        try { MS.approved = (await api("/api/mail/approved?addr=" + encodeURIComponent(a.addr), { method: "DELETE" })).approved; drawMailSet(); } catch (e) { toast(e.message); } };
-@@ -5472,4 +5437,4 @@
+@@ -5483,4 +5448,4 @@
    if (b.dataset.r === MS.st.role) return;
 -  if (b.dataset.r === "home" && !await ask("Make this tablet the home station? Its radio then stays on the mail channel, listening, and answers your field station's check-ins.", "Make it home")) return;
 -  if (b.dataset.r === "relay" && !await ask("Make this tablet a relay? Its radio then stays on the mail channel, listening, and passes your field station's check-ins on to your home station and back.", "Make it a relay")) return;
 +  if (b.dataset.r === "home" && !await ask("Make this the home station? Its radio stays on the mail channel and answers check-ins.", "Make it home")) return;
 +  if (b.dataset.r === "relay" && !await ask("Make this a relay? Its radio stays on the mail channel and passes check-ins on.", "Make it a relay")) return;
    mailSave({ role: b.dataset.r });
-@@ -5504,3 +5469,3 @@
+@@ -5515,3 +5480,3 @@
  function powerSay(p, role) {
 -  if (p.level === null) return (p.way === "dmr" ? "Its channel's power" : "Its own APRS power") + (p.own === null ? "" : ": " + p.names[p.own] + " now");
 +  if (p.level === null) return (p.way === "dmr" ? "The channel's power" : "The radio's APRS power") + (p.own === null ? "" : ": " + p.names[p.own] + " now");
    return p.note || (p.held ? "On the radio now" : role === "field" ? "Set for each check-in" : "Set while it answers");
-@@ -5521,9 +5486,4 @@
+@@ -5532,9 +5497,4 @@
    const own = p.own === null ? "" : " (" + p.names[p.own] + " now)";
 -  txt($("ms-pownote"), p.level === null ?
 -    "The tablet leaves the radio's power alone: mail goes at " + (dmr ? "the power of the channel the radio is on" : "the radio's Tools > APRS > Power") + own + "." :
@@ -2087,7 +2091,7 @@
 +  txt($("ms-pownote"), p.level === null ? "Mail goes at " + (dmr ? "the power of the channel the radio is on" : "the radio's APRS power") + own + "." :
 +    "Used " + (role === "field" ? "during a check-in" : "while this station answers") + ". Then the radio goes back to its own setting." + (p.note ? " " + p.note + "." : p.held ? " In use now." : ""));
    $("ms-pownote").classList.toggle("warn", warn);
-@@ -5560,5 +5520,5 @@
+@@ -5571,5 +5531,5 @@
    return ms < 50000 ? "under a minute" : m < 90 ? m + " min" : Math.floor(m / 60) + " h " + (m % 60) + " min"; }
 -const stTime = (ms, secs) => new Date(ms).toLocaleTimeString([], secs ? { hour: "2-digit", minute: "2-digit", second: "2-digit" } : { hour: "2-digit", minute: "2-digit" });
 +const stTime = (ms, secs) => new Date(ms).toLocaleTimeString("en-NZ", secs ? { hour: "numeric", minute: "2-digit", second: "2-digit" } : { hour: "numeric", minute: "2-digit" });
@@ -2095,7 +2099,7 @@
 -  return (d.toDateString() === n.toDateString() ? "" : d.toLocaleDateString([], { weekday: "short" }) + " ") + stTime(ms); }
 +  return (d.toDateString() === n.toDateString() ? "" : d.toLocaleDateString("en-NZ", { weekday: "short" }) + " ") + stTime(ms); }
  // One line of a mode's frequencies: "↑145.850 ↓436.795 · tone 67.0"
-@@ -5650,7 +5610,7 @@
+@@ -5661,7 +5621,7 @@
  function stPassLine(s) {
 -  if (!s.tle) return s.norad ? "No Keplerian elements on the tablet yet" : "No Keplerian elements published for it";
 +  if (!s.tle) return !s.norad ? "No orbit data published" : (ST.sats || []).some(x => x.tle) ? "No orbit data yet" : "";
@@ -2107,22 +2111,22 @@
 +  if (rec.deep) return "High orbit: passes not shown";
 +  if (!stObs) return "Set your location to see passes";
    const n = stNext.get(s.id), now = Date.now();
-@@ -5681,3 +5641,3 @@
+@@ -5692,3 +5652,3 @@
      if (badge) left.append(badge);
 -    left.append(stEl("small", "", t ? stFreq(t) : s.other ? "Elements only: no frequencies in the list" : ""));
 +    left.append(stEl("small", "", t ? stFreq(t) : s.other ? "No frequencies listed" : ""));
      left.append(stEl("small", "", stPassLine(s)));
-@@ -5689,3 +5649,3 @@
+@@ -5700,3 +5660,3 @@
    hid($("st-none"), list.length > 0);
 -  if (!list.length) txt($("st-none"), stWorking ? "None of these has been reported heard in the last 3 days. Untick Working ones only to see them all." : "None in the list.");
 +  if (!list.length) txt($("st-none"), stWorking ? "None was reported heard in the last 3 days. Turn off Only working satellites to see them all." : "None in the list.");
  }
-@@ -5696,3 +5656,3 @@
+@@ -5707,3 +5667,3 @@
    const parts = [];
 -  parts.push(k.fetched ? "Keplerian elements: " + stPlural(k.sets, "set") + ", from AMSAT " + ago(now - k.fetched) : k.sets ? "Keplerian elements: " + stPlural(k.sets, "set") + " kept" : "No Keplerian elements yet");
 +  parts.push(k.fetched ? "Orbit data: " + stPlural(k.sets, "set") + ", from AMSAT " + ago(now - k.fetched) : k.sets ? "Orbit data: " + stPlural(k.sets, "set") + " kept" : "No orbit data yet");
    parts.push(st.fetched ? "Status: from AMSAT " + ago(now - st.fetched) : "No status yet");
-@@ -5700,5 +5660,5 @@
+@@ -5711,5 +5671,5 @@
    const warn = [];
 -  if (k.error) warn.push("The last check for elements didn't work (" + k.error + ")" + (k.sets ? ": the ones kept are used." : "."));
 +  if (k.error) warn.push("The last check for orbit data didn't work (" + k.error + ")" + (k.sets ? ". Using what is here." : "."));
@@ -2130,32 +2134,32 @@
 -  if (!k.sets && !k.error) warn.push("Tap Update now with the tablet on the internet: it fetches the elements and the status, and keeps them for the field.");
 +  if (!k.sets && !k.error) warn.push("Connect to the internet and tap Update now. It is then kept for use offline.");
    txt($("st-warn"), warn.join(" ")); hid($("st-warn"), !warn.length);
-@@ -5707,3 +5667,3 @@
+@@ -5718,3 +5678,3 @@
      (p.src === "radio" ? ", from the radio's GPS" : "") + ", by this device's clock" + (ST.min_el ? ". Passes under " + ST.min_el + "° aren't listed." : ".")
 -    : "No place yet: tap Change the place, or plug in the radio with a GPS fix, to see the passes.");
 +    : "No location yet. Tap Change place to see passes.");
    $("st-update").disabled = ST.busy; txt($("st-update"), ST.busy ? "Updating…" : "Update now");
-@@ -5712,3 +5672,3 @@
+@@ -5723,3 +5683,3 @@
    txt($("st-credit"), st.credit + " (CC BY 4.0). Frequencies and tones: AMSAT's satellite pages as of " + (ST.list.as_of || "?") +
 -    "; check AMSAT before you transmit, things change.");
 +    ". Check with AMSAT before you transmit.");
    satDrawList();
-@@ -5760,3 +5720,3 @@
+@@ -5771,3 +5731,3 @@
    if (f.length) g.append(stEl("p", "note", f.join(" · ")));
 -  if (t.arm) g.append(stEl("p", "note", "Arm it first: 2 seconds of carrier with a " + (t.arm / 10).toFixed(1) + " Hz tone (on the radio, a long press of OK while it tracks)."));
 +  if (t.arm) g.append(stEl("p", "note", "To switch it on, first send 2 seconds of carrier with a " + (t.arm / 10).toFixed(1) + " Hz tone (on the radio: hold OK while it tracks)."));
    if (t.note) g.append(stEl("p", "note", t.note));
-@@ -5765,3 +5725,3 @@
+@@ -5776,3 +5736,3 @@
    if (t.up && t.down && !s.other) {
 -    const c = stChosen(s.id), on = c && c.tr === t.id, b = stEl("button", "", on ? "Take off the radio's ten" : c ? "Use this mode on the radio" : "Add to the radio's ten");
 +    const c = stChosen(s.id), on = c && c.tr === t.id, b = stEl("button", "", on ? "Remove from the radio's list" : c ? "Use this mode on the radio" : "Add to the radio's list");
      b.style.marginTop = "8px";
-@@ -5771,3 +5731,3 @@
+@@ -5782,3 +5742,3 @@
        else if (c) list = list.map(x => x.id === s.id ? { id: s.id, tr: t.id } : x);
 -      else if (list.length >= ST.most) { toast("The radio tracks " + ST.most + " at the most: take one off first"); return; }
 +      else if (list.length >= ST.most) { toast("The radio holds " + ST.most + " at most. Remove one first"); return; }
        else list.push({ id: s.id, tr: t.id });
-@@ -5812,5 +5772,5 @@
+@@ -5823,5 +5783,5 @@
    }));
 -  txt($("sd-nopass"), !s.tle ? "No Keplerian elements for it on the tablet: nothing to work its passes out from." + (s.norad ? " Update now may bring them." : " Paste them under Elements by hand if you find them.") :
 -    !rec ? "Its elements don't read." : rec.deep ? "Its orbit is too high for the model used here (a period of " + Math.round(rec.period / 60) + " hours): its passes aren't worked out." :
@@ -2164,19 +2168,19 @@
 +    !rec ? "Its orbit data can't be read." : rec.deep ? "Its orbit is too high for the model used here (a period of " + Math.round(rec.period / 60) + " hours), so its passes aren't shown." :
 +    !stObs ? "Set your location above to see its passes." : stPasses.length ? "" :
      "No pass " + (ST.min_el ? "of " + ST.min_el + "° or more " : "") + "in the next 2 days from here.");
-@@ -5867,3 +5827,3 @@
+@@ -5878,3 +5838,3 @@
    txt($("sd-dopnote"), kv.length ? "With Doppler, in MHz, for: " + t.label + (t.up_hi || t.down_hi ? " (the low edge of each passband)" : "") +
 -    ". The radio does this by itself while it tracks. By hand, step through these as the pass goes: 70 cm moves three times as far as 2 m." : "");
 +    ". The radio does this by itself while it tracks. By hand, step through these during the pass." : "");
  }
-@@ -5906,4 +5866,4 @@
+@@ -5917,4 +5877,4 @@
  const stKhz = d => (d > 0 ? "+" : d < 0 ? "−" : "") + (Math.abs(d) / 1000).toFixed(1) + "\u00a0kHz";    // kept in one piece
 -const ST_NO_SAT = "The radio's firmware has no satellite tracking: install the newest build (More > Firmware).",
 -  ST_NO_TRACK = "The radio's firmware can't be tuned from here yet: install the newest build (More > Firmware).";
 +const ST_NO_SAT = "This firmware has no satellite tracking. Update it in More > DM-32UV firmware.",
 +  ST_NO_TRACK = "This firmware can't be tuned from here. Update it in More > DM-32UV firmware.";
  async function stTrack(body) {
-@@ -5924,5 +5884,5 @@
+@@ -5935,5 +5895,5 @@
      (r.nominal_tx_hz ? (r.tone ? " ·\u00a0tone\u00a0" + (r.tone / 10).toFixed(1) + "\u00a0Hz" : " ·\u00a0no\u00a0tone") : ""));
 -  return [f.join("\n"), { visible: "In view: the radio is correcting both frequencies for Doppler by itself.",
 -    below: "Below the horizon now: the radio waits on its frequencies and corrects them once it is up.",
@@ -2185,29 +2189,29 @@
 +    below: "Below the horizon. The radio is waiting for it to rise.",
 +    unavailable: "The radio needs a GPS position first. Until then its frequencies are not corrected."
    }[r.status] || ""];
-@@ -5953,3 +5913,3 @@
+@@ -5964,3 +5924,3 @@
      txt($("sk-freq"), t[0]);
 -    txt($("sk-state"), t[1] + (r.owned ? " Tune by itself is on: the radio goes back to its channel when this one sets." : " Stop here, or Back on the radio, puts its channel back."));
 +    txt($("sk-state"), t[1] + (r.owned ? " The radio goes back to its channel when this one sets." : " Tap Stop, or press Back on the radio, to go back to its channel."));
    }
-@@ -5969,3 +5929,3 @@
+@@ -5980,3 +5940,3 @@
      else if (!r.can_track) why = ST_NO_TRACK;
 -    else if (!held) why = "Not in the radio yet: tap Load into the radio, under The radio's ten.";
 +    else if (!held) why = "Not in the radio yet. Tap Load into the radio, below.";
      else {
-@@ -5975,4 +5935,4 @@
+@@ -5986,4 +5946,4 @@
        why = mine ? stTrackText(r).join("\n") : (p ? "The radio holds it with ↑" + stMhz(p.tx_hz) + " ↓" + stMhz(p.rx_hz) + (p.tx_tone_tenths ? " · tone " + (p.tx_tone_tenths / 10).toFixed(1) : "") + ". " : "") +
 -        "The radio sets them and corrects for Doppler by itself, and shows the satellite on its screen." +
 -        (older >= 1 ? " Its elements in the radio are " + stPlural(Math.round(older), "day") + " older than the tablet's: Load into the radio brings them up to date." : "");
 +        "The radio tunes itself and corrects for Doppler." +
 +        (older >= 1 ? " Its elements in the radio are " + stPlural(Math.round(older), "day") + " older than the tablet's. Load it again to update." : "");
      }
-@@ -5993,3 +5953,3 @@
+@@ -6004,3 +5964,3 @@
      const a = (r && r.auto) || {}, name = stNameOf(a.norad), low = ST.min_el ? " A pass that tops out under " + ST.min_el + "° is left alone." : "";
 -    if (!r || !r.radio) t = "Waiting for the radio on the programming cable.";
 +    if (!r || !r.radio) t = "Waiting for the radio to connect.";
      else if (!r.built) t = ST_NO_SAT;
-@@ -5997,9 +5957,9 @@
+@@ -6008,9 +5968,9 @@
      else if (!a.on) t = "Starting…";
 -    else if (a.state === "nofix") t = "Waiting for the radio's GPS fix: it goes by where and when the radio says it is.";
 +    else if (a.state === "nofix") t = "Waiting for the radio's GPS position.";
@@ -2220,27 +2224,27 @@
 -    else t = (a.n ? "Watching the " + stPlural(a.n, "satellite") + " in the radio." + low : "No satellite with frequencies in the radio yet: load some first.");
 +    else t = (a.n ? "Watching the " + stPlural(a.n, "satellite") + " in the radio." + low : "No satellites in the radio yet. Load some first.");
    }
-@@ -6020,3 +5980,3 @@
+@@ -6031,3 +5991,3 @@
        g.append(stEl("p", "note" + (e === undefined || !fresh ? " warn" : ""), e === undefined ? "Not in the radio yet." :
 -        fresh ? "In the radio, with these elements." : "In the radio with older elements (" + ((now - e) / 86400).toFixed(1) + " days old): load to bring it up to date."));
 +        fresh ? "In the radio, with these elements." : "In the radio with older elements (" + ((now - e) / 86400).toFixed(1) + " days old). Load it again to update."));
      }
-@@ -6030,3 +5990,3 @@
+@@ -6041,3 +6001,3 @@
    const r = ST.radio;
 -  if (!r) txt($("st-radio"), "What the radio holds isn't known yet: Read the radio asks it.");
 +  if (!r) txt($("st-radio"), "Tap Read from the radio to see what it holds.");
    else {
-@@ -6084,3 +6044,3 @@
+@@ -6095,3 +6055,3 @@
    const want = $("st-auto").checked;
 -  if (want && !await ask("Tune by itself? When one of the satellites in the radio rises, the radio leaves the channel it is on and goes to the satellite, then comes back when it sets. It needs the radio's GPS fix.", "Turn on")) { $("st-auto").checked = false; return; }
 +  if (want && !await ask("Follow passes automatically? The radio will leave its channel when a satellite rises, and come back when it sets. It needs a GPS position.", "Turn on")) { $("st-auto").checked = false; return; }
    try { await api("/api/sat/settings", { body: { auto: want } }); $("st-auto").blur(); await satLoad(); }
-@@ -6108,3 +6068,3 @@
+@@ -6119,3 +6079,3 @@
      const first = !S; S = j; lastOk = Date.now();
 -    for (const c of ["conn", "conn2"]) { txt($(c), "connected"); cls($(c), "good"); }
 +    for (const c of ["conn", "conn2"]) txt($(c), "");
      if (first) { mode = j.settings.mode; drawModes(); fillSettings(j.settings); loadPatterns().then(() => loadPhotos()).catch(() => {}); }
-@@ -6124,3 +6084,3 @@
+@@ -6135,3 +6095,3 @@
    } catch (e) {
 -    if (Date.now() - lastOk > 4000) for (const c of ["conn", "conn2"]) { txt($(c), "not connected"); cls($(c), "bad"); }
 +    if (Date.now() - lastOk > 4000) for (const c of ["conn", "conn2"]) { txt($(c), "Tropo isn't answering"); cls($(c), "bad"); }

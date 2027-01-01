@@ -1,12 +1,13 @@
-// tab-boards.js - More > LilyGO firmware: Tropo put on a T-Beam, a T-Deck or a T-Display P4 that is on the tablet's cable, its first or a newer one, and the firmware of all of
-// them kept on the tablet for where there is no internet (boards.py does both). A T-Beam Supreme or a T-Deck that is connected by Bluetooth is updated that way.
+// tab-boards.js - More > LilyGO firmware: Tropo put on a T-Beam, a T-Deck, a T-Display P4 or a T3-S3 that is on the tablet's cable, its first or a newer one, and the
+// firmware of all of them kept on the tablet for where there is no internet (boards.py does both). A T-Beam Supreme or a T-Deck that is connected by Bluetooth is updated
+// that way.
 // Which radio it is comes from the radio itself while Tropo runs on it, or from its plug where only one has that; else it is chosen, and the chip has to agree. It comes
 // after the page's script, tab.js and tab-unit.js.
 "use strict";
 (() => {
   const make = html => { const t = document.createElement("template"); t.innerHTML = html.trim(); return t.content.firstChild; };
-  const LILYGO = "LilyGO firmware", P4 = "T-DISPLAY-P4";
-  const row = make(`<a href="#" data-go="s-tbfw"><svg class="ic" viewBox="0 0 24 24"><rect x="7" y="9" width="10" height="12" rx="2"/><path d="M12 9V4M12 12v5M9.500 14.500L12 17l2.500-2.500"/></svg><span class="grow">${LILYGO}<small>T-Beam, T-Deck and P4</small></span><span class="val" id="mo-tbfw"></span><svg class="chev" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></a>`);
+  const LILYGO = "LilyGO firmware", P4 = "T-DISPLAY-P4", T3 = "T3-S3", KEEPS = "your callsign, settings, tracks and messages";
+  const row = make(`<a href="#" data-go="s-tbfw"><svg class="ic" viewBox="0 0 24 24"><rect x="7" y="9" width="10" height="12" rx="2"/><path d="M12 9V4M12 12v5M9.500 14.500L12 17l2.500-2.500"/></svg><span class="grow">${LILYGO}<small>T-Beam, T-Deck, P4, T3-S3</small></span><span class="val" id="mo-tbfw"></span><svg class="chev" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></a>`);
   const fw = document.querySelector('#s-more a[data-go="s-fw"]'), side = document.querySelector('#nav-more [data-s="s-fw"]'); fw.after(row);
   if (side) { const b = side.cloneNode(true); b.dataset.s = "s-tbfw"; b.removeAttribute("id"); b.className = ""; for (const n of [...b.childNodes]) if (n.nodeType === 3) n.remove(); for (const e of b.querySelectorAll("span")) e.remove(); b.append(LILYGO); b.onclick = () => go("s-tbfw"); side.after(b); }
   const sec = make(`<section id="s-tbfw" data-tab="s-more" data-title="${LILYGO}">
@@ -24,19 +25,23 @@
       <p class="note" id="bd-end" hidden></p><div class="btns" id="bd-any" hidden><button class="danger">Install anyway</button></div><details class="fold" style="margin-top:12px"><summary><span class="h">Details</span></summary><p class="note" id="bd-log" style="white-space:pre-line"></p></details></div>
     <div class="card"><h2>Good to know</h2>
       <p class="note" style="margin-top:0" data-for="s3">Fit the aerial before you turn the radio on. Sending without one can damage it.</p>
+      <p class="note" style="margin-top:0" data-for="t3">Fit the aerial before you plug it in: it runs from the cable, and it sends by itself once it has its firmware. Sending without one can damage it.</p>
+      <p class="note" data-for="t3">It makes the T3-S3 a relay: two radios that can\u2019t hear each other reach each other through it. It needs no memory card.</p>
+      <p class="note" data-for="t3">It is for the T3-S3 with the SX1262 radio for 868 and 915 MHz.</p>
       <p class="note" style="margin-top:0" data-for="p4">Use the USB-C socket farther from the headphone socket.</p>
       <p class="note" data-for="p4">The P4 charges from the tablet. If it keeps dropping off the cable, charge it first, or switch its battery off.</p>
       <p class="note" data-for="p4">It is for the P4 with the TFT screen and the SX1262 radio.</p>
-      <p class="note">Updating keeps your callsign, settings, tracks and messages. Other firmware, such as <span id="bd-eg">Meshtastic</span>, is erased with everything on it.</p>
+      <p class="note">Updating keeps <span id="bd-keeps">${KEEPS}</span>. Other firmware, such as <span id="bd-eg">Meshtastic</span>, is erased with everything on it.</p>
       <p class="note">It takes a few minutes. If the cable comes out, plug it back in and install again.</p>
       <p class="note" data-for="s3">A T-Beam Supreme or T-Deck that is connected by Bluetooth updates without its cable. It keeps its old firmware until the new one has arrived and started.</p>
       <p class="note" data-for="s3">If the screen stays dark afterwards: press RST, or unplug the radio and switch it off and on.</p>
-            <p class="note" data-for="p4">If its screen stays dark afterwards: unplug it, switch its battery off, press Reset, wait a few seconds and switch it on.</p></div></section>`);
+      <p class="note" data-for="t3">If the screen stays dark afterwards: press RST, or unplug it and plug it back in.</p>
+      <p class="note" data-for="p4">If its screen stays dark afterwards: unplug it, switch its battery off, press Reset, wait a few seconds and switch it on.</p></div></section>`);
   $("s-fw").after(sec);
   // The way there from the radio's own page, which says what runs on it
   const own = make(`<div class="card" id="bd-own"><h2>Firmware</h2><p class="note" style="margin-top:0"></p><div class="btns"><button>Update firmware</button></div></div>`);
   $("s-lily").append(own); own.querySelector("button").onclick = () => go("s-tbfw");
-  const drawn = window.drawKind; window.drawKind = j => { drawn(j); const r = ((j.bridge || {}).gps || {}).radio, mine = !!r && r.lily && /^T-(BEAM|DECK|DISPLAY)/.test(r.board); hid(own, !mine); if (mine) txt(own.children[1], "Tropo " + (r.firmware || "")); };
+  const drawn = window.drawKind; window.drawKind = j => { drawn(j); const r = ((j.bridge || {}).gps || {}).radio, mine = !!r && r.lily && /^T(-(BEAM|DECK|DISPLAY)|3-S3)/.test(r.board); hid(own, !mine); if (mine) txt(own.children[1], "Tropo " + (r.firmware || "")); };
   // help: why it can't be installed now, said once the button is pressed: "cable" (no radio is seen on it), "net" (no firmware is here, and no internet), or what came back
   let B = null, pick = null, here = false, t = null, asked = false, was = null, help = null, helped = null;
   const which = $("bd-which"), day = s => { const d = new Date(s); return isNaN(d) ? "" : d.toLocaleDateString("en-NZ", { day: "numeric", month: "long", hour: "numeric", minute: "2-digit" }); };
@@ -50,7 +55,7 @@
   const byAir = () => !!B.radio && B.radio.air && !cabled() && meant() === B.radio.board;
 
   // What to try when a radio is plugged in and isn't seen, in the order in which it is quickest to try
-  const tries = id => ["Switch " + (id === P4 ? "it" : "the radio") + " on. Its screen should be lit.", ...(id === P4 ? ["Use the USB-C socket farther from the headphone socket."] : []), "Try another USB cable. Some only charge and carry no data.",
+  const tries = id => [...(id === T3 ? [] : ["Switch " + (id === P4 ? "it" : "the radio") + " on. Its screen should be lit."]), ...(id === P4 ? ["Use the USB-C socket farther from the headphone socket."] : []), "Try another USB cable. Some only charge and carry no data.",
     "Put the USB-C adapter on the tablet\u2019s end of the cable.", "Still not seen? " + (id === "T-DECK" ? "Unplug the cable and switch the T-Deck off. Hold the trackball pressed in, switch it on, plug the cable in and let go." : "Leave the cable in and " +
     (id === P4 ? "use the lower pair of buttons on the side with the Ethernet socket: hold BOOT, press Reset, then let go of BOOT." : "hold BOOT, press RST, then let go of BOOT.")) + " Its screen stays dark. That is normal."];
   function why(on, b) {
@@ -97,8 +102,8 @@
       p4 ? "It doesn't answer as Tropo. It has other firmware, or it is still starting." : "It has other firmware, or none. Choose which radio it is, then install.");
     const go_ = $("bd-go"), has = r || air && by.takes && by; txt(go_, has && has.newest ? "Install again" : has ? air ? "Update by Bluetooth" : "Update" : "Install on the " + nameOf(on)); go_.disabled = run; go_.className = has ? has.newest ? "" : "primary" : c.in ? "primary" : ""; if (run) help = null; why(on, b); kept(run);
     txt($("bd-new"), (!B.online && b.have && !b.here ? "You are offline, so it installs the one on the tablet: Tropo " + ver(b.have) + " of " + date(b.have.date) + "." : b.new ? "Newest: " + day(b.new.date) + (b.new.subject ? ", \u201c" + b.new.subject + "\u201d." : ".") : B.looking ? "Checking\u2026" : B.online ? "" : "Connect to the internet once to download it.") + (b.error ? " " + b.error + "." : ""));
-    for (const e of sec.querySelectorAll("[data-for]")) hid(e, (e.dataset.for === "p4") !== p4);
-    txt($("bd-eg"), p4 ? "LilyGO's own" : "Meshtastic"); txt($("mo-tbfw"), run ? "Installing\u2026" : B.radio && B.radio.newest === false ? "Update available" : "");
+    for (const e of sec.querySelectorAll("[data-for]")) hid(e, e.dataset.for !== (p4 ? "p4" : on === T3 ? "t3" : "s3"));
+    txt($("bd-keeps"), on === T3 ? "its settings" : KEEPS); txt($("bd-eg"), p4 ? "LilyGO's own" : "Meshtastic"); txt($("mo-tbfw"), run ? "Installing\u2026" : B.radio && B.radio.newest === false ? "Update available" : "");
     const show = !!j && (run || Date.now() / 1000 - j.finished < 3600); hid($("bd-job"), !show); if (!show) return;
     txt($("bd-title"), run ? "Installing" : j.error ? "It didn't install" : "Done"); txt($("bd-step"), run ? j.step + (j.progress === null ? "" : ", " + Math.round(100 * j.progress) + " %") : j.error ? "" : j.result.runs ? "Now running Tropo " + j.result.version + "." : "Tropo " + j.result.version + " is installed.");
     hid($("bd-step"), !run && !!j.error); hid($("bd-bar"), !run || j.progress === null); $("bd-bar").firstChild.style.width = 100 * (j.progress || 0) + "%";

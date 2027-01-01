@@ -2,8 +2,8 @@
 # test_unit.py - the switch at the top of the Summary (web/tab-unit.js), as a finger uses it: a button for each unit with the
 # radio that is inside it; Auto going by what is plugged into the tablet; each unit's own pages and settings, and no other's; with
 # no radio attached none of all that, on any page; and
-# a T-Beam Supreme's settings, link and messages through the page, a T-Deck's, which is told there which radio is inside it, and a
-# T-Display P4's, whose port is another kind. Those are Tropo Pi's stand-ins for them (its tests/fake_lily.py), the DM-32UV
+# a T-Beam Supreme's settings, link and messages through the page, a T-Deck's, which is told there which radio is inside it, a
+# T-Display P4's, whose port is another kind, and a relay's on a T3-S3, which has no GPS. Those are Tropo Pi's stand-ins for them (its tests/fake_lily.py), the DM-32UV
 # RadioFoundry's simulated one where a Tropo checkout has it built (RFOUNDRY_CHECKOUT).
 #
 # Needs what test_page.py needs. KEEP=folder keeps the pictures.
@@ -19,7 +19,7 @@ import fake_lily
 FIRMWARE = os.environ.get("RFOUNDRY_CHECKOUT", os.path.join(tp.TOP, "..", "tropo"))
 DM32 = os.access(os.path.join(FIRMWARE, "tests", "host", "navSim"), os.X_OK)
 UNITS = {"Auto": "whichever is attached", "DM-32UV": "2 m + 70 cm, FM and DMR", "T-Beam Supreme": "SX1262, 865 MHz", "T-Deck": "SX1262, 865 or 433 MHz",
-         "T-Display P4": "SX1262, 433 MHz", "All": "show everything"}
+         "T-Display P4": "SX1262, 433 MHz", "T3-S3 relay": "SX1262, 865 MHz", "All": "show everything"}
 ANY = ["Band plans", "APRS", "Packet radio", "Mail", "Weather pages", "Star fix", "Tablet"]           # whichever it is
 LILY = ["Radio by Bluetooth", "LilyGO firmware"]                   # a LilyGO radio's, and with none: what connects one, and what puts Tropo on it
 OWN = ["Repeater maps", "Satellites", "Callsign", "Headset jack", "DMR data", "DM-32UV firmware", "Codeplug", "Codeplug backups"]                 # a DM-32UV's, nobody else's
@@ -130,7 +130,7 @@ class TestUnit(unittest.TestCase):
         pg, bad = self.page(h, "/")
         self.note(pg, "No radio is attached")
         self.none(pg)
-        for name, link in (("T-Beam Supreme", "865 MHz link"), ("T-Deck", "865 MHz link"), ("T-Display P4", "70 cm link")):
+        for name, link in (("T-Beam Supreme", "865 MHz link"), ("T-Deck", "865 MHz link"), ("T3-S3 relay", "865 MHz link"), ("T-Display P4", "70 cm link")):
             self.pick(pg, name)
             self.its(self.seen(pg), ANY + [name] + LILY, link)
             self.assertEqual(h.ask("/api/tab")[1]["set"]["radios"], "auto")
@@ -442,6 +442,45 @@ class TestUnit(unittest.TestCase):
         h.given(usb=[usb])
         self.note(pg, "The T-Beam Supreme is connected")
         self.assertEqual((self.lines(h, t.port), self.lines(h, r.port)), ({("1", "1")}, {("0", "0")}))
+        self.assertEqual(bad, [])
+
+    def test_a_relay_plugged_in(self):
+        """It has no GPS: where it stands is told to it here, by the tablet's own position; and nothing says that one is awaited, or a track of it"""
+        h = self.tablet()
+        pg, bad = self.page(h, "/")
+        self.note(pg, "No radio is attached")
+        r = fake_lily.FakeRelay()
+        self.addCleanup(r.close)
+        h.given(usb=[{"name": r.port, "vid": 0x303A, "pid": 0x1001, "chip": "CdcAcm", "product": "USB JTAG/serial debug unit"}])
+        self.note(pg, "The T3-S3 relay is connected")
+        self.its(self.seen(pg), ANY + ["T3-S3 relay"] + LILY, "865 MHz link")
+        self.assertEqual(pg.evaluate("[...document.querySelectorAll('#tab-unit button.there b')].map(b => b.innerText)"), ["T3-S3 relay"])
+        pg.evaluate("go('s-gps')")
+        self.until(pg, "document.getElementById('gp-rows').textContent.includes('Connected, no GPS in it')", 15)
+        self.assertEqual(pg.inner_text("#g-state"), "Connected, no GPS in it")
+        self.assertEqual(pg.evaluate("[...document.querySelectorAll('#tr-list .tr-r b')].map(b => b.textContent)"), [])
+        if os.environ.get("KEEP"):
+            pg.screenshot(path=os.path.join(os.environ["KEEP"], "unit-relay-gps.png"), full_page=True)
+        pg.evaluate("go('s-lily')")
+        self.until(pg, "!document.getElementById('ly-set').disabled && document.getElementById('ly-call').value === 'RELAY1' && document.getElementById('lo-place')")
+        now = pg.inner_text("#ly-now")
+        self.assertTrue("Hears\nZL2XYZ-9, -92 dBm" in now and "Tropo Relay" in now and "GPS" not in now and "Unread" not in now, now)
+        for there, what in ((True, "#ly-contrast"), (False, "#ly-usb_charge"), (False, "#ly-track_m"), (True, "#lo-wifi_pw"), (True, "#bd-own")):
+            self.assertEqual(pg.is_visible(what), there, what)
+        here = pg.locator("#ly-own button", has_text="Use my position")
+        here.tap()
+        self.until(pg, "document.getElementById('toast').textContent === 'No position yet'", 5)
+        h.given(gps={"has": True, "seen": 9, "used": 8, "fix": {"lat": -37.787012, "lon": 175.279304}})
+        self.until(pg, "gfix !== null", 40)
+        here.tap()
+        self.assertEqual(pg.input_value("#lo-place"), "-37.78701, 175.27930")
+        pg.fill("#lo-wifi_ssid", "Home")
+        pg.fill("#lo-wifi_pw", "not so secret")
+        if os.environ.get("KEEP"):
+            pg.screenshot(path=os.path.join(os.environ["KEEP"], "unit-relay.png"), full_page=True)
+        pg.locator("#ly-save").tap()
+        self.saved(pg)
+        self.assertEqual(r.puts, [{"place": "-37.78701, 175.27930", "wifi_ssid": "Home", "wifi_pw": "not so secret"}])
         self.assertEqual(bad, [])
 
     def told(self, h):

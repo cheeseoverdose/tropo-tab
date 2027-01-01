@@ -2,7 +2,7 @@
 
 [Tropo Pi](https://github.com/cheeseoverdose/tropo-pi) on an Android tablet, with no Raspberry Pi: all of its page, and the
 programs behind it, in one app. The Baofeng DM-32UV plugs into the tablet with its programming cable, or a LilyGO T-Beam Supreme,
-T-Deck or T-Display P4 with an ordinary USB cable ([which radio](#which-radio)), and the tablet gets its GPS from the radio. Made for a
+T-Deck, T-Display P4 or T3-S3 with an ordinary USB cable ([which radio](#which-radio)), and the tablet gets its GPS from the radio. Made for a
 Samsung Galaxy Tab A 8.0 (2017, SM-T380: 2 GB of memory, Android 7.1 to 9); it installs on any Android from 7.0 with a USB port
 that takes devices.
 
@@ -21,7 +21,7 @@ place, and the tablet starts straight into Tropo.
 - **The tablet**, with Chrome up to date in the Play Store: on Android 7 to 9 Chrome is also the part of Android that draws the
   app's pages.
 - **The radio's programming cable**, the ordinary one (USB-A plug, two-pin Kenwood plug on the radio's end). For a T-Beam Supreme,
-  a T-Deck or a T-Display P4 any USB cable that carries data.
+  a T-Deck, a T-Display P4 or a T3-S3 any USB cable that carries data.
 - **A USB-C to USB-A adapter** (sold as "OTG"): the cable's plug doesn't fit the tablet, and the adapter is also what tells the
   tablet to power the cable. No driver and no root: the app has the drivers for the usual cable chips (CH340, PL2303, CP210x,
   FTDI) in it.
@@ -68,15 +68,16 @@ attached that is a row: *Radio, Not attached*, which opens):
 | **T-Beam Supreme** | SX1262, 865 MHz | APRS, packet radio, the 865 MHz link (messages, photos, files), mail, the GPS and maps, the weather, and a page with all of its settings. Not DMR data, SSTV, voice memos, satellites, firmware or codeplug, which are the DM-32UV's |
 | **T-Deck** | SX1262, 865 or 433 MHz, as you bought it | the same as with a T-Beam Supreme, on the band of the radio inside it |
 | **T-Display P4** | SX1262, 433 MHz | the same as with a T-Beam Supreme, on 70 cm |
+| **T3-S3 relay** | SX1262, 865 MHz | the same as with a T-Beam Supreme, but for its GPS, which it hasn't got, and its tracks |
 | **All** | | everything, always, with a radio or without |
 
 A green dot is on the one that is attached. Auto follows a change of plug within a second or two. One that is picked shows its pages without being
 there, until a radio is unplugged or Tropo starts again; All stays.
 
-**Tropo goes onto a T-Beam, a T-Deck or a T-Display P4 from the tablet:** More > *LilyGO firmware*, with the radio on the tablet's cable. The
+**Tropo goes onto a T-Beam, a T-Deck, a T-Display P4 or a T3-S3 from the tablet:** More > *LilyGO firmware*, with the radio on the tablet's cable. The
 tablet fetches the newest image from [tropo-deck](https://github.com/cheeseoverdose/tropo-deck/releases)'s releases (the P4's is the one named
 [Tropo P4](https://github.com/cheeseoverdose/tropo-deck/releases/tag/p4)), writes it by way of the program
-that the chip has in its ROM, and reads it back. **The firmware of all four is kept on the tablet** (11 MB), for a place without internet: the newest
+that the chip has in its ROM, and reads it back. **The firmware of all five is kept on the tablet** (12 MB), for a place without internet: the newest
 comes by itself on a Wi-Fi that costs nothing, within the hour, or by *Download* on that page on any. Away from the internet what is here is installed, and an
 older one goes from the tablet only when the newer one has come whole. A radio that has Tropo on it already keeps its callsign, settings, tracks and messages; other
 firmware is wiped with what it kept. Pressed while it sees no radio, *Install* says what to try for the one that is chosen, and what else is on the
@@ -120,6 +121,12 @@ of an SM-T380's own, by the sizes of the two batteries. With its battery switch 
 long as the cable is in. Everything goes on working on the P4 itself meanwhile, and what comes over its link while it is off the cable
 waits there for the tablet. **Tropo Tab before 1.60 keeps a P4 from running at all** while it is on the cable: its screen stays dark,
 and it starts again once it is unplugged.
+
+**The T3-S3 is a relay**, for a high place: two radios for 868 and 915 MHz that can't hear each other reach each other through it
+([what it does, and where to put it](https://github.com/cheeseoverdose/tropo-deck/blob/main/docs/t3-s3-relay.md)). It is on the tablet's cable to
+get [Tropo Relay](https://github.com/cheeseoverdose/tropo-deck/blob/main/docs/t3-s3-relay.md) put on it, and for its settings: where it stands, by one press
+the place where the tablet is, its name, its channel, and the Wi-Fi that it brings along for Tropo Chat. Its aerial goes on before the cable does. A tablet
+in the hills goes through it with its own T-Beam or T-Deck, and needs nothing set for that.
 
 ## What is where
 
@@ -574,10 +581,10 @@ python3 tests/run_here.py --firmware ../tropo      # the page, at the address it
 | `tests/test_weather.py` | the tides against LINZ's own tables, and all that is asked of NOAA, RainViewer, Rainbow Weather, NASA and the DX Info Centre, of pretend ones (`pretend_weather.py`) that answer as those do; and in `rain_try.js` how the radar's pictures are worked on |
 | `tests/test_fields.py` | the same for the wind, the sea and the algae; and the sun and the moon against an almanac. `test_page.py` goes through the Weather tab itself with all of them: the colours, the arrows and the numbers are held against the weather that was pretended |
 | `tests/test_foretell.py` | what the Kestrel by itself says of the weather: each of its judgments from readings that mean that; the air's own daily tide, a DROP carried up a hill, gaps |
-| `tests/test_boards.py` | Tropo put on a T-Beam, a T-Deck and a T-Display P4: a pretend board with a flash, the first time, again, the wrong one, a cable that fails or is slow; the writing also by the ESP32-S3's and the ESP32-P4's own ROM, in Espressif's emulator |
+| `tests/test_boards.py` | Tropo put on a T-Beam, a T-Deck, a T-Display P4 and a T3-S3: a pretend board with a flash, the first time, again, the wrong one, a cable that fails or is slow; the writing also by the ESP32-S3's and the ESP32-P4's own ROM, in Espressif's emulator |
 | `tests/test_air.py` | a T-Beam and a T-Deck by Bluetooth, in Chrome with pretend ones: paired by one press and by their codes, away and back, the cable in and out, off, forgotten; both of them paired, and the one that is about used |
 | `tests/test_tracks.py` | the tracks of a T-Deck, a T-Display P4 and a T-Beam, copied from pretend ones by cable and by Bluetooth: each with its own days, a day on the map, what is said while one is copied and once the radio has gone |
-| `tests/test_unit.py` | the switch between the radios, in Chrome: each one's pages and no other's, plugged in, swapped and unplugged, nothing of a radio with none there, and a T-Beam Supreme's, a T-Deck's and a T-Display P4's settings and messages through the page |
+| `tests/test_unit.py` | the switch between the radios, in Chrome: each one's pages and no other's, plugged in, swapped and unplugged, nothing of a radio with none there, and a T-Beam Supreme's, a T-Deck's, a T-Display P4's and a relay's settings, and the first three's messages, through the page |
 | `tests/on_device.py` | the app itself, on an emulator |
 | `tests/on_own.py` | Tropo with the tablet to itself, on an emulator; with `--os`, Tropo OS from its first start; with `--kestrel` and `--tbeam`, those two by the emulator's Bluetooth |
 | `tests/test_install.py` | Tropo OS's installer, against a pretend tablet |
@@ -587,8 +594,8 @@ python3 tests/run_here.py --firmware ../tropo      # the page, at the address it
 
 - **On a computer**: Tropo Pi's own tests on the stand-ins, and the app's own, with a pretend tablet and RadioFoundry's simulated
   radio on the cable: the radio's GPS copied, a codeplug backed up, edited and written, firmware installed, a picture sent out
-  of the headset jack and received back, maps loaded from a T-Deck's card, an update of the app. And with a T-Beam Supreme, a T-Deck
-  and a T-Display P4 on the cable: Tropo Pi's stand-ins for them, and the radios' own firmware run on a computer.
+  of the headset jack and received back, maps loaded from a T-Deck's card, an update of the app. And with a T-Beam Supreme, a T-Deck,
+  a T-Display P4 and a relay on a T3-S3 on the cable: Tropo Pi's stand-ins for them, and the radios' own firmware run on a computer.
 - **The app itself on Android emulators** with the tablet's screen (7.1, 8.1, 9, 11, 14 and 17; on 11 and 17 the same ARM code that the
   tablet runs), with the simulated radio over the network in the cable's place: all of that again but the headset jack and the
   update, with Tropo's newest build fetched from GitHub and installed on the simulated radio, and every page photographed in
@@ -608,7 +615,7 @@ python3 tests/run_here.py --firmware ../tropo      # the page, at the address it
   GitHub's newest firmware sent to it, with a break in the middle.
 
 **Not yet**: a memory card for the biggest maps in the real tablet (in a simulated one, with Android 14, it was: moved there in a minute, used, out and in again, and photos on it that a computer had written). Its sounds on the real tablet, and with a radio's audio cable in its headset jack: what keeps them out of it was tried on a pretended Android (`tests/sfx`), which behaves as badly as Android might. Star fix under a real sky, and how long a look the SM-T380's cameras allow. The Weather tab's wind, sea, algae, satellite and ducting maps from the real services, which can't be reached from where this was written:
-they were built from what those say of themselves, and tried with pretend ones. Nor writing to a real radio (a codeplug, firmware), a real T-Beam Supreme or T-Deck (on the cable or by Bluetooth), or T-Display P4, the headset jack or a real Kestrel.
+they were built from what those say of themselves, and tried with pretend ones. Nor writing to a real radio (a codeplug, firmware), a real T-Beam Supreme or T-Deck (on the cable or by Bluetooth), T-Display P4 or T3-S3, the headset jack or a real Kestrel.
 Back the codeplug up before the first one is written, and leave installing firmware to the Pi or RadioFoundry's web page
 until that has been tried.
 
