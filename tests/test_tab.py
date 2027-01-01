@@ -474,7 +474,7 @@ class Tab(unittest.TestCase):
         v = self.ask("/api/tab")
         self.assertEqual(v["about"]["model"], "samsung SM-T380")
         self.assertEqual(v["set"], {"others": False, "stay": False, "lit": False, "camera": "back", "solar": False, "ducts": False, "storm": "", "snd_touch": True, "snd_news": True, "snd_warn": True, "snd_level": 70, "position": "radio", "track": False,
-                                    "phone": False, "phone_at": "", "radios": "auto", "air": "", "air_name": "", "air_on": True, "air_at": 0.0, "airs": [], "card": {}})
+                                    "phone": False, "phone_at": "", "radios": "auto", "air": "", "air_name": "", "air_on": True, "air_at": 0.0, "airs": [], "card": {}, "fw_keep": True})
         for one in ({"air": "7C:DF:A1:12:1A:2B"}, {"airs": [["7C:DF:A1:12:1A:2B", "Mine"]]}, {"card": {"id": "x", "name": "x", "kinds": ["sea"]}}):
             self.assertEqual(self.h.ask("/api/tab/set", one)[0], 400)
         self.assertTrue(self.ask("/api/tab/set", {"stay": True, "boot": True})["boot"])
