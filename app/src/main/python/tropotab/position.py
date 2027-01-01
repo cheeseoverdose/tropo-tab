@@ -248,6 +248,7 @@ class Position:
         self.track, self.kept, self.point = [], time.monotonic(), None
         self.still, self.still_of, self.still_at = None, None, None     # whether it goes anywhere, by whose fixes, and the last one's time
         self.fixed = -1e9                       # when there was a fix for the track last
+        self.rest, self.rest_of, self.rest_at = None, None, None        # the same for what the 3D map is told: stays()
 
     # --- The three of them ---
 
@@ -284,6 +285,15 @@ class Position:
             g["from"] = p["from"]
             st["gps"] = g
         return st
+
+    def stays(self, who, at, f):
+        """Whether that goes nowhere (still.py), for the 3D map: it draws a line behind you. Told each fix as the page asks for it: who says it, when it was true by this clock, and the fix"""
+        if self.rest is None or self.rest_of != who:
+            self.rest, self.rest_of, self.rest_at = still.Still(rests=True), who, None
+        if self.rest_at is None or at - self.rest_at > 0.2:
+            self.rest_at = at
+            self.rest.fix(at, f["lat"], f["lon"], f.get("acc"), f.get("speed_kmh"), f.get("course"), f.get("hdop"))
+        return self.rest.stays
 
     # --- Each second ---
 

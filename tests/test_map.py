@@ -249,6 +249,46 @@ class TestMaps(Pages):
             self.assertAlmostEqual(lon, 175.6 if half else 175.9, delta=0.1)
             self.assertEqual(bad, [])
 
+    def test_closer_on_the_photos(self):
+        """On the photos two steps closer than on the topo map, by the button and by two fingers, which don't push the map aside once it goes no closer; kept over a start of the page, and
+        back to the topo map's own closest with that"""
+        h = self.tablet(cards=[photos(os.path.join(self.tmp.name, "card"), False)])
+        pg, bad = self.page(h, "/")
+
+        def opened():
+            self.until(pg, "typeof tropoTab !== 'undefined'")
+            pg.evaluate("go('s-gps')")
+            self.until(pg, "!!(gmap && gmap.topo) && mapFast.state().on && !!TropoMap.lib.AERIAL.info")
+        opened()
+        at = lambda: pg.evaluate("[gmap.view.r, ...TropoMap.lib.ungrid(gmap.view.x, gmap.view.y)]")                              # noqa: E731
+        self.go(pg, 4)
+        for _ in range(5):
+            pg.locator("#g-mapbox [data-a=in]").tap()
+        self.assertEqual(at()[0], 0.5)
+        pg.evaluate("gmap.pickLayer('aerial')")
+        for r in (0.25, 0.125, 0.125):
+            pg.locator("#g-mapbox [data-a=in]").tap()
+            self.assertEqual(at()[0], r)
+        self.there(pg)
+        p = self.picture(pg, "photos-closest")
+        p = p[p.shape[0] // 4:p.shape[0] * 3 // 4, p.shape[1] // 4:p.shape[1] * 3 // 4]
+        self.assertGreater(float((np.abs(p - np.array(COLOURS[15])).max(axis=2) < 14).mean()), 0.97)
+        b, s = pg.locator("#g-mapbox").bounding_box(), pg.context.new_cdp_session(pg)
+        x, y, was = b["x"] + 330, b["y"] + 300, at()
+        for kind, n in (("touchStart", 0), *(("touchMove", i) for i in range(1, 11)), ("touchEnd", None)):
+            s.send("Input.dispatchTouchEvent", {"type": kind, "touchPoints": [] if n is None else [{"x": x - 40 - 6 * n, "y": y, "id": 0}, {"x": x + 40 + 6 * n, "y": y, "id": 1}]})
+        now = at()
+        self.assertEqual(now[0], 0.125)
+        self.assertLess(max(abs(now[1] - was[1]), abs(now[2] - was[2])), 2e-6, (was, now))                                       # (a fifth of a metre)
+        time.sleep(0.8)
+        pg.reload()
+        opened()
+        self.until(pg, "gmap.layerId === 'aerial'")
+        self.assertEqual(at()[0], 0.125)
+        pg.evaluate("gmap.pickLayer('topo')")
+        self.assertEqual(at()[0], 0.5)
+        self.assertEqual(bad, [])
+
     def test_under_a_finger(self):
         """Dragged, stepped in and out, the APRS page's after the GPS page's, the chip taken away: the map goes with the finger and is whole again"""
         h = self.tablet()

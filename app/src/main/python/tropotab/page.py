@@ -108,6 +108,12 @@ SAYS = {
          '  "<p>Crown Copyright: Department of Conservation'),
         # The names of rivers, roads and lakes, after the towns', the peaks' and the huts' (web/map-worker.js, along())
         ("    place();\n    // The spot heights where theirs fit:", "    place();\n    if (this.more) this.more(free, placed, width);\n    // The spot heights where theirs fit:"),
+        # How close it goes: on the photos two steps closer than the rest, which makes the closest there are larger. And two fingers that want it closer than that no longer push it aside
+        ("  moved() {\n    const v = this.view;\n    v.r = Math.min(Math.max(v.r, RES0), RES0 * Math.pow(2, ZMAX));",
+         "  least() { return this.pack === AERIAL ? RES0 / 4 : RES0; }\n  moved() {\n    const v = this.view;\n    v.r = Math.min(Math.max(v.r, this.least()), RES0 * Math.pow(2, ZMAX));"),
+        ("    v.r = Math.min(Math.max(v.r * k, RES0), RES0 * Math.pow(2, ZMAX));", "    v.r = Math.min(Math.max(v.r * k, this.least()), RES0 * Math.pow(2, ZMAX));"),
+        ("          v.r *= k;\n", "          v.r = Math.min(Math.max(v.r * k, this.least()), RES0 * Math.pow(2, ZMAX));\n"),
+        ("    this.drawLayers();\n    this.flush();\n  }\n  // A layer picked", "    this.view.r = Math.max(this.view.r, this.least());\n    this.drawLayers();\n    this.flush();\n  }\n  // A layer picked"),
         # What the quicker way of drawing it goes by as well (web/map-fast.js, web/map-worker.js)
         ("TropoMap.lib = { grid,", "TropoMap.lib = { BM, RES0, TILE, ZMAX, SEA_DETAIL, lineClass, contourEvery, contourLook, grid,"),
     ],
@@ -127,14 +133,51 @@ SAYS = {
         ("<h2>Where the depths come from</h2>", "<h2>Where the depths and heights come from</h2>"),
         ('content="Tropo Pi"', 'content="Tropo Tab"'),
         ("</style>", "#side:has(.sheet:not([hidden])) ~ #hint { display:none; }          /* not over an open menu */\n</style>\n<link rel=\"stylesheet\" href=\"/sea3d.css\">"),
+        # The tracks have a button of their own (web/sea3d-tracks.js)
+        ('      </svg>My points <span id="minen" hidden></span></button>\n', '      </svg>My points <span id="minen" hidden></span></button>\n'
+         '    <button id="trkon" class="glass" aria-expanded="false" aria-controls="trks"><svg viewBox="0 0 24 24">\n'
+         '      <path d="M6.500 18.500h9a3.700 3.700 0 000-7.400h-7a3.300 3.300 0 010-6.600h7.500"/><circle cx="4.700" cy="18.500" r="1.800"/><circle cx="18" cy="4.500" r="1.800"/></svg>Tracks</button>\n'),
+        ('      <div id="minelist"></div>\n    </div>\n', '      <div id="minelist"></div>\n    </div>\n    <div id="trks" class="glass sheet" hidden></div>\n'),
         # Drawn in this tablet's own way (web/sea3d-light.js)
         ('<script src="/3d/app.js"></script>', '<script src="/sound.js"></script>\n<script src="/sea3d-reader.js"></script>\n<script src="/sea3d-ground.js"></script>\n<script src="/sea3d-light.js"></script>\n'
-         '<script src="/3d/app.js"></script>'),
+         '<script src="/sea3d-tracks.js"></script>\n<script src="/3d/app.js"></script>'),
     ],
     "sea3d/reader.js": [
         ("  return { bytes, heights };", "  return { bytes, heights, even, leans, parts };"),
     ],
+    "sea3d/track.js": [
+        # (a radio is connected by its cable or by Bluetooth)
+        ("the Pi now, and from the radio the next time it's on the cable.", "the Pi now, and from the radio the next time it is connected."),
+        ("when it's next on the cable\"", "when it is next connected\""),
+        ("(More > Firmware on the Pi's panel)", "(More > LilyGO firmware, or DM-32UV firmware)"),
+    ],
+    "sea3d/radio.js": [
+        # (whether it goes anywhere: position.py)
+        ("this.fix = { lat: f.lat, lon: f.lon,", "this.fix = { stays: !!f.stays, lat: f.lat, lon: f.lon,"),
+    ],
     "sea3d/app.js": [
+        # The tracks' own sheet, open or shut like the other two; and no line behind you while you go nowhere: a GPS that sits still draws a scribble
+        ('for (const e of [$("panel"), $("mine")])', 'for (const e of [$("panel"), $("mine"), $("trks")])'),
+        ('["open", "mineon", "panel", "mine", "card"]', '["open", "mineon", "trkon", "panel", "mine", "trks", "card"]'),
+        ('if (!$("panel").hidden || !$("mine").hidden) {', 'if (!$("panel").hidden || !$("mine").hidden || !$("trks").hidden) {'),
+        ("  const panel = on => {\n", "\n".join([
+            "  const trails = on => {",
+            '    $("trks").hidden = !on;',
+            '    $("trkon").setAttribute("aria-expanded", String(on));',
+            "    if (on && wake) { wake.ask(null); wake.load(); }",
+            "    labels.when = 0;",
+            "    dirty();",
+            "  };",
+            "  const panel = on => {",
+            "    trails(false);\n"])),
+        ("    if (on && wake) wake.load(); // (today's may have grown)\n", ""),
+        ('    $("in").addEventListener("click", () => ctl.zoom(0.55));', "\n".join([
+            '    $("trkon").addEventListener("click", () => {',
+            '      const on = $("trks").hidden;',
+            "      Places.panel(false);\n      panel(false);\n      trails(on);",
+            "    });",
+            '    $("in").addEventListener("click", () => ctl.zoom(0.55));'])),
+        ('if (fresh && radio.live && wake && mode !== "trip" && onMap(f)) wake.at(f.x, f.y, false);', 'if (fresh && radio.live && !f.stays && wake && mode !== "trip" && onMap(f)) wake.at(f.x, f.y, false);'),
         ("The Pi isn't answering. Are you still on its Wi-Fi?", "Tropo Tab isn't answering"),
         ('["The Pi isn\'t answering", "Are you still on its Wi-Fi?"]', '["Tropo Tab isn\'t answering", "Is it still running?"]'),
         # (it can be on a memory card of the tablet's own, and that out of its slot: shelf.py)

@@ -19,13 +19,14 @@ KY, KX = 111319.5, 111319.5 * math.cos(math.radians(LAT))
 AIRS = {"open sky": (1.5, 300, 0.8, 30, 0.05, 2, 0, 0, 3.5), "a window": (8, 240, 6, 25, 0.3, 3, 1 / 120, 1, 9), "a room": (18, 300, 12, 30, 0.5, 4, 1 / 60, 1.5, 18)}
 
 
-def goes(air, at, hours, seed, kept=True):
-    """(km it went, km of track, how much of the time it was still, the farthest off it was)"""
+def goes(air, at, hours, seed, kept=True, behind=False):
+    """(km it went, km of track, how much of the time it was still, the farthest off it was). behind: the line behind you on the 3D map instead of a track: where it says it is, from 4 m
+    on, but nothing while it is taken to stay, as it is until it is seen to go"""
     g = random.Random(seed).gauss
     f1, s1, f2, s2, sv, vs, often, jump, says = AIRS[air]
     pick = random.Random(seed + 1)
     e1, e2, w, j, v = ([f * g(0, 1), f * g(0, 1)] for f in (f1, f2, 0, 0, 0))
-    was, sg, s, point, went, odo, quiet, off = at(0), 0.0, still.Still(), None, 0.0, 0.0, 0, 0.0
+    was, sg, s, point, went, odo, quiet, off = at(0), 0.0, still.Still(rests=behind), None, 0.0, 0.0, 0, 0.0
     p = [was[0] + e1[0], was[1] + e1[1]]
     n = int(hours * 3600)
     for t in range(1, n):
@@ -47,10 +48,13 @@ def goes(air, at, hours, seed, kept=True):
         x, y = p
         if kept:
             lat, lon = s.fix(t, LAT + y / KY, LON + x / KX, says * math.exp(sg), kmh, math.degrees(math.atan2(*v)) % 360 if kmh > 0.3 else None)
-            x, y = (lon - LON) * KX, (lat - LAT) * KY
+            if not behind:
+                x, y = (lon - LON) * KX, (lat - LAT) * KY
         quiet += s.stays
         off = max(off, math.hypot(x - now[0], y - now[1]))
-        if point is None or math.hypot(x - point[0], y - point[1]) >= 12:
+        if behind and s.stays:
+            continue
+        if point is None or math.hypot(x - point[0], y - point[1]) >= (4 if behind else 12):
             odo += math.hypot(x - point[0], y - point[1]) if point else 0
             point = x, y
     return went / 1000, odo / 1000, quiet / n, off
@@ -82,6 +86,16 @@ class TestStill(unittest.TestCase):
             self.assertGreater(quiet, 0.95, air)
             self.assertLessEqual(km, was / 5, air)
         self.assertGreater(goes("a room", table, 3, 5, kept=False)[1], 4)       # (what it was before)
+
+    def test_the_line_behind_you(self):
+        """On the 3D map, which draws where you are said to be as it comes: no scribble in a room, and the way you go"""
+        for air, most in (("open sky", 0.0), ("a window", 0.15), ("a room", 0.35)):
+            km = goes(air, table, 1, 5, behind=True)[1]
+            self.assertLessEqual(km, most, air)
+        self.assertGreater(goes("a room", table, 1, 5, kept=False)[1], 1.2)     # (what it was before, by steps three times as long)
+        for name, at, hours in (("walk", walk, 0.6), ("car", car, 0.5)):
+            went, km, _, _ = goes("open sky", at, hours, 7, behind=True)
+            self.assertAlmostEqual(km / went, 1, delta=0.08, msg=name)
 
     def test_what_goes_somewhere(self):
         for name, at, hours, off in (("walk", walk, 0.6, 20), ("drift", drift, 1, 30), ("car", car, 0.5, 45)):

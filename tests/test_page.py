@@ -1979,6 +1979,10 @@ class TestPage(Pages):
                 if share > (0.02 if kind == "sea" else 0.3):
                     break
             self.assertGreater(share, 0.02 if kind == "sea" else 0.3, "%s isn't on the map: %.3f of it" % (kind, share))
+            # (its card's buttons: to load newer ones from the card in the slot, and to take it off. The page's own, for a folder on a computer, isn't for here)
+            self.until(pg, "document.getElementById('tab-load-%s').textContent.trim() === 'Load newer'" % kind)
+            pg.evaluate("k => { document.getElementById('g-' + k).open = true; }", kind)
+            self.assertEqual(pg.evaluate("k => [...document.querySelectorAll('#g-' + k + 'card .btns > *')].filter(b => b.offsetWidth).map(b => b.textContent.trim())", kind), ["Load newer", "Remove"])
         # Closer in than the photos go they stay on the map, enlarged: the closest there is
         at = pg.evaluate("(b => TropoMap.lib.grid((b[1] + b[3]) / 2, (b[0] + b[2]) / 2))(TropoMap.lib.AERIAL.info.box)")
         for r in (4, 1, 0.5):
@@ -2104,6 +2108,90 @@ class TestPage(Pages):
             self.assertGreater(a.std(), 12, "there is nothing on it")
             off = np.abs(a - b).mean()
             self.assertLess(off, 6, "%s: %.1f of 255 from the Pi's picture on the whole" % (colours, off))
+
+    def test_tracks_on_the_3d_map(self):
+        """They have a button of their own there: shown or not, the line behind you cleared, a day deleted, and all of them, from the GPS page too. What is somewhere else stays"""
+        made = os.path.join(self.tmp.name, "made")
+        os.makedirs(made)
+        island(made)
+        m, v = its_list(made)
+        folder = os.path.join(self.tmp.name, "data", "maps", "3d", v)
+        os.makedirs(os.path.dirname(folder))
+        os.rename(made, folder)
+        for path in (os.path.join(folder, "map.json"), os.path.join(self.tmp.name, "island.json")):
+            with open(path, "w") as f:
+                json.dump(m, f)
+        with mock.patch.dict(os.environ, TROPO_SEA3D=path):
+            h = self.tablet()
+        pg, bad = self.page(h, "/3d")
+        self.until(pg, "!!(window.sea3d && sea3d.view && sea3d.view.land.got && sea3d.wake)")
+        import gps_store
+        db = gps_store.Store(os.path.join(h.files, "data", "gps", "gps.db"))
+        self.addCleanup(db.close)
+        noon = lambda ago: time.mktime(time.localtime()[:2] + (time.localtime()[2] - ago, 12, 0, 0, 0, 0, -1))                  # noqa: E731
+        for ago, east in ((1, 0), (2, 300), (3, 400000)):        # (the last is nowhere near)
+            lat, lon = pg.evaluate("x => Geo.toLL(SCENE.cx + x, SCENE.cy)", east)
+            db.add_points([{"lat": lat + 0.0001 * i, "lon": lon, "time": int(noon(ago) + 10 * i), "alt": 3, "seg": i == 0} for i in range(40)])
+        days = lambda: [d["day"] for d in h.ask("/api/gps")[1]["days"]]                                                          # noqa: E731
+        kept = days()
+        self.assertEqual(len(kept), 3)
+        rows = "[...document.querySelectorAll('#trk-days > div')].map(r => r.classList.contains('ask') ? r.textContent : r.querySelector('b').textContent + ': ' + r.querySelector('button').textContent)"
+        lines = "[sea3d.wake.old, sea3d.wake.new].map(l => l.data ? l.data.length / 6 : 0)"
+        pg.locator("#trkon").tap()
+        self.until(pg, "document.querySelectorAll('#trk-days > div').length === 2")
+        names = [r.split(": ")[0] for r in pg.evaluate(rows)]
+        self.assertEqual(names[0], "Yesterday")
+        self.assertEqual(pg.evaluate(rows), [n + ": Delete" for n in names])
+        self.until(pg, "%s[0] === 78" % lines)
+        # Where you have been since: a line, and its own row, which is only the page's
+        pg.evaluate("for (let i = 0; i < 30; i++) sea3d.wake.at(8 * i, 5 * i, i === 0, Date.now() / 1000 - 90 + 3 * i); sea3d.wake.list()")
+        self.assertEqual(pg.evaluate(rows), ["The line behind you: Clear"] + [n + ": Delete" for n in names])
+        self.until(pg, "%s[1] === 29" % lines)
+        if os.environ.get("KEEP"):
+            pg.screenshot(path=os.path.join(os.environ["KEEP"], "3d-tracks.png"))
+        pg.locator("#trk-days button", has_text="Clear").tap()
+        self.until(pg, "%s[1] === 0" % lines)
+        self.assertEqual(pg.evaluate(rows), [n + ": Delete" for n in names])
+        # Not shown, and shown again
+        pg.locator("#s-track").tap()
+        self.assertEqual(pg.evaluate("[sea3d.wake.old.shown(), JSON.parse(localStorage.getItem(Object.keys(localStorage).find(k => /\"track\":/.test(localStorage.getItem(k))))).show.track]"), [False, False])
+        pg.locator("#s-track").tap()
+        # A day, asked about first
+        pg.locator("#trk-days button", has_text="Delete").first.tap()
+        self.assertTrue(pg.evaluate(rows)[0].startswith("Delete yesterday's track? It goes from the tablet now, and from the radio the next time it is connected."), pg.evaluate(rows))
+        self.assertFalse(pg.locator("#trk-all").is_visible())
+        pg.locator("#trk-days button", has_text="Keep it").tap()
+        self.assertEqual(pg.evaluate(rows), [n + ": Delete" for n in names])
+        pg.locator("#trk-days button", has_text="Delete").first.tap()
+        pg.locator("#trk-days .ask button", has_text="Delete").tap()
+        self.until(pg, "document.querySelectorAll('#trk-days > div').length === 1")
+        self.assertEqual(days(), [d for d in kept if d != kept[0]])
+        # All that are on this map, with the line behind you
+        pg.evaluate("for (let i = 0; i < 30; i++) sea3d.wake.at(8 * i, 5 * i, i === 0, Date.now() / 1000 - 90 + 3 * i); sea3d.wake.list()")
+        pg.locator("#trk-all").tap()
+        pg.locator("#trk-days .ask button", has_text="Delete").tap()
+        self.until(pg, "!document.querySelectorAll('#trk-days > div').length && %s.join() === '0,0'" % lines)
+        self.assertEqual(days(), [kept[2]])
+        self.assertTrue(pg.evaluate("document.getElementById('trks').textContent").strip().startswith("Show tracks on the mapNo track is saved on this map."))
+        # One sheet at a time, and a tap on the map shuts it
+        for b, sheet in (("#open", "panel"), ("#mineon", "mine"), ("#trkon", "trks")):
+            pg.locator(b).tap()
+            self.assertEqual(pg.evaluate("['panel', 'mine', 'trks'].filter(k => !document.getElementById(k).hidden)"), [sheet])
+        pg.locator("#map").tap(position={"x": 300, "y": 300})
+        self.until(pg, "['panel', 'mine', 'trks'].every(k => document.getElementById(k).hidden) && document.getElementById('trkon').getAttribute('aria-expanded') === 'false'")
+        self.assertIsNone(pg.evaluate("document.querySelector('#panel #s-track')"))
+        # It is told that you stay where you are, until you are seen to go; and while you stay there is no line
+        seen = h.ask("/api/gps/now")[1]
+        self.assertNotIn("stays", seen["fix"] or {})
+        pg.evaluate("""() => { const at = Geo.toLL(SCENE.cx, SCENE.cy), ask = window.fetch; let n = 0; window.stays = true;
+          window.fetch = (u, o) => String(u).includes("/api/gps/now") ? Promise.resolve(new Response(JSON.stringify({ state: "connected", live: true, age: 0,
+            fix: { lat: at[0] + 0.0001 * ++n, lon: at[1], speed_kmh: 4, course: 0, sats: 9, hdop: 1, stays: window.stays } }), { headers: { "Content-Type": "application/json" } })) : ask(u, o); }""")
+        self.until(pg, "!!(sea3d.radio && sea3d.radio.fix && sea3d.radio.fix.stays)" if pg.evaluate("!!sea3d.radio") else "true")
+        time.sleep(4)
+        self.assertEqual(pg.evaluate("sea3d.wake.tail.length"), 0)
+        pg.evaluate("window.stays = false")
+        self.until(pg, "sea3d.wake.tail.length >= 3", 20)
+        self.assertEqual(bad, [])
 
 
 @unittest.skipUnless((sync_playwright or os.environ.get("CI")) and shutil.which("node"), "needs playwright and node")

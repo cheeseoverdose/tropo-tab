@@ -285,12 +285,17 @@ class Panel:
         where = V["api_gps_now"]
 
         def gps_now():
-            """Where you are, for the 3D map, each second: with no radio to say it, the tablet's own or a phone's"""
+            """Where you are, for the 3D map, each second: with no radio to say it, the tablet's own or a phone's. In its fix "stays": it goes nowhere"""
             p = self.position.now()
             if not p:
-                return where()
+                r = where()
+                j = r.get_json(silent=True) if hasattr(r, "get_json") else None
+                if not j or not j.get("live") or not j.get("fix"):
+                    return r
+                j["fix"]["stays"] = self.position.stays("radio", time.monotonic() - j["age"], j["fix"])
+                return jsonify(j)
             keys = ("lat", "lon", "speed_kmh", "course", "sats", "hdop", "alt")
-            return jsonify(state="connected", live=True, age=round(time.monotonic() - p["at"], 2), fix={k: p["fix"].get(k) for k in keys})
+            return jsonify(state="connected", live=True, age=round(time.monotonic() - p["at"], 2), fix=dict({k: p["fix"].get(k) for k in keys}, stays=self.position.stays(p["from"], p["at"], p["fix"])))
         V["api_gps_now"] = gps_now
 
         editor = V["radio.editor_page"]
@@ -319,7 +324,7 @@ class Panel:
                            ("sunmoon.js", "text/javascript"), ("bites.js", "text/javascript"), ("tab-fish.js", "text/javascript"), ("tab-front.js", "text/javascript"), ("fish.json", "application/json"),
                            ("tab-screen.js", "text/javascript"), ("tab-star.js", "text/javascript"), ("starfix.js", "text/javascript"), ("starfix-worker.js", "text/javascript"), ("stars.json", "application/json"),
                            ("tides.js", "text/javascript"), ("tides.json", "application/json"),
-                           ("wx-coast.json", "application/json"), ("sea3d.css", "text/css"), ("sea3d-ground.js", "text/javascript"), ("sea3d-light.js", "text/javascript"), ("sea3d-reader.js", "text/javascript"),
+                           ("wx-coast.json", "application/json"), ("sea3d.css", "text/css"), ("sea3d-ground.js", "text/javascript"), ("sea3d-light.js", "text/javascript"), ("sea3d-tracks.js", "text/javascript"), ("sea3d-reader.js", "text/javascript"),
                            ("sea3d-wasm.js", "text/javascript"), ("map-fast.js", "text/javascript"), ("map-worker.js", "text/javascript"),
                            ("map-wasm.js", "text/javascript")):
             app.add_url_rule("/" + name, "tab_" + name.replace(".", "_").replace("-", "_"),

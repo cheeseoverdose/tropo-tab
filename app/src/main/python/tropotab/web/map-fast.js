@@ -38,14 +38,14 @@
     if (!gl) return false;
     const part = (kind, text) => { const s = gl.createShader(kind); gl.shaderSource(s, text); gl.compileShader(s); return s; };
     const p = gl.createProgram();
-    // to: where the mesh's corner comes on the glass, and its scale; of: which part of the picture is on it
-    gl.attachShader(p, part(gl.VERTEX_SHADER, "#version 300 es\nlayout(location = 0) in vec2 at; layout(location = 1) in vec2 p; uniform vec4 to, of; out highp vec2 q;\n" +
-      "void main() { gl_Position = vec4(at * to.zw + to.xy, 0, 1); q = of.xy + p * of.zw; }"));
+    // to: where the mesh's corner comes on the glass, and its scale; of: which part of the picture is on it; hair: how far its edges go beyond their place
+    gl.attachShader(p, part(gl.VERTEX_SHADER, "#version 300 es\nlayout(location = 0) in vec2 at; layout(location = 1) in vec2 p; uniform vec4 to, of; uniform vec2 hair; out highp vec2 q;\n" +
+      "void main() { gl_Position = vec4(at * to.zw + to.xy + (step(vec2(1), p) - step(p, vec2(0))) * hair, 0, 1); q = of.xy + p * of.zw; }"));
     gl.attachShader(p, part(gl.FRAGMENT_SHADER, "#version 300 es\nprecision mediump float; uniform sampler2D t; in highp vec2 q; out vec4 c;\nvoid main() { c = texture(t, q); }"));
     gl.linkProgram(p);
     if (!gl.getProgramParameter(p, gl.LINK_STATUS)) return false;
     gl.useProgram(p);
-    U = { to: gl.getUniformLocation(p, "to"), of: gl.getUniformLocation(p, "of") };
+    U = { to: gl.getUniformLocation(p, "to"), of: gl.getUniformLocation(p, "of"), hair: gl.getUniformLocation(p, "hair") };
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     sides.clear();
     unit = net(1, new Float32Array([0, 0, 0, 0, 1, 0, 1, 0, 0, 1, 0, 1, 1, 1, 1, 1]));
@@ -88,21 +88,20 @@
     spare.set(t.is, kept);
     if (kept.length < 6) kept.push(t); else gl.deleteTexture(t);
   }
-  const lay = (t, m, x, y, kx, ky, u, v, du, dv) => {
+  const lay = (t, m, x, y, kx, ky, u, v, du, dv, hair = 0) => {
     gl.bindTexture(gl.TEXTURE_2D, t); gl.bindVertexArray(m.vao);
-    gl.uniform4f(U.to, 2 * x / W - 1, 1 - 2 * y / H, 2 * kx / W, 2 * ky / H); gl.uniform4f(U.of, u, v, du, dv);
+    gl.uniform4f(U.to, 2 * x / W - 1, 1 - 2 * y / H, 2 * kx / W, 2 * ky / H); gl.uniform4f(U.of, u, v, du, dv); gl.uniform2f(U.hair, 2 * hair / W, -2 * hair / H);
     gl.drawElements(gl.TRIANGLES, m.n, gl.UNSIGNED_SHORT, 0);
   };
-  // A Web Mercator tile's place on the map's grid, in as many pieces as it bends (Pack.pieces), a hair over its edges: there it shows
-  // its own last row again, so no line shows between two
+  // A Web Mercator tile's place on the map's grid, in as many pieces as it bends (Pack.pieces). It is laid three quarters of a dot of the screen over its edges, so
+  // no line shows between two (and no more than that from close by, where a photo's own dots are large)
   function mesh(z, x, y) {
     const key = z + "/" + x + "/" + y;
     let m = meshes.get(key);
     if (m) { m.used = performance.now(); return m; }
     const n = Pack.pieces(z), c = new Float32Array(4 * (n + 1) * (n + 1)), [ox, oy] = grid(tileLat(y, z), tileLon(x, z));
-    const to = i => i === 0 ? -0.003 : i === n ? 1.003 : i / n;
     for (let j = 0, i = 0; j <= n; j++) for (let k = 0; k <= n; k++, i += 4) {
-      const u = to(k), v = to(j), [gx, gy] = grid(tileLat(y + v, z), tileLon(x + u, z));
+      const u = k / n, v = j / n, [gx, gy] = grid(tileLat(y + v, z), tileLon(x + u, z));
       c[i] = gx - ox; c[i + 1] = gy - oy; c[i + 2] = u; c[i + 3] = v;
     }
     m = Object.assign(net(n, c), { ox, oy, used: performance.now() });
@@ -456,7 +455,7 @@
   P.lay = function (img, sx, sy, side, z, x, y) {
     if (on === false) return was.lay.call(this, img, sx, sy, side, z, x, y);
     const m = mesh(z, x, y), v = this.eye, k = this.dpr / v.r;
-    lay(img.t, m, (m.ox - v.x) * k + this.w / 2 * this.dpr, (v.y - m.oy) * k + this.h / 2 * this.dpr, k, k, sx / 256, sy / 256, side / 256, side / 256);
+    lay(img.t, m, (m.ox - v.x) * k + this.w / 2 * this.dpr, (v.y - m.oy) * k + this.h / 2 * this.dpr, k, k, sx / 256, sy / 256, side / 256, side / 256, 0.75);
   };
   Pack.prototype.want = function (map, keys) { this.most = Math.max(80, keys.length + 40); packWas.want.call(this, map, keys); };
   Pack.prototype.fetch = function () {

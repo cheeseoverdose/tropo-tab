@@ -211,7 +211,7 @@
       "When it's done, put the card back in the T-Deck."].map(t => { const li = document.createElement("li"); li.textContent = t; return li; }));
     const add = $("g-" + k + "-add"), b = make("<button class='btn primary' type='button'></button>");
     b.append($("g-" + k + "-addt")); b.id = "tab-load-" + k;
-    add.classList.add("tab-gone"); add.after(b);
+    add.style.display = "none"; add.after(b);           // (by its style: the page writes its classes anew when there is a map)
     b.onclick = () => mapLoad(k);
     const stop = $("g-" + k + "-stop"), was = stop.onclick;
     stop.onclick = () => { if (T && T.maps.load.running) api("/api/tab/load", { body: { stop: true } }).catch(() => {}); else if (was) was(); };

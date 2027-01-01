@@ -23,9 +23,10 @@ def _toward(a, b, k):
 
 
 class Still:
-    """fix() for each fix, one a second or so; .stays: it goes nowhere"""
+    """fix() for each fix, one a second or so; .stays: it goes nowhere. rests: it is taken to until it is seen to go"""
 
-    def __init__(self):
+    def __init__(self, rests=False):
+        self.rests = rests
         self.o = None                   # where metres are counted from
         self.at_t = None                # the last fix's time
         self.stays = False
@@ -44,6 +45,8 @@ class Still:
         if self.at_t is None:
             self.near, self.given, self.v, self.knows, self.at_t = p, p, v, float(knows), t
             self._go(p, t)
+            if self.rests:
+                self._stay(p, t)
         since, self.at_t = t - self.at_t, t
         dt = min(max(since, 0.0), 5.0)
         if since > GAP_S:
