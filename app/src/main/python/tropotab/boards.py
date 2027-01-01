@@ -151,11 +151,13 @@ class Boards:
         os.replace(os.path.join(FOLDER, name + ".part"), os.path.join(FOLDER, name))
 
     def look(self):
-        """GitHub asked now"""
+        """GitHub asked now; or its answer waited for, where it has just been asked (the page opened, and Install pressed at once)"""
         with self.lock:
-            if self.looking:
-                return
-            self.looking = True
+            mine, self.looking = not self.looking, True
+        if not mine:
+            while self.looking:
+                time.sleep(0.05)
+            return
         try:
             for at in AT:                       # (one that doesn't come leaves the other)
                 try:

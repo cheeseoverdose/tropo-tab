@@ -314,16 +314,17 @@ class Renews:
 
 
 class Shop:
-    """GitHub, with the newest release: .put({file: bytes}, sha, subject), and the T-Display P4's: .put_p4(bytes, sha, subject); .down: it doesn't answer; .slow: how long a file takes, in s; .asked"""
+    """GitHub, with the newest release: .put({file: bytes}, sha, subject), and the T-Display P4's: .put_p4(bytes, sha, subject); .down: it doesn't answer; .slow: how long a file takes, in s; .late: how long the answer to what there is takes; .asked"""
 
     def __init__(self):
-        self.files, self.sha, self.subject, self.down, self.asked, self.spoilt, self.p4, self.slow = {}, "0" * 40, "", False, [], False, None, 0
+        self.files, self.sha, self.subject, self.down, self.asked, self.spoilt, self.p4, self.slow, self.late = {}, "0" * 40, "", False, [], False, None, 0, 0
         shop = self
 
         class One(BaseHTTPRequestHandler):
             def do_GET(self):
                 shop.asked.append(self.path)
                 if self.path in ("/latest", "/p4") and not shop.down:
+                    time.sleep(shop.late)
                     at, own = "http://127.0.0.1:%d/file/" % shop.server.server_port, self.path == "/p4"
                     if own and shop.p4 is None:
                         self.send_error(404)

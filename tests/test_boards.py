@@ -124,6 +124,14 @@ class TestBoards(unittest.TestCase):
             time.sleep(0.05)
         return v
 
+    def test_pressed_as_the_page_opens(self):
+        """The very first time: GitHub hasn't answered yet what there is, and Install waits for that"""
+        b = self.board()
+        self.shop.late = 1.5
+        self.h.ask("/api/tab/boards", {"look": True})
+        j = self.done(install="T-BEAM-SUPREME")
+        self.assertEqual((j["error"], b.runs), (None, NEW[:7]), j)
+
     def test_kept_for_where_there_is_no_internet(self):
         """All of them come by themselves on a Wi-Fi that costs nothing; one that is here goes onto a radio with no internet, a newer one known of or not; and it goes from the tablet when the newer one has come"""
         v = self.view()
