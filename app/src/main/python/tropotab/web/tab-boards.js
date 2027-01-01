@@ -1,4 +1,5 @@
-// tab-boards.js - More > LilyGO firmware: Tropo put on a T-Beam, a T-Deck or a T-Display P4 that is on the tablet's cable, its first or a newer one (boards.py does it).
+// tab-boards.js - More > LilyGO firmware: Tropo put on a T-Beam, a T-Deck or a T-Display P4 that is on the tablet's cable, its first or a newer one, and the firmware of all of
+// them kept on the tablet for where there is no internet (boards.py does both).
 // Which radio it is comes from the radio itself while Tropo runs on it, or from its plug where only one has that; else it is chosen, and the chip has to agree. It comes
 // after the page's script, tab.js and tab-unit.js.
 "use strict";
@@ -12,9 +13,13 @@
     <div class="card"><h2>Install or update</h2>
       <div class="big" id="bd-state" style="font-size:20px">–</div><p class="note" id="bd-how"></p>
       <div class="tab-units" id="bd-which" role="radiogroup" aria-label="Which radio it is" style="margin-top:12px"></div>
-      <div class="btns"><button class="primary" id="bd-go">Install</button><button id="bd-look">Check for updates</button></div>
+      <div class="btns"><button class="primary" id="bd-go">Install</button></div>
       <div id="bd-help" role="alert" hidden><b></b><ol></ol><p class="note"></p></div>
       <p class="note" id="bd-new"></p></div>
+    <div class="card" id="bd-kept"><h2>Kept on the tablet</h2><p class="note" id="bk-how" style="margin-top:0"></p><div class="bar" id="bk-bar" style="margin:10px 0 2px; max-width:none" hidden><i></i></div>
+      <div id="bk-all" style="margin-top:10px"></div>
+      <div class="btns"><button id="bk-get">Download</button></div>
+      <div class="check" style="margin-top:12px"><span>Keep the newest here<small>It downloads new firmware by itself on Wi-Fi</small></span><input type="checkbox" id="bk-keep"></div></div>
     <div class="card" id="bd-job" hidden><h2 id="bd-title"></h2><div id="bd-step" style="font-weight:600"></div><div class="bar" id="bd-bar" style="margin-top:8px; max-width:none"><i></i></div>
       <p class="note" id="bd-end" hidden></p><div class="btns" id="bd-any" hidden><button class="danger">Install anyway</button></div><details class="fold" style="margin-top:12px"><summary><span class="h">Details</span></summary><p class="note" id="bd-log" style="white-space:pre-line"></p></details></div>
     <div class="card"><h2>Good to know</h2>
@@ -46,7 +51,7 @@
     "Put the USB-C adapter on the tablet\u2019s end of the cable.", "Still not seen? " + (id === "T-DECK" ? "Unplug the cable and switch the T-Deck off. Hold the trackball pressed in, switch it on, plug the cable in and let go." : "Leave the cable in and " +
     (id === P4 ? "use the lower pair of buttons on the side with the Ethernet socket: hold BOOT, press Reset, then let go of BOOT." : "hold BOOT, press RST, then let go of BOOT.")) + " Its screen stays dark. That is normal."];
   function why(on, b) {
-    if (help === "cable" && b.cable.in || help === "net" && (b.bytes || B.online)) help = null;
+    if (help === "cable" && b.cable.in || help === "net" && (b.have || B.online)) help = null;
     const o = B.others.map(x => (x.product || "something without a name") + " (" + [x.vid, x.pid].map(n => n.toString(16).toUpperCase().padStart(4, "0")).join(":") + ")").join(", ");
     const says = help && JSON.stringify([help, on, o]); hid($("bd-help"), !help); if (!help || says === helped) return; helped = says;
     const [head, list, note] = help === "cable" ? ["The tablet doesn\u2019t see the " + nameOf(on), tries(on), "On the tablet\u2019s USB port now: " + (o ? o + ", which isn\u2019t one of these radios." : "nothing.") + " This page changes by itself once the radio is seen."] :
@@ -54,6 +59,22 @@
     const h = $("bd-help"); txt(h.children[0], head); h.children[1].replaceChildren(...list.map(s => { const e = document.createElement("li"); e.textContent = s; return e; })); hid(h.children[1], !list.length); txt(h.children[2], note);
   }
 
+  // --- What is kept, for a place without internet ---
+  const date = s => { const d = new Date(s); return isNaN(d) ? "" : d.toLocaleDateString("en-NZ", { day: "numeric", month: "long" }); };
+  const MB = n => (n / 1e6).toFixed(1), ver = h => h ? (/(\d+\.\d+)\s*$/.exec(h.name || "") || ["", h.name || ""])[1] : ""; let meantIt = false;
+  function kept(run) {
+    const g = B.get, all = $("bk-all"), left = B.boards.filter(x => x.bytes && !x.here), size = left.reduce((n, x) => n + x.bytes, 0), some = B.boards.some(x => x.have), full = B.boards.every(x => x.here);
+    if (all.childElementCount !== B.boards.length) all.replaceChildren(...B.boards.map(() => make(`<div class="check"><span><b style="font-weight:600"></b><small></small></span><span class="val"></span></div>`)));
+    B.boards.forEach((x, i) => { const e = all.children[i], h = x.have; txt(e.querySelector("b"), x.name); txt(e.querySelector("small"), h ? "Tropo " + ver(h) + ", " + date(h.date) : "Not here yet");
+      txt(e.lastChild, x.here ? "Newest" : g.running && g.what === x.name ? "Downloading\u2026" : h && x.bytes && x.new ? ver(x.new) + " is out" : x.bytes ? MB(x.bytes) + " MB" : ""); });
+    txt($("bk-how"), (g.running ? g.size ? "Downloading, " + MB(g.done) + " of " + MB(g.size) + " MB." : "Checking for new firmware\u2026" : full ? "All of it is here. You can install it without internet." :
+      !some ? B.online ? "Download it once and you can install it without internet." : "Nothing is here yet. Connect to Wi-Fi once to download it." : left.length ? "New firmware is out. What is here installs without internet all the same." :
+      "You can install what is here without internet.") + (g.error && !g.running ? " " + g.error + "." : ""));
+    hid($("bk-bar"), !g.running || !g.size); $("bk-bar").firstChild.style.width = (g.size ? 100 * Math.min(1, g.done / g.size) : 0) + "%";
+    const b = $("bk-get"), want = !g.running && (left.length > 0 || !some); txt(b, g.running ? "Stop" : want ? "Download" + (size ? " (" + MB(size) + " MB)" : "") : "Check for new firmware"); b.className = want && B.online ? "primary" : ""; b.disabled = run || !g.running && !B.online;
+    if (document.activeElement !== $("bk-keep")) $("bk-keep").checked = B.keep;
+    if (meantIt && !g.running) { meantIt = false; toast(g.error ? "Not all of it was downloaded" : full ? "All the firmware is on the tablet" : "Stopped"); }
+  }
   async function ask(body) { const j = await api("/api/tab/boards", body ? { body } : undefined); B = j; draw(); }
   function draw() {
     const j = B.job, run = !!(j && j.running), r = wired(), by = !r && B.radio, there = r ? r.board : null, on = meant(), b = B.boards.find(x => x.id === on), c = b.cable, p4 = on === P4;
@@ -63,33 +84,34 @@
     for (const e of which.children) { const x = B.boards.find(x => x.id === e.dataset.b), me = x.id === on; e.classList.toggle("on", me); e.setAttribute("aria-checked", me); e.classList.toggle("there", x.id === there); e.disabled = run;
       // (one that it can't be, by what is on the cable, says so when it is pressed)
       const no = me ? "" : there ? "The " + nameOf(there) + " is on the cable. Unplug it first." : other && !x.cable.in ? "What is on the cable isn\u2019t a " + x.name + "." : ""; if ((e.dataset.no || "") !== no) e.dataset.no = no; e.classList.toggle("no", !!no); e.setAttribute("aria-disabled", !!no);
-      txt(e.lastChild, x.bytes ? (x.bytes / 1e6).toFixed(1) + " MB" + (x.here ? ", ready" : "") : ""); }
+      txt(e.lastChild, x.have ? "On the tablet" : x.bytes ? MB(x.bytes) + " MB" : ""); }
     txt($("bd-state"), run ? j.title : r ? nameOf(there) + " connected" : !c.in ? by ? "No radio on the cable" : "No radio connected" : !c.allowed || p4 ? "Radio plugged in" : "Radio without Tropo");
     txt($("bd-how"), run ? "Leave the cable in." : r ? r.newest ? "Up to date (Tropo " + r.firmware + ")." : r.newest === false ? "It has Tropo " + r.firmware + ". An update is available." : "It has Tropo " + r.firmware + "." :
       !c.in && by && on === by.board ? "The " + nameOf(on) + " is connected by Bluetooth, with Tropo " + by.firmware + (by.newest ? ", the newest." : by.newest === false ? ". An update is available." : ".") + " New firmware goes by the cable." :
       !c.in ? "Plug it in with a USB-C cable that carries data" + (p4 ? ", by the socket farther from its headphone socket." : ", then choose which radio it is.") : !c.allowed ? "Android asks whether Tropo may use it. Tap OK. If you don\u2019t see the question, tap Install and it asks again." :
       p4 ? "It doesn't answer as Tropo. It has other firmware, or it is still starting." : "It has other firmware, or none. Choose which radio it is, then install.");
-    const go_ = $("bd-go"); txt(go_, r && r.newest ? "Install again" : r ? "Update" : "Install on the " + nameOf(on)); go_.disabled = run; go_.className = r && r.newest || !c.in ? "" : "primary"; if (run) help = null; why(on, b); $("bd-look").disabled = run || B.looking;
-    txt($("bd-new"), (b.new ? "Newest: " + day(b.new.date) + (b.new.subject ? ", \u201c" + b.new.subject + "\u201d." : ".") : B.looking ? "Checking\u2026" : B.online ? "" : "Connect to the internet once to download it.") + (b.error ? " " + b.error + "." : ""));
+    const go_ = $("bd-go"); txt(go_, r && r.newest ? "Install again" : r ? "Update" : "Install on the " + nameOf(on)); go_.disabled = run; go_.className = r && r.newest || !c.in ? "" : "primary"; if (run) help = null; why(on, b); kept(run);
+    txt($("bd-new"), (!B.online && b.have && !b.here ? "You are offline, so it installs the one on the tablet: Tropo " + ver(b.have) + " of " + date(b.have.date) + "." : b.new ? "Newest: " + day(b.new.date) + (b.new.subject ? ", \u201c" + b.new.subject + "\u201d." : ".") : B.looking ? "Checking\u2026" : B.online ? "" : "Connect to the internet once to download it.") + (b.error ? " " + b.error + "." : ""));
     for (const e of sec.querySelectorAll("[data-for]")) hid(e, (e.dataset.for === "p4") !== p4);
     txt($("bd-eg"), p4 ? "LilyGO's own" : "Meshtastic"); txt($("mo-tbfw"), run ? "Installing\u2026" : B.radio && B.radio.newest === false ? "Update available" : "");
     const show = !!j && (run || Date.now() / 1000 - j.finished < 3600); hid($("bd-job"), !show); if (!show) return;
     txt($("bd-title"), run ? "Installing" : j.error ? "It didn't install" : "Done"); txt($("bd-step"), run ? j.step + (j.progress === null ? "" : ", " + Math.round(100 * j.progress) + " %") : j.error ? "" : j.result.runs ? "Now running Tropo " + j.result.version + "." : "Tropo " + j.result.version + " is installed.");
     hid($("bd-step"), !run && !!j.error); hid($("bd-bar"), !run || j.progress === null); $("bd-bar").firstChild.style.width = 100 * (j.progress || 0) + "%";
-    const key = !run && !j.error && j.result.p4 ? "Reset" : "RST", end = run ? "" : j.error ? j.error : j.result.runs ? "" : (j.result.answers ? "It hasn't started yet. " : "") + "If its screen stays dark, " + (on === "T-DECK" ? "unplug it and switch it off and on." : "press " + key + ".");
+    const key = !run && !j.error && j.result.p4 ? "Reset" : "RST", end = run ? "" : j.error ? j.error : (j.result.older ? "This is the one that was kept on the tablet. A newer one is out. " : "") + (j.result.runs ? "" : (j.result.answers ? "It hasn't started yet. " : "") + "If its screen stays dark, " + (on === "T-DECK" ? "unplug it and switch it off and on." : "press " + key + "."));
     txt($("bd-end"), end); hid($("bd-end"), !end); $("bd-end").classList.toggle("warn", !!j.error); hid($("bd-any"), run || j.code !== "other"); txt($("bd-log"), j.log.join("\n"));
     if (was && was !== j.id + run && !run) toast(j.error ? "It didn't install" : "Installed"); was = j.id + run;
   }
   const install = async more => { try { await ask(Object.assign({ install: meant() }, more)); scrollToEl($("bd-job")); } catch (e) { help = e.message; if (B) draw(); scrollToEl($("bd-help")); } look(); };
   // (it always does something: what it can't do now it says, and what to do about that)
-  $("bd-go").onclick = () => { if (!B) return look(); const b = B.boards.find(x => x.id === meant()); help = !b.cable.in ? "cable" : !b.bytes && !B.online ? "net" : null; if (help) { helped = null; draw(); return scrollToEl($("bd-help")); }
+  $("bd-go").onclick = () => { if (!B) return look(); const b = B.boards.find(x => x.id === meant()); help = !b.cable.in ? "cable" : !b.have && !B.online ? "net" : null; if (help) { helped = null; draw(); return scrollToEl($("bd-help")); }
     if (!b.cable.allowed && window.TropoTab) window.TropoTab.askCable();          // (Android's question once more: it may have gone by unseen, or got a No)
     install(); }; $("bd-any").firstChild.onclick = () => install({ anyway: true });
-  $("bd-look").onclick = async () => { try { await ask({ look: true }); } catch (e) { toast(e.message); } look(); };
+  $("bk-get").onclick = async () => { const stop = B && B.get.running; try { await ask(stop ? { stop: true } : { fetch: true }); meantIt = true; } catch (e) { toast(e.message); } look(); };
+  $("bk-keep").onchange = async e => { const on = e.target.checked; e.target.blur(); try { await ask({ keep: on }); } catch (x) { toast(x.message); } look(); };
   async function look() {
     clearTimeout(t); if (cur !== "s-tbfw" || document.hidden) return;
     try { const first = !asked; asked = true; await ask(first ? { look: true } : null); } catch (e) { txt($("bd-how"), e.message); }
-    clearTimeout(t); t = setTimeout(look, B && B.job && B.job.running ? 500 : 2000);
+    clearTimeout(t); t = setTimeout(look, B && (B.job && B.job.running || B.get.running) ? 500 : 2000);
   }
   const went = window.go; window.go = (id, quiet) => { went(id, quiet); help = null; if (id === "s-tbfw") look(); };
   document.addEventListener("visibilitychange", look);

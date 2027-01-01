@@ -75,8 +75,10 @@ there, until a radio is unplugged or Tropo starts again; All stays.
 
 **Tropo goes onto a T-Beam, a T-Deck or a T-Display P4 from the tablet:** More > *LilyGO firmware*, with the radio on the tablet's cable. The
 tablet fetches the newest image from [tropo-deck](https://github.com/cheeseoverdose/tropo-deck/releases)'s releases (the P4's is the one named
-[Tropo P4](https://github.com/cheeseoverdose/tropo-deck/releases/tag/p4)), keeps it for when there is no internet, writes it by way of the program
-that the chip has in its ROM, and reads it back. A radio that has Tropo on it already keeps its callsign, settings, tracks and messages; other
+[Tropo P4](https://github.com/cheeseoverdose/tropo-deck/releases/tag/p4)), writes it by way of the program
+that the chip has in its ROM, and reads it back. **The firmware of all four is kept on the tablet** (11 MB), for a place without internet: the newest
+comes by itself on a Wi-Fi that costs nothing, within the hour, or by *Download* on that page on any. Away from the internet what is here is installed, and an
+older one goes from the tablet only when the newer one has come whole. A radio that has Tropo on it already keeps its callsign, settings, tracks and messages; other
 firmware is wiped with what it kept. Pressed while it sees no radio, *Install* says what to try for the one that is chosen, and what else is on the
 USB port. It has been tried with pretend radios, and with the ROMs of both chips in Espressif's emulator.
 

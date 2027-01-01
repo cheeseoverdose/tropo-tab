@@ -19,19 +19,21 @@ import fake_lily  # noqa: E402
 
 MB = 1 << 20
 PARTS = (("nvs", 1, 2, 0x9000, 0x6000), ("phy_init", 1, 1, 0xF000, 0x1000), ("factory", 0, 0, 0x10000, 0x300000), ("nav", 1, 0x40, 0x310000, 0x200000), ("store", 1, 0x81, 0x510000, 0x2F0000))
-
+# ... and with room for two programs, between which an update by Bluetooth goes
+TWO = (*PARTS[:2], ("ota_0", 0, 0x10, 0x10000, 0x17E000), ("otadata", 1, 0, 0x18E000, 0x2000), ("ota_1", 0, 0x11, 0x190000, 0x180000), *PARTS[3:])
 
 P4_PARTS = (("nvs", 1, 2, 0x9000, 0x6000), ("phy_init", 1, 1, 0xF000, 0x1000), ("factory", 0, 0, 0x10000, 0x400000), ("web", 1, 0x41, 0x410000, 0x200000), ("nav", 1, 0x40, 0x610000, 0x200000),
             ("store", 1, 0x81, 0x810000, 0x7F0000))
 
 
-def image(version, size=150000, mb=8, seed=1, chip=9, revs=(0, 99)):
+def image(version, size=150000, mb=8, seed=1, chip=9, revs=(0, 99), parts=None):
     """What ESP-IDF's merge-bin makes of a build: its starter, the table of the flash's parts, the program; nothing between them. A T-Display P4's (chip=18) starts 8 KB in,
     and after its program comes its browser's"""
     dice = random.Random(seed)
     some = lambda n: b"".join(bytes([dice.randrange(256)]) * dice.randrange(1, 6) for _ in range(n))[:n]                        # noqa: E731
     head = bytes([0xE9, 3, 2, {4: 2, 8: 3, 16: 4}[mb] << 4]) + bytes(8) + struct.pack("<HBHH", chip, 0, *revs) + bytes(5)
-    table = b"".join(struct.pack("<HBBII16sI", 0x50AA, kind, sub, at, n, name.encode(), 0) for name, kind, sub, at, n in (P4_PARTS if chip == 18 else PARTS))
+    table = b"".join(struct.pack("<HBBII16sI", 0x50AA, kind, sub, at, n, name.encode(), 0) for name, kind, sub, at, n in parts or (P4_PARTS if chip == 18 else PARTS))
+    table += b"\xeb\xeb" + b"\xff" * 14 + hashlib.md5(table).digest()
     desc = struct.pack("<III4x32s32s", 0xABCD5432, 0, 0, version.encode(), b"tropo_deck").ljust(256, b"\0")
     b, at = bytearray(b"\xff" * (0x10000 + size)), 0x2000 if chip == 18 else 0
     b[at:at + 20000], b[0x8000:0x8000 + len(table)], b[0x10000:] = (head + some(20000))[:20000], table, (head + struct.pack("<II", 0x3C000020, size) + desc + some(size))[:size]
@@ -233,10 +235,10 @@ class P4(Board, fake_lily.FakeP4):
 
 
 class Shop:
-    """GitHub, with the newest release: .put({file: bytes}, sha, subject), and the T-Display P4's: .put_p4(bytes, sha, subject); .down: it doesn't answer; .asked"""
+    """GitHub, with the newest release: .put({file: bytes}, sha, subject), and the T-Display P4's: .put_p4(bytes, sha, subject); .down: it doesn't answer; .slow: how long a file takes, in s; .asked"""
 
     def __init__(self):
-        self.files, self.sha, self.subject, self.down, self.asked, self.spoilt, self.p4 = {}, "0" * 40, "", False, [], False, None
+        self.files, self.sha, self.subject, self.down, self.asked, self.spoilt, self.p4, self.slow = {}, "0" * 40, "", False, [], False, None, 0
         shop = self
 
         class One(BaseHTTPRequestHandler):
@@ -260,7 +262,12 @@ class Shop:
                 self.send_response(200)
                 self.send_header("Content-Length", str(len(b)))
                 self.end_headers()
-                self.wfile.write(b)
+                try:
+                    for i in range(0, len(b), max(1, len(b) // 20)):
+                        self.wfile.write(b[i:i + max(1, len(b) // 20)])
+                        time.sleep(shop.slow / 20 if self.path.startswith("/file/") else 0)
+                except OSError:             # (stopped)
+                    pass
 
             def log_message(self, *a):
                 pass

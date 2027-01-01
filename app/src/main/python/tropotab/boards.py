@@ -1,11 +1,14 @@
 # boards.py - Tropo put on a LilyGO radio from the tablet: a T-Beam, a T-Deck or a T-Display P4 on the cable gets the newest firmware, or its first.
 # The images are the releases of tropo-deck on GitHub (the P4's has one of its own), one file for each board, checked against the SHA-256 that the
-# release gives, and kept, so that one is here when there is no internet. esp32.py writes them. What is on the page is web/tab-boards.js's.
+# release gives. All of them are fetched as soon as there are newer ones and the tablet is on a Wi-Fi that costs nothing (settings: fw_keep), or when that is asked for,
+# and kept: where there is no internet, what is here goes onto the radio. esp32.py writes them. What is on the page is web/tab-boards.js's.
 #
-# The radio's settings, tracks and messages are in other parts of its flash than the firmware, and stay. When what is on it isn't Tropo (its table
-# of those parts is another one), they are emptied: what another firmware left there would be taken for them.
+# The radio's settings, tracks and messages are in other parts of its flash than the firmware, and stay, also when a newer Tropo lays out the rest of it in another way.
+# When what is on it isn't Tropo (its table of those parts is none of Tropo's), they are emptied: what another firmware left there would be taken for them.
 
+import errno
 import hashlib
+import http.client
 import json
 import os
 import re
@@ -13,7 +16,7 @@ import struct
 import threading
 import time
 
-from . import air, droid, esp32, paths, serialport, update
+from . import air, droid, esp32, paths, serialport, settings, update
 
 REPO = "cheeseoverdose/tropo-deck"
 # Where a board's firmware is: the newest release has the T-Beams' and the T-Deck's; the T-Display P4's, built from a branch of its own, is always under one name
@@ -28,12 +31,17 @@ BOARDS = {"T-BEAM-SUPREME": {"name": "T-Beam Supreme", "file": "tropo-supreme.bi
           "T-DISPLAY-P4": {"name": "T-Display P4", "file": "tropo-p4.bin", "at": "p4", "chip": esp32.P4, "inside": None}}
 SUPREME = (8, 0)
 MOST, PIECE = 16 << 20, 1 << 19
+EVERY_S = 3000              # how often GitHub is asked for newer ones, by the hourly timer (panel.py)
 BAUD = 3000000              # (an ESP32-S3's USB port has no speed: this only keeps the tablet from waiting for one that it reckons with)
 # How each is put in update mode by hand: a T-Deck by its power switch, as its reset button is a small one and hard to find (Meshtastic's guide has it so, too)
 HAND = {"T-DECK": "Unplug the cable and switch the T-Deck off. Hold the trackball pressed in, switch it on, plug the cable in and let go. Then install again.",
         "T-DISPLAY-P4": "On the side with the Ethernet socket, use the lower pair of buttons: hold BOOT, press Reset, let go of BOOT, then install again."}
 BUTTON = "Hold BOOT, press RST, let go of BOOT, then install again."
 FOLDER = os.path.join(paths.DATA, "boards")
+
+
+class Damaged(update.UpdateError):
+    pass
 
 
 def newest(at="main"):
@@ -65,10 +73,10 @@ def is_it(firmware, sha):
     return bool(m and sha and sha.startswith(m[1]) and not m[2])
 
 
-def table(image):
+def table(image, begins=0x8000):
     """The parts of the flash that an image lays out: [(name, whether it is a program's, where, how much)]"""
     out = []
-    for at in range(0x8000, 0x8C00, 32):
+    for at in range(begins, begins + 0xC00, 32):
         magic, kind, _, where, n = struct.unpack_from("<HBBII", image, at)
         if magic != 0x50AA:
             break
@@ -76,12 +84,33 @@ def table(image):
     return out
 
 
+def layout(*rows):
+    """That table as ESP-IDF writes it, the whole sector: (name, type, subtype, where, how much) each"""
+    b = b"".join(struct.pack("<HBBII16sI", 0x50AA, t, s, at, n, name.encode(), 0) for name, t, s, at, n in rows)
+    return (b + b"\xeb\xeb" + b"\xff" * 14 + hashlib.md5(b).digest()).ljust(0x1000, b"\xff")
+
+
+def _tropo(nav, store, end):
+    """Tropo's own tables for a board whose tracks begin at nav: one program before them, and room for two, which an update by Bluetooth takes turns with"""
+    first, half = (("nvs", 1, 2, 0x9000, 0x6000), ("phy_init", 1, 1, 0xF000, 0x1000)), (nav - 0x10000) // 2
+    kept = (("nav", 1, 0x40, nav, 0x200000), ("store", 1, 0x81, store, end - store))
+    return [layout(*first, ("factory", 0, 0, 0x10000, 2 * half), *kept),
+            layout(*first, ("ota_0", 0, 0x10, 0x10000, half - 0x2000), ("otadata", 1, 0, 0x10000 + half - 0x2000, 0x2000), ("ota_1", 0, 0x11, 0x10000 + half, half), *kept)]
+
+
+LAYOUTS = _tropo(0x310000, 0x510000, 0x800000) + _tropo(0x410000, 0x610000, 0x1000000)        # the T-Beams', the T-Deck's
+
+
 class Boards:
     def __init__(self, panel):
         self.panel = panel              # radio_panel: its jobs, and the cable between them and the bridge
         self.lock = threading.Lock()
         self.error, self.checked, self.looking = {}, None, False
-        self.new = self._kept()         # {where: newest()}
+        self.new = self._kept()         # {where: newest()}, as GitHub said last
+        self.have = self._here()        # {board: its image that is on the tablet, and of which release}
+        self.getting = threading.Lock()
+        self.get = {"running": False, "what": None, "done": 0, "size": 0, "error": None}       # what is fetched now, or why the last of it didn't come
+        self.quit = False
 
     # --- The images ---
 
@@ -94,6 +123,30 @@ class Boards:
         except (OSError, ValueError, TypeError):
             return {}
 
+    def _here(self):
+        try:
+            with open(os.path.join(FOLDER, "here.json")) as f:
+                have = json.load(f)
+        except (OSError, ValueError):       # (none yet, or from before they were written down)
+            have = {k: self._named(k) for k in BOARDS if self.of(k)}
+        return {k: h for k, h in have.items() if k in BOARDS and isinstance(h, dict) and re.fullmatch(r"[0-9a-f]{64}", str(h.get("sha256"))) and os.path.exists(self._path(h["sha256"]))}
+
+    @staticmethod
+    def _path(sha256):
+        return os.path.join(FOLDER, sha256[:16] + ".bin")
+
+    def _named(self, board):
+        """The newest for a board, with the release that it is from"""
+        n = self.new[BOARDS[board]["at"]]
+        return dict({k: n.get(k) for k in ("sha", "name", "date", "subject")}, **self.of(board))
+
+    @staticmethod
+    def _write(name, what):
+        os.makedirs(FOLDER, exist_ok=True)
+        with open(os.path.join(FOLDER, name + ".part"), "w") as f:
+            json.dump(what, f)
+        os.replace(os.path.join(FOLDER, name + ".part"), os.path.join(FOLDER, name))
+
     def look(self):
         """GitHub asked now"""
         with self.lock:
@@ -104,10 +157,7 @@ class Boards:
             for at in AT:                       # (one that doesn't come leaves the other)
                 try:
                     n, self.error[at] = dict(self.new, **{at: newest(at)}), None
-                    os.makedirs(FOLDER, exist_ok=True)
-                    with open(os.path.join(FOLDER, "newest.json.part"), "w") as f:
-                        json.dump(n, f)
-                    os.replace(os.path.join(FOLDER, "newest.json.part"), os.path.join(FOLDER, "newest.json"))
+                    self._write("newest.json", n)
                     self.new = n
                 except (update.UpdateError, OSError) as e:
                     self.error[at] = str(e)
@@ -115,56 +165,130 @@ class Boards:
             self.checked, self.looking = time.time(), False
 
     def due(self):
-        return self.checked is None or time.time() - self.checked > update.EVERY_S
+        return self.checked is None or time.time() - self.checked > EVERY_S
 
-    @staticmethod
-    def here(f):
-        """An image that is on the tablet, or None"""
+    def here(self, board):
+        """The image that is on the tablet for a board, or None"""
+        h = self.have.get(board)
         try:
-            with open(os.path.join(FOLDER, f["sha256"][:16] + ".bin"), "rb") as g:
+            with open(self._path(h["sha256"]), "rb") as g:
                 b = g.read()
-        except OSError:
+        except (OSError, TypeError):
             return None
-        return b if hashlib.sha256(b).hexdigest() == f["sha256"] else None
+        return b if hashlib.sha256(b).hexdigest() == h["sha256"] else None
+
+    def missing(self):
+        """The boards whose newest firmware isn't on the tablet"""
+        return [k for k in BOARDS if self.of(k) and (self.have.get(k) or {}).get("sha256") != self.of(k)["sha256"]]
 
     def of(self, board):
         """What the newest release has for a board: {"url", "bytes", "sha256"}, or None"""
         return ((self.new.get(BOARDS[board]["at"]) or {}).get("files") or {}).get(BOARDS[board]["file"])
 
-    def image(self, board, job):
-        """The newest there is for a board, fetched when it isn't here yet"""
-        name, at = BOARDS[board]["file"], BOARDS[board]["at"]
-        if droid.network()["online"]:
-            job.step = "Checking for the newest version"
-            self.look()
-        f = self.of(board)
-        if f is None:
-            raise self.panel.JobError(self.error.get(at) or "No firmware is downloaded yet. Connect to the internet once")
-        b = self.here(f)
-        if b is None:
-            job.step = "Downloading (%.1f MB)" % (f["bytes"] / 1e6)
-            job.log("Fetching %s, %s" % (name, self.new[at]["name"]))
-            got = bytearray()
-            with update._open(f["url"], "application/octet-stream") as r:
-                while True:
+    def _bring(self, board, tell):
+        """The newest for a board onto the tablet (with self.getting): tell(how much of it has come)"""
+        h, n, sums = self._named(board), 0, hashlib.sha256()
+        os.makedirs(FOLDER, exist_ok=True)
+        part = self._path(h["sha256"]) + ".part"
+        try:
+            with update._open(h["url"], "application/octet-stream", "the %s's firmware" % BOARDS[board]["name"]) as r, open(part, "wb") as g:
+                while n <= h["bytes"] and not self.quit:
                     k = r.read(1 << 16)
                     if not k:
                         break
-                    got += k
-                    if len(got) > MOST:
+                    g.write(k)
+                    sums.update(k)
+                    n += len(k)
+                    tell(n)
+            if self.quit:
+                return
+            if sums.hexdigest() != h["sha256"]:
+                raise Damaged("The download was damaged. Try again")
+            os.replace(part, self._path(h["sha256"]))
+        except (http.client.HTTPException, OSError) as e:
+            raise update.UpdateError("The tablet is full" if getattr(e, "errno", None) == errno.ENOSPC else "The download broke off. Try again")
+        finally:
+            if os.path.exists(part):
+                os.remove(part)
+        have = dict(self.have, **{board: h})
+        self._write("here.json", have)
+        self.have = have
+        keep = {self._path(x["sha256"]) for x in have.values()}     # (an older one goes once its board's newer one is here)
+        for old in (os.path.join(FOLDER, f) for f in os.listdir(FOLDER) if f.endswith((".bin", ".part"))):
+            if old not in keep:
+                os.remove(old)
+
+    def fetch(self, look=True):
+        """All of them, the newest of each, onto the tablet"""
+        with self.lock:
+            if self.get["running"]:
+                return
+            self.get, self.quit = {"running": True, "what": None, "done": 0, "size": 0, "error": None}, False
+        try:
+            if look:
+                self.look()
+            with self.getting:
+                want = self.missing()
+                before, self.get["size"] = 0, sum(self.of(k)["bytes"] for k in want)
+                for k in want:
+                    self.get["what"] = BOARDS[k]["name"]
+                    try:
+                        self._bring(k, lambda n: self.get.update(done=before + n))
+                    except (update.UpdateError, OSError) as e:
+                        self.get["error"] = str(e)              # (the others may come all the same)
+                    if self.quit:
                         break
-                    job.progress = min(1, len(got) / f["bytes"])
-            b, job.progress = bytes(got), None
-            if hashlib.sha256(b).hexdigest() != f["sha256"]:
-                raise self.panel.JobError("The download was damaged. Try again")
-            keep = {x["sha256"][:16] + ".bin" for n in self.new.values() for x in n["files"].values()}
-            for old in os.listdir(FOLDER):
-                if old.endswith((".bin", ".part")) and old not in keep:
-                    os.remove(os.path.join(FOLDER, old))
-            path = os.path.join(FOLDER, f["sha256"][:16] + ".bin")
-            with open(path + ".part", "wb") as g:
-                g.write(b)
-            os.replace(path + ".part", path)
+                    before += self.of(k)["bytes"]
+                    self.get["done"] = before
+        finally:
+            self.get.update(running=False, what=None)
+
+    def stop(self):
+        self.quit = True
+
+    def timer(self, free):
+        """Once an hour, with internet (panel.py). Only once one of these radios has been about: whoever has none needs none of it"""
+        if self.new and self.due():
+            self.look()
+        self._keep(free)
+
+    def _keep(self, free):
+        if free and settings.get("fw_keep") and self.missing():
+            self.fetch(look=False)
+
+    def look_and_keep(self):
+        """The page was opened"""
+        self.look()
+        self._keep(droid.network()["free"])
+
+    def image(self, board, job):
+        """The newest there is for a board, fetched when it isn't here yet; else the one that is here"""
+        if droid.network()["online"]:
+            job.step = "Checking for the newest version"
+            self.look()
+            try:
+                if board in self.missing():
+                    f = self.of(board)
+                    job.step = "Downloading (%.1f MB)" % (f["bytes"] / 1e6)
+                    while not self.getting.acquire(timeout=0.2):    # (all of them are being fetched just now: this one with them)
+                        g = self.get
+                        job.progress = min(1, g["done"] / g["size"]) if g["size"] else None
+                    try:
+                        if board in self.missing():
+                            job.log("Fetching %s, %s" % (BOARDS[board]["file"], self.new[BOARDS[board]["at"]]["name"]))
+                            self.quit = False
+                            self._bring(board, lambda n: setattr(job, "progress", min(1, n / f["bytes"])))
+                    finally:
+                        self.getting.release()
+                        job.progress = None
+            except (update.UpdateError, OSError) as e:
+                if board not in self.have or isinstance(e, Damaged):
+                    raise self.panel.JobError(str(e))
+                job.log("%s. So it is the one that is on the tablet" % e)
+        b = self.here(board)
+        if b is None:
+            raise self.panel.JobError(self.error.get(BOARDS[board]["at"]) or "No firmware is downloaded yet. Connect to the internet once")
+        job.log("From the tablet: %s" % self.have[board]["name"])
         return b
 
     # --- What is on the cable ---
@@ -182,13 +306,16 @@ class Boards:
         apart = [{"vid": c.get("vid"), "pid": c.get("pid"), "product": "a DM-32UV programming cable"} for c in droid.usb_list() if other or not any(f(c) for f in PORTS.values())]
         out = []
         for k, b in BOARDS.items():
-            c, f, n = [] if other else self.cables(b["chip"]), self.of(k), self.new.get(b["at"])
+            c, f, n, h = [] if other else self.cables(b["chip"]), self.of(k), self.new.get(b["at"]), self.have.get(k)
+            # ("here": its newest is on the tablet. "have": what is, the newest or not)
             out.append({"id": k, "name": b["name"], "cable": {"in": bool(c), "allowed": any(x["allowed"] for x in c)}, "bytes": f and f["bytes"],
-                        "here": bool(f and os.path.exists(os.path.join(FOLDER, f["sha256"][:16] + ".bin"))),
+                        "here": bool(f and h and h["sha256"] == f["sha256"]), "have": {x: h.get(x) for x in ("name", "date", "sha", "bytes")} if h else None,
                         "new": {x: n[x] for x in ("name", "date", "subject", "sha")} if n else None, "error": self.error.get(b["at"])})
         n = r and self.new.get(BOARDS[r["board"]]["at"])
         # ("air": it is there by Bluetooth, and firmware goes by the cable. "others": what is on the USB port and is no radio)
-        return {"boards": out, "online": bool(droid.network()["online"]), "checked": self.checked, "looking": self.looking, "others": apart + droid.usb_others(),
+        net = droid.network()
+        return {"boards": out, "online": bool(net["online"]), "free": bool(net["free"]), "checked": self.checked, "looking": self.looking, "others": apart + droid.usb_others(),
+                "get": dict(self.get), "keep": settings.get("fw_keep"),
                 "radio": {"board": r["board"], "firmware": r.get("firmware"), "newest": is_it(r.get("firmware"), n["sha"]) if n else None, "air": air.is_air(says.get("cable"))} if r else None,
                 "job": job.as_dict() if job is not None and job.kind == "board" else None}
 
@@ -237,13 +364,14 @@ class Boards:
             if ser is not None:
                 ser.close()
             self.panel.cable.give_back()
+        older = {"older": True} if board in self.missing() else {}          # (a newer one is known of, and couldn't be had)
         end = time.monotonic() + 30
         while time.monotonic() < end:                       # (the bridge asks who is there, once it runs again)
             r = (self.panel.bridge_status().get("gps") or {})
             if r.get("state") in ("connected", "copying", "up to date") and (r.get("radio") or {}).get("firmware") == what["version"]:
-                return {"version": what["version"], "runs": True}
+                return dict(older, version=what["version"], runs=True)
             time.sleep(0.5)
-        return {"version": what["version"], "runs": False, "answers": board != "T-BEAM-1W", "button": not by_itself, "p4": b["chip"] == esp32.P4}
+        return dict(older, version=what["version"], runs=False, answers=board != "T-BEAM-1W", button=not by_itself, p4=b["chip"] == esp32.P4)
 
     def _allowed(self, job, b):
         """Not before Android lets the app use the cable: its question is on the screen now (the page has it asked again when Install is pressed)"""
@@ -324,15 +452,16 @@ class Boards:
 
     def _put(self, job, rom, image, what):
         rom.attach(what["flash"])
-        parts, layout = esp32.parts_of(image), image[0x8000:0x9000].ljust(0x1000, b"\xff")
+        parts, sector, mine = esp32.parts_of(image), image[0x8000:0x9000].ljust(0x1000, b"\xff"), table(image)
         last = max(at + len(b) for at, b in parts)
         if last > what["flash"] << 20:
             raise self.panel.JobError("The image is larger than the flash")
-        if not rom.same(0x8000, layout):
-            # Another firmware's flash, or an empty one: what it kept isn't Tropo's
-            old = [(n, at, size) for n, program, at, size in table(image) if not program and not any(at <= p < at + size for p, _ in parts)]     # (nor what is written over)
+        if not rom.same(0x8000, sector):
+            # Another firmware's flash, or an empty one: what it kept isn't Tropo's. But a Tropo of another time may have had another table: what is where it was stays
+            was = next((table(t, 0) for t in LAYOUTS if rom.same(0x8000, t)), [])
+            old = [(x[0], x[2], x[3]) for x in mine if not x[1] and x not in was and not any(x[2] <= p < x[2] + x[3] for p, _ in parts)]         # (nor what is written over)
             whole, done = sum(size for _, _, size in old), 0
-            job.log("It had other firmware on it, or none: its storage is emptied")
+            job.log("It had an older Tropo on it: its settings, tracks and messages stay" if was else "It had other firmware on it, or none: its storage is emptied")
             job.step = "Erasing what was on it"
             for n, at, size in old:
                 for k in range(0, size, 1 << 19):
@@ -353,4 +482,8 @@ class Boards:
                     raise esp32.FlashError("The firmware didn't copy correctly")
             done += len(b)
             job.progress = done / whole
+        # Where there is room for two programs, this is what says which of them starts: none but the one that was written now. (Until here it was the one that ran before)
+        for n, _, at, size in mine:
+            if n == "otadata" and not rom.same(at, b"\xff" * size):
+                rom.erase(at, size)
         job.log("Written, and read back: %d KB" % (whole // 1024))

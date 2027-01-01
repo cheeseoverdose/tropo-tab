@@ -30,6 +30,7 @@ FIRST = {
     "snd_news": True,
     "snd_warn": True,
     "snd_level": 70,        # ... how loud the first two are, 0 to 100
+    "fw_keep": True,        # the newest firmware for the LilyGO radios fetched by itself and kept (boards.py), for a place without internet
     "card": {},             # the memory card that is the tablet's own (shelf.py): its id, its name, and which of the biggest maps are on it
     "radios": "auto",       # a radio's pages and settings (web/tab-unit.js): auto, while one is attached; all, always
 }

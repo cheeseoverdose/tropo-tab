@@ -394,10 +394,15 @@ class Panel:
 
         @app.route("/api/tab/boards", methods=["GET", "POST"])
         def api_tab_boards():
-            """Tropo on a T-Beam or a T-Deck that is on the cable; POST {"look": true}: for a newer one, {"install": its board, "anyway"}"""
+            """Tropo on a LilyGO radio that is on the cable, and the firmware of all of them kept on the tablet; POST {"look": true}: for newer ones, {"fetch": true}: all of them
+            here now, {"stop": true}, {"keep": by itself from now on}, {"install": its board, "anyway"}"""
             j = request.get_json(force=True) or {} if request.method == "POST" else {}
-            if j.get("look"):
-                threading.Thread(target=self.boards.look, daemon=True, name="boards").start()
+            if "keep" in j:
+                settings.put(fw_keep=bool(j["keep"]))
+            if j.get("stop"):
+                self.boards.stop()
+            elif j.get("fetch") or j.get("look") or j.get("keep"):
+                threading.Thread(target=self.boards.fetch if j.get("fetch") else self.boards.look_and_keep, daemon=True, name="boards").start()
             elif j.get("install"):
                 self.boards.install(str(j["install"]), bool(j.get("anyway")))
             return ok(**self.boards.view())
@@ -706,8 +711,7 @@ class Panel:
                     get()
                 if self.updates.due():
                     self.updates.look()
-                if self.boards.new and self.boards.due():       # (once it has been asked for: there is a LilyGO radio about, then)
-                    self.boards.look()
+                self.boards.timer(net["free"])
                 self.shelf.look()
                 if net["free"] and not self.shelf.away("3d") and not self.shelf.away("ground"):
                     self.fetching = "the 3D map"
@@ -733,7 +737,7 @@ class Panel:
         import radio_panel
         import sea3d_store
         return bool(self.tp.sender.busy() or radio_panel.jobs.running() or radio_panel.link.session or self.loader.busy() or self.shelf.job["running"] or
-                    self.updates.get["running"] or self.fetching or droid.program_wanted("sstv") or sea3d_store.busy() or self.ground.busy() or
+                    self.updates.get["running"] or self.boards.get["running"] or self.fetching or droid.program_wanted("sstv") or sea3d_store.busy() or self.ground.busy() or
                     self.guest is not None or self.position.busy())
 
     def tells(self):
