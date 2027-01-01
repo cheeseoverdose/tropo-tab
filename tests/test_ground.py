@@ -439,7 +439,7 @@ class OnThePage(test_page.Pages):
         pg.reload()
         self.until(pg, "!!(window.sea3d && sea3d.view && sea3d.view.land.laser && sea3d.view.land.air.info && sea3d.view.land.air.info.zmax === 18)")
         look = "([x, y, dist, tilt]) => { Object.assign(sea3d.view.cam, { x: x - SCENE.cx, y: y - SCENE.cy, z: %f * sea3d.view.stretch, dist, yaw: 0, tilt }); sea3d.dirty(); }" % FLAT
-        all_ = STILL[:-len("; })()")] + " && !T.close.some(n => n.as !== T.wants(n.t)); })()"
+        all_ = STILL[:-len("; })()")] + " && !T.close.some(n => n.as !== T.wants(n.t)) && !T.held.size; })()"      # (what was held for them goes with the next picture)
         sums = "(() => { const T = sea3d.view.land; return [T.asks, T.nears.filter(n => n.used >= T.frame - 1).length, T.held.size]; })()"
 
         def at(x, y, dist, tilt):
