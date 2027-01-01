@@ -1361,7 +1361,7 @@ class TestPage(Pages):
 
     def test_any_spot_on_the_map(self):
         """A button opens a map; a tap on it is the place, for the whole tab: the weather there stands at the pin and in the tiles, another tap is another place. Two taps
-        are a step closer in, a point of your own is that point, and the rest of the country is on this map, and on no other"""
+        are a step closer in, a point of your own is that point, and the rest of the country is plain land on this map; on the GPS page's it is as satellites see it"""
         sky = pretend_weather.Sky()
         self.addCleanup(sky.__exit__)
         h, pg, bad, keep = self.sea_and_sky(sky, gps=(-36.80, 175.80))
@@ -1444,7 +1444,7 @@ class TestPage(Pages):
         pg.locator("#td-other").tap()
         pg.locator("#wx-tide .td-places .hd button").tap()
         self.assertEqual(pg.evaluate("[tropoWx.part(), document.querySelector('.ty-map').hidden]"), ["today", False])
-        # The rest of the country: land, and the sea round it; the GPS page's own map has neither
+        # The rest of the country: plain land, and the sea round it; the GPS page's own map has the world there, in its colours
         pg.evaluate("(m => { m.view.r = 3000; const g = TropoMap.lib.grid(-42.3, 173.5); m.center(g[0], g[1]); })(%s)" % M)
         pg.wait_for_timeout(400)
         self.until(pg, still, 40)
@@ -1456,7 +1456,7 @@ class TestPage(Pages):
             b = pg.locator(m).bounding_box()
             x, y = pg.evaluate("([m, la, lo]) => { const g = TropoMap.lib.grid(la, lo); return [m === '#ty-mapbox' ? tropoToday.state().map : gmap].map(m => [m.sx(g[0]), m.sy(g[1])])[0]; }", [m, la, lo])
             return im.getpixel((int(x * im.width / b["width"]), int(y * im.height / b["height"])))
-        land, water, none = (0x15, 0x1b, 0x18), (0x10, 0x30, 0x4a), (0x0b, 0x0f, 0x12)
+        land, water = (0x15, 0x1b, 0x18), (0x10, 0x30, 0x4a)
         for la, lo, want in ((-44.1, 170.6, land), (-43.0, 172.2, land), (-43.4, 175.0, water), (-42.2, 169.5, water), (-39.0, 175.9, land), (-39.0, 172.6, water)):
             self.assertLess(max(abs(p - q) for p, q in zip(seen("#ty-mapbox", la, lo), want)), 8, (la, lo, seen("#ty-mapbox", la, lo), want))
         keep("spot-country")
@@ -1468,8 +1468,11 @@ class TestPage(Pages):
         pg.wait_for_timeout(400)
         self.until(pg, still, 40)
         pg.wait_for_timeout(300)
-        for la, lo, want in ((-44.1, 170.6, none), (-43.4, 175.0, none), (-39.0, 175.9, land), (-39.0, 172.6, water)):
-            self.assertLess(max(abs(p - q) for p, q in zip(seen("#g-mapbox", la, lo), want)), 8, (la, lo))
+        keep("spot-world")
+        for la, lo in ((-43.4, 175.0), (-39.0, 172.6)):
+            self.assertLess(max(abs(p - q) for p, q in zip(seen("#g-mapbox", la, lo), water)), 8, (la, lo, seen("#g-mapbox", la, lo)))
+        snow, hills, bush = (seen("#g-mapbox", *at) for at in ((-43.6, 170.15), (-43.0, 172.2), (-39.0, 175.9)))
+        self.assertTrue(min(snow) > 90 and all(max(c) < 110 and c[1] > c[2] and max(abs(p - q) for p, q in zip(c, land)) > 12 for c in (hills, bush)), (snow, hills, bush))
         # It is kept; and there is a way back to where you are
         pg.reload()
         self.until(pg, "typeof tropoToday !== 'undefined' && !!S && !!gfix")
