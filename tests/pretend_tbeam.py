@@ -7,7 +7,8 @@
 #   python3 tests/pretend_tbeam.py cable-ble-sim [--transport android-netsim]
 #
 # It takes a word a line: "stop" and "start" (its power goes, and it is there again with what it kept), and the T-Beam's own: open, close, on, off, forget, view, each answered with a
-# line that says how its Bluetooth is. What the T-Beam says comes out as it is.
+# line that says how its Bluetooth is. "layout 0123abcd": from its next start on its flash is laid out as in the image whose table of parts has this CRC-32. What the T-Beam says comes
+# out as it is. New firmware that it gets is a T-Beam's own, which doesn't run here: it goes away to start again, and is there once more under that one's name.
 
 import argparse
 import asyncio
@@ -71,13 +72,13 @@ class Chip:
 
 class TBeam:
     def __init__(self, sim, chip, files):
-        self.sim, self.chip, self.files, self.p = sim, chip, files, None
+        self.sim, self.chip, self.files, self.p, self.env = sim, chip, files, None, {}
 
     async def start(self):
         await self.chip.on()
         self.p = await asyncio.create_subprocess_exec(
             self.sim, "--port", os.path.join(self.files, "tty"), "--dir", os.path.join(self.files, "sd"), "--call", "ZL0TST-7", "--air", "0", "--hci", str(self.chip.port),
-            "--chip", "0x7CDFA1121A2B", stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE, env=dict(os.environ, NVS_FILES=self.files))
+            "--chip", "0x7CDFA1121A2B", stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE, env=dict(os.environ, NVS_FILES=self.files, **self.env))
         asyncio.ensure_future(self.tells(self.p))
 
     async def tells(self, p):
@@ -85,8 +86,16 @@ class TBeam:
             line = await p.stdout.readline()
             if not line:
                 break
-            say(line.decode("utf-8", "replace").rstrip("\n"))
+            line = line.decode("utf-8", "replace").rstrip("\n")
+            say(line)
+            if "restarting as " in line:
+                self.env["SIM_BUILD"] = line.split("restarting as ")[1].split(",")[0]
         say("ended", await p.wait())
+        if p is self.p and "SIM_BUILD" in self.env:
+            self.p = None
+            await self.chip.off()
+            await asyncio.sleep(3)
+            await self.start()
 
     async def stop(self):
         p, self.p = self.p, None
@@ -99,6 +108,8 @@ class TBeam:
             await self.stop()
         elif w == "start" and not self.p:
             await self.start()
+        elif w.startswith("layout "):
+            self.env["SIM_LAYOUT"] = w[7:]
         elif self.p:
             self.p.stdin.write(w.encode() + b"\n")
             await self.p.stdin.drain()

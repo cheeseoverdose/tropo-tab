@@ -82,6 +82,12 @@ older one goes from the tablet only when the newer one has come whole. A radio t
 firmware is wiped with what it kept. Pressed while it sees no radio, *Install* says what to try for the one that is chosen, and what else is on the
 USB port. It has been tried with pretend radios, and with the ROMs of both chips in Espressif's emulator.
 
+**A T-Beam Supreme or a T-Deck gets its newer firmware by Bluetooth**, too, on the same page, while it is connected that way (below). Once more it needs the
+cable first, for a firmware of 1 January 2027 or later: from then on its flash has room for two. The radio goes on working while the new one comes, which takes a
+minute or a few; where the two lose each other it goes on from there once they are near again, with what is on the tablet and without internet. Then the radio
+starts with it, and is connected again by itself: pairing, settings, tracks and messages are as they were. Until a tablet has found the new one alive, or it has
+run for ten minutes, the old one comes back when the new one crashes or the radio is switched off. A T-Beam 1W and a T-Display P4 get theirs by the cable.
+
 **The T-Beam Supreme** needs [Tropo Beam](https://github.com/cheeseoverdose/tropo-deck/blob/main/docs/tbeam-supreme.md) on it. It goes
 in with an ordinary USB cable through the same adapter, comes off either end first, and takes its power from the tablet but doesn't
 charge its battery from it unless its page says so. It is on another band than the others here: it talks to its own kind, and to a
@@ -90,7 +96,7 @@ T-Deck with the 868/915 MHz radio.
 **A T-Beam Supreme or a T-Deck without its cable, by Bluetooth:** More > *Radio by Bluetooth* pairs the two, once: with the radio on the cable by one
 press, else with the six digits that are on its own screen (on a T-Beam under Menu > *Bluetooth*, on a T-Deck under Settings > *Tablet or Pi* > *Pair a
 tablet*). From then on they connect by themselves whenever the radio is near and no cable is in, and the tablet does all that it does over
-the cable, but for new firmware and power. What goes between them is encrypted. Up to four can be paired, and one is used at a time: the
+the cable, but for power: new firmware too. What goes between them is encrypted. Up to four can be paired, and one is used at a time: the
 one that was used last, or another of them when that one isn't about. With its screen off the tablet stays awake while it is connected,
 as it does for a cable; one that is away it looks for every ten minutes. A T-Beam needs Tropo Beam 1.62 or later (of 29 December 2026), a
 T-Deck Tropo Deck 1.77 or later (of 31 December 2026), and the T-Deck's is off until it is turned on there, which pairing does.
@@ -566,7 +572,8 @@ python3 tests/run_here.py --firmware ../tropo      # the page, at the address it
 - **A Kestrel DROP** that isn't there, on the air of an emulator with Android 17 (`tests/pretend_drop.py`): found within seconds, read, lost,
   found again, with the screen off too.
 - **A T-Beam Supreme by Bluetooth**, on the same air (`tests/pretend_tbeam.py`): its firmware's own code on its own Bluetooth stack, built for a computer.
-  Heard, a wrong code refused, paired, its settings read and changed, its track copied; its Bluetooth off and on, its power gone and back, with the screen off too.
+  Heard, a wrong code refused, paired, its settings read and changed, its track copied; its Bluetooth off and on, its power gone and back, with the screen off too; and
+  GitHub's newest firmware sent to it, with a break in the middle.
 
 **Not yet**: a memory card for the biggest maps in the real tablet (in a simulated one, with Android 14, it was: moved there in a minute, used, out and in again, and photos on it that a computer had written). Its sounds on the real tablet, and with a radio's audio cable in its headset jack: what keeps them out of it was tried on a pretended Android (`tests/sfx`), which behaves as badly as Android might. Star fix under a real sky, and how long a look the SM-T380's cameras allow. The Weather tab's wind, sea, algae, satellite and ducting maps from the real services, which can't be reached from where this was written:
 they were built from what those say of themselves, and tried with pretend ones. Nor writing to a real radio (a codeplug, firmware), a real T-Beam Supreme or T-Deck (on the cable or by Bluetooth), or T-Display P4, the headset jack or a real Kestrel.

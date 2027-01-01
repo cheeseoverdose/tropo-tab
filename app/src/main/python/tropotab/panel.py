@@ -148,7 +148,7 @@ class Panel:
         tp.card_read_only = pi_update.read_only = lambda *a: False
         tp.sound_card = lambda: ("tablet", (droid.sound_plugged(False) or {}).get("name"))
         radio_panel.tool = jobs.tool(radio_panel)
-        self.boards = boards.Boards(radio_panel)
+        self.boards = boards.Boards(radio_panel, self.tp)
         self.air = air.Air(self)
         from . import camera as own
         own.install(camera, tp.CAM)

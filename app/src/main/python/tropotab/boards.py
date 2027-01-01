@@ -1,4 +1,5 @@
-# boards.py - Tropo put on a LilyGO radio from the tablet: a T-Beam, a T-Deck or a T-Display P4 on the cable gets the newest firmware, or its first.
+# boards.py - Tropo put on a LilyGO radio from the tablet: a T-Beam, a T-Deck or a T-Display P4 on the cable gets the newest firmware, or its first; and a T-Beam Supreme or a T-Deck
+# that has Tropo already, and is connected by Bluetooth, gets it that way (renew.py, in the bridge, sends it).
 # The images are the releases of tropo-deck on GitHub (the P4's has one of its own), one file for each board, checked against the SHA-256 that the
 # release gives. All of them are fetched as soon as there are newer ones and the tablet is on a Wi-Fi that costs nothing (settings: fw_keep), or when that is asked for,
 # and kept: where there is no internet, what is here goes onto the radio. esp32.py writes them. What is on the page is web/tab-boards.js's.
@@ -15,6 +16,7 @@ import re
 import struct
 import threading
 import time
+import zlib
 
 from . import air, droid, esp32, paths, serialport, settings, update
 
@@ -32,6 +34,7 @@ BOARDS = {"T-BEAM-SUPREME": {"name": "T-Beam Supreme", "file": "tropo-supreme.bi
 SUPREME = (8, 0)
 MOST, PIECE = 16 << 20, 1 << 19
 EVERY_S = 3000              # how often GitHub is asked for newer ones, by the hourly timer (panel.py)
+AWAY_S = 120                # a radio that is updated by Bluetooth may be out of reach for so long, and takes less to start again
 BAUD = 3000000              # (an ESP32-S3's USB port has no speed: this only keeps the tablet from waiting for one that it reckons with)
 # How each is put in update mode by hand: a T-Deck by its power switch, as its reset button is a small one and hard to find (Meshtastic's guide has it so, too)
 HAND = {"T-DECK": "Unplug the cable and switch the T-Deck off. Hold the trackball pressed in, switch it on, plug the cable in and let go. Then install again.",
@@ -102,8 +105,8 @@ LAYOUTS = _tropo(0x310000, 0x510000, 0x800000) + _tropo(0x410000, 0x610000, 0x10
 
 
 class Boards:
-    def __init__(self, panel):
-        self.panel = panel              # radio_panel: its jobs, and the cable between them and the bridge
+    def __init__(self, panel, tp=None):
+        self.panel, self.tp = panel, tp         # radio_panel: its jobs, and the cable between them and the bridge; tropo_pi: what the bridge is asked
         self.lock = threading.Lock()
         self.error, self.checked, self.looking = {}, None, False
         self.new = self._kept()         # {where: newest()}, as GitHub said last
@@ -316,7 +319,9 @@ class Boards:
         net = droid.network()
         return {"boards": out, "online": bool(net["online"]), "free": bool(net["free"]), "checked": self.checked, "looking": self.looking, "others": apart + droid.usb_others(),
                 "get": dict(self.get), "keep": settings.get("fw_keep"),
-                "radio": {"board": r["board"], "firmware": r.get("firmware"), "newest": is_it(r.get("firmware"), n["sha"]) if n else None, "air": air.is_air(says.get("cable"))} if r else None,
+                # ("takes": it can be updated by Bluetooth)
+                "radio": {"board": r["board"], "firmware": r.get("firmware"), "newest": is_it(r.get("firmware"), n["sha"]) if n else None, "air": air.is_air(says.get("cable")),
+                          "takes": bool((says.get("prog") or {}).get("takes"))} if r else None,
                 "job": job.as_dict() if job is not None and job.kind == "board" else None}
 
     # --- Onto it ---
@@ -324,10 +329,65 @@ class Boards:
     def install(self, board, anyway=False):
         if board not in BOARDS:
             raise ValueError("Choose which radio it is")
+        name, by_air = BOARDS[board]["name"], not self.cables(BOARDS[board]["chip"]) and (self._near() or {}).get("board") == board
         try:
-            self.panel.jobs.start("board", "Installing Tropo on the " + BOARDS[board]["name"], lambda job: self._work(job, board, anyway))
+            self.panel.jobs.start("board", "Updating the %s by Bluetooth" % name if by_air else "Installing Tropo on the " + name, lambda job: self._by_air(job, board) if by_air else self._work(job, board, anyway))
         except self.panel.Busy as e:
             raise ValueError(str(e))
+
+    def _near(self):
+        """The LilyGO radio that is connected by Bluetooth, as the bridge has it, or None"""
+        says = self.panel.bridge_status()
+        gps = says.get("gps") or {}
+        r = gps.get("radio") if gps.get("state") in ("connected", "copying", "up to date") and air.is_air(says.get("cable")) else None
+        return r if r and r.get("lily") else None
+
+    def _by_air(self, job, board):
+        name = BOARDS[board]["name"]
+        if not (self.panel.bridge_status().get("prog") or {}).get("takes"):
+            raise self.panel.JobError("This %s needs one more install by its cable first. After that it updates by Bluetooth" % name, code="cable")
+        try:
+            image = self.image(board, job)
+            what, program = esp32.about(image), esp32.program_of(image)
+            if what["chip"] != BOARDS[board]["chip"]:
+                raise ValueError("That is firmware for another chip")
+        except (update.UpdateError, ValueError) as e:
+            raise self.panel.JobError(str(e))
+        older, path = {"older": True} if board in self.missing() else {}, os.path.join(paths.RUN, "program.bin")
+        with open(path, "wb") as f:
+            f.write(program)
+        self._ask(job={"job": job.id, "board": board, "version": what["version"], "layout": zlib.crc32(image[0x8000:0x9000].ljust(0x1000, b"\xff")), "file": path})
+        job.step, done, again, since = "Sending it by Bluetooth", -1, False, time.monotonic()
+        job.log("%s, %d KB by Bluetooth" % (what["version"], len(program) // 1024))
+        try:
+            while True:
+                h = self.panel.bridge_status().get("prog") or {}
+                if h.get("job") == job.id:
+                    if h["state"] == "done":
+                        return dict(older, version=what["version"], runs=True)
+                    if h["state"] == "error":
+                        raise self.panel.JobError(h["error"])
+                    if h["state"] == "restarting" and not again:
+                        job.step, job.progress, again, since = "Restarting the radio", None, True, time.monotonic()
+                    elif h["state"] == "sending" and h["done"] > done:
+                        done, job.progress, since = h["done"], h["done"] / h["size"], time.monotonic()
+                away = time.monotonic() - since
+                if not again and done >= 0:
+                    job.step = "Sending it by Bluetooth" if away < 8 else "Bluetooth is interrupted. Keep the %s near the tablet" % name
+                if away > AWAY_S:
+                    raise self.panel.JobError("The %s didn't come back after it restarted. Switch it off and on: then it has the firmware it had before" % name if again else
+                                              "The tablet lost the %s. Nothing was changed on it. Bring it near and install again: it goes on from there" % name)
+                time.sleep(0.3)
+        finally:
+            self._ask(job=None)
+            try:
+                os.remove(path)
+            except OSError:
+                pass
+
+    def _ask(self, job):
+        with self.tp.pkt_lock:
+            self.tp.pkt().add_cmd("board_prog", job)
 
     def _work(self, job, board, anyway):
         b = BOARDS[board]

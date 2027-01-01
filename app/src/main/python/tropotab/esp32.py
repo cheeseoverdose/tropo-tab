@@ -71,6 +71,17 @@ def about(image):
     return {"chip": chip, "version": text(16, 32), "project": text(48, 32), "flash": 1 << (image[START[chip] + 3] >> 4), "revs": (oldest, newest)}
 
 
+def program_of(image):
+    """The program alone out of an image of the whole flash: its parts, their sum, and the SHA-256 that it ends with. ValueError: it isn't whole"""
+    app, at = image[0x10000:], 24
+    for _ in range(app[1]):
+        at += 8 + struct.unpack_from("<I", app, at + 4)[0]
+    end = at // 16 * 16 + 16
+    if app[0] != 0xE9 or app[23] != 1 or hashlib.sha256(app[:end]).digest() != app[end:end + 32]:
+        raise ValueError("That firmware is damaged")
+    return app[:end + 32]
+
+
 class Rom:
     """The program in the chip's ROM, at the other end of ser (a pyserial port): an ESP32-S3's"""
 

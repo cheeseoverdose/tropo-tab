@@ -66,16 +66,16 @@ class TestUnit(unittest.TestCase):
 
     def pick(self, pg, name):
         on = "[...document.querySelectorAll('#tab-unit button.on b')].some(b => b.textContent === %r)" % name
-        for _ in range(3):                      # (on a slow computer what comes in above it can move it from under the finger)
-            if not pg.evaluate("document.getElementById('tab-unit-f').open"):
-                pg.locator("#tab-unit-f > summary").tap()
-            pg.locator("#tab-unit button", has=pg.locator("b", has_text=name)).first.tap()
+        for _ in range(4):                      # (on a slow computer what comes in above it can move it from under the finger, and the page that has just begun fold it once more)
             try:
+                if not pg.evaluate("document.getElementById('tab-unit-f').open"):
+                    pg.locator("#tab-unit-f > summary").tap(timeout=4000)
+                pg.locator("#tab-unit button", has=pg.locator("b", has_text=name)).first.tap(timeout=4000)
                 pg.wait_for_function(on, timeout=4000)
                 return
             except Exception:
                 pass
-        self.fail("%s was tapped three times and isn't on" % name)
+        self.fail("%s was tapped four times and isn't on" % name)
 
     def seen(self, pg):
         o = pg.evaluate(SEEN)

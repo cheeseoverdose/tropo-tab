@@ -19,6 +19,7 @@ import tempfile
 import threading
 import time
 import zipfile
+import zlib
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -371,7 +372,8 @@ def kestrel(d):
 
 def tbeam(d, sim):
     """A T-Beam Supreme with no cable, by Android's own Bluetooth: looked for, a code that is wrong, the right one; its settings read and changed; its Bluetooth off and on, its power gone
-    and back, both also with the screen off; forgotten. Nobody touches the tablet: Android's own question for the code never shows"""
+    and back, both also with the screen off; GitHub's newest firmware sent to it, with its Bluetooth gone for a while in the middle; forgotten. Nobody touches the tablet: Android's own
+    question for the code never shows"""
     said = []
     p = subprocess.Popen([sys.executable, "-u", os.path.join(HERE, "pretend_tbeam.py"), sim], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, bufsize=1)
 
@@ -443,6 +445,14 @@ def tbeam(d, sim):
         d.until(board, lambda b: (b.get("settings") or {}).get("beacon_text") == "On the hill", 30, "the change on it")
         st = d.until(lambda: d.ask("/api/status")["bridge"]["gps"], lambda g: g["state"] == "up to date", 60, "its track")
         step("its settings read, one changed, and its track copied: %s" % {k: st.get(k) for k in ("port", "state")})
+        # Its newest firmware, from GitHub onto the tablet. (From its next start on the pretend one has its flash laid out as that has it)
+        boards = lambda: d.ask("/api/tab/boards")                                                                               # noqa: E731
+        d.ask("/api/tab/boards", {"fetch": True})
+        d.until(boards, lambda b: not b["get"]["running"] and b["boards"][0]["here"], 300, "the firmware from GitHub")
+        sha = json.loads(o.mine("cat files/data/boards/here.json"))["T-BEAM-SUPREME"]["sha256"][:16]
+        table = adb("exec-out", "run-as %s dd if=files/data/boards/%s.bin bs=4096 skip=8 count=1 2>/dev/null" % (o.APP, sha), raw=True)
+        assert len(table) == 4096 and table[:2] == b"\xaa\x50", (len(table), table[:16])
+        word("layout %08x" % zlib.crc32(table))
         # Gone and back, each way that it goes
         view("off")
         s = there(False, 30)
@@ -458,7 +468,26 @@ def tbeam(d, sim):
         assert w["addr"] == v["addr"] and w["paired"] == "1", (w, v)
         step("its power gone: known in %.0f s; back: connected again in %.0f s" % (s, there(True, 90)))
         is_(10, paired="1", there="1")
+        # That firmware by Bluetooth: in the middle of it the two lose each other, and the rest goes with the screen off. Then it is away to start with it, and there again
+        b = d.until(boards, lambda b: b["radio"] and b["radio"]["air"] and b["radio"]["takes"], 30, "the T-Beam to take new firmware")
+        assert b["radio"]["firmware"] == "sim", b["radio"]
+        t = time.monotonic()
+        j = d.ask("/api/tab/boards", {"install": "T-BEAM-SUPREME"})["job"]
+        assert j["title"] == "Updating the T-Beam Supreme by Bluetooth", j
+        d.until(boards, lambda b: (b["job"]["progress"] or 0) > 0.3 or not b["job"]["running"], 600, "a third of it")
+        took = time.monotonic() - t
+        view("off")
+        there(False, 30)
+        view("on")
+        there(True, 60)
         press("power")
+        j = d.until(boards, lambda b: not b["job"]["running"], 900, "the update by Bluetooth")["job"]
+        assert not j["error"] and j["result"]["runs"], j
+        b = d.until(boards, lambda b: (b["radio"] or {}).get("firmware") == j["result"]["version"], 60, "the T-Beam to run it")
+        n = [x for x in said if "restarting as" in x]
+        assert len(n) == 1 and "restarting as %s," % j["result"]["version"] in n[0], (n, j)
+        step("new firmware by Bluetooth: a third of it in %.0f s; all of it, with a break and the start, in %.0f s: %s" % (took, time.monotonic() - t, n[0].split("restarting ")[1]))
+        is_(30, paired="1", there="1")
         view("off")
         there(False, 30)
         time.sleep(20)

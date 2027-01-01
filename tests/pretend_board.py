@@ -2,10 +2,12 @@
 # has the program that writes it. The two lines of its port start it in that, as a real one's do (they are read from what tests/fake_tablet.py writes down of them), and with Tropo
 # in its flash it answers as Tropo does (Tropo Pi's fake_lily.py). Shop is GitHub with a release of the firmware.
 
+import functools
 import hashlib
 import json
 import os
 import random
+import re
 import struct
 import sys
 import threading
@@ -35,8 +37,12 @@ def image(version, size=150000, mb=8, seed=1, chip=9, revs=(0, 99), parts=None):
     table = b"".join(struct.pack("<HBBII16sI", 0x50AA, kind, sub, at, n, name.encode(), 0) for name, kind, sub, at, n in parts or (P4_PARTS if chip == 18 else PARTS))
     table += b"\xeb\xeb" + b"\xff" * 14 + hashlib.md5(table).digest()
     desc = struct.pack("<III4x32s32s", 0xABCD5432, 0, 0, version.encode(), b"tropo_deck").ljust(256, b"\0")
-    b, at = bytearray(b"\xff" * (0x10000 + size)), 0x2000 if chip == 18 else 0
-    b[at:at + 20000], b[0x8000:0x8000 + len(table)], b[0x10000:] = (head + some(20000))[:20000], table, (head + struct.pack("<II", 0x3C000020, size) + desc + some(size))[:size]
+    # (the program as ESP-IDF's elf2image writes one: a part of it here, the sum of what is in it, and its SHA-256)
+    size &= ~15
+    b, at, text = bytearray(b"\xff" * (0x10000 + size)), 0x2000 if chip == 18 else 0, (desc + some(size))[:size - 80]
+    app = bytes([0xE9, 1]) + head[2:23] + b"\1" + struct.pack("<II", 0x3C000020, len(text)) + text
+    app += bytes(size - 33 - len(app)) + bytes([functools.reduce(lambda a, x: a ^ x, text, 0xEF)])
+    b[at:at + 20000], b[0x8000:0x8000 + len(table)], b[0x10000:] = (head + some(20000))[:20000], table, app + hashlib.sha256(app).digest()
     return bytes(b.ljust(0x410000, b"\xff") + some(size // 2) if chip == 18 else b)
 
 
@@ -232,6 +238,79 @@ class P4(Board, fake_lily.FakeP4):
         major, minor = divmod(self.rev, 100)
         fuses = {0x5012D044: 0xDDEEFF02, 0x5012D048: 0xAABB, 0x5012D04C: minor | (major & 3) << 4 | (major >> 2) << 23}
         return self.regs.get(at, fuses.get(at, 0))
+
+
+class Renews:
+    """Before one of fake_lily.py's radios: it takes new firmware from a tablet into the other half of its flash and starts with it (the firmware's docs/cable.md, PROGRAM). image: what is
+    on it. bad: what comes doesn't start, so the one that was there comes back. deaf: of these requests every so many'th gets no answer. slow: what each takes, in s.
+    gone, back: its Bluetooth goes, and comes"""
+    PROGRAM, ROOM, AWAY_S = 0x71, 0x17E000, 3
+
+    def __init__(self, image, bad=False, deaf=0, slow=0.01, gone=lambda: None, back=lambda: None, **kw):
+        super().__init__(**kw)
+        self.bad, self.deaf, self.slow, self.gone, self.back = bad, deaf, slow, gone, back
+        self.layout, self.board = zlib.crc32(image[0x8000:0x9000]), re.search(rb"board=([^\n]*)", self.version).group(1).decode()
+        self.version = self.version.replace(b"MSG_ALL", b"MSG_ALL,PROGRAM")
+        self.begins, self.n = [], 0         # (how much it had of it at each beginning)
+        self._none()
+        self._runs(image[0x10000:])
+
+    def _none(self):
+        self.id, self.size, self.got, self.restarts = bytes(8), 0, bytearray(), False
+
+    def _runs(self, program):
+        self.program = bytes(program)
+        self.version = re.sub(rb"git=[^\n]*", b"git=" + self.program[0x30:0x50].split(b"\0")[0], self.version)
+
+    def _answer(self, cmd, seq, q):
+        if cmd != self.PROGRAM:
+            return super()._answer(cmd, seq, q)
+        why, self.n = self._takes(q), self.n + 1
+        time.sleep(self.slow)
+        if self.deaf and self.n % self.deaf == 0:
+            return b""
+        return fake_lily.frame(cmd | 0x80, seq, b"\7" + why.encode() if why else b"\0" + struct.pack("<IIII8sB", self.ROOM, self.layout, self.size, len(self.got), self.id, 0))
+
+    def _takes(self, q):
+        """Why not, or None"""
+        if q[0] == 1:
+            size, layout = struct.unpack_from("<II", q, 9)
+            if q[17:].decode() != self.board:
+                return "That is firmware for another radio"
+            if layout != self.layout:
+                return "This firmware arranges the radio's memory in another way. Install it once by the cable"
+            if size > self.ROOM:
+                return "This firmware is too large for the radio"
+            if q[1:9] != self.id:
+                self._none()
+                self.id, self.size = q[1:9], size
+            self.begins.append(len(self.got))
+        elif q[0] == 2:
+            if not self.size:
+                return "No firmware is on its way"
+            if struct.unpack_from("<I", q, 1)[0] == len(self.got):
+                self.got += q[5:]
+        elif q[0] == 3 and not self.restarts:
+            if not self.size or len(self.got) != self.size:
+                return "Not all of the firmware has come"
+            if hashlib.sha256(self.got[:-32]).digest() != self.got[-32:]:
+                self._none()
+                return "The firmware came damaged. Nothing was changed. Try again"
+            self.restarts = True
+            threading.Thread(target=self._again, daemon=True).start()
+        elif q[0] == 4:
+            self._none()
+
+    def _again(self):
+        time.sleep(0.7)
+        self.dead = True
+        self.gone()
+        time.sleep(self.AWAY_S)
+        if not self.bad:
+            self._runs(self.got)
+        self._none()
+        self.dead = False
+        self.back()
 
 
 class Shop:

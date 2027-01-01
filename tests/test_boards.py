@@ -78,7 +78,7 @@ class TestBoards(unittest.TestCase):
             self.assertEqual(bytes(b.flash[at:at + n]).count(0xFF), n, hex(at))
         self.assertEqual((b.log[0], b.log[-1], b.runs), ("program", "program", NEW[:7]))
         v = self.view()
-        self.assertEqual((v["radio"], v["boards"][0]["new"]["subject"]), ({"board": "T-BEAM-SUPREME", "firmware": NEW[:7], "newest": True, "air": False}, "The T-Beam on the tablet's Bluetooth"))
+        self.assertEqual((v["radio"], v["boards"][0]["new"]["subject"]), ({"board": "T-BEAM-SUPREME", "firmware": NEW[:7], "newest": True, "air": False, "takes": False}, "The T-Beam on the tablet's Bluetooth"))
         self.assertTrue(v["boards"][0]["here"] and not v["boards"][1]["here"])
         # The program first, what starts it after it
         self.assertEqual([x[1] for x in b.log if x[0] == "wrote"], [0x10000, 0x8000, 0])
@@ -98,7 +98,7 @@ class TestBoards(unittest.TestCase):
         self.h.ask("/api/tab/boards", {"look": True})
         while self.view()["radio"]["newest"] is None:
             time.sleep(0.05)
-        self.assertEqual(self.view()["radio"], {"board": "T-BEAM-SUPREME", "firmware": OLD[:7], "newest": False, "air": False})
+        self.assertEqual(self.view()["radio"], {"board": "T-BEAM-SUPREME", "firmware": OLD[:7], "newest": False, "air": False, "takes": False})
         j = self.done(install="T-BEAM-SUPREME")
         self.assertEqual((j["error"], j["result"]["runs"], b.runs), (None, True, NEW[:7]), j)
         self.right(b, self.new["tropo-supreme.bin"])
@@ -312,7 +312,7 @@ class TestP4(TestBoards):
         self.assertIn("An ESP32-P4, revision 1.3, aa:bb:dd:ee:ff:02", "\n".join(j["log"]))
         self.assertEqual(self.lines(b)[-1], ("0", "0"))
         v = self.view()
-        self.assertEqual((v["radio"], v["boards"][3]["new"]["name"], v["boards"][3]["here"]), ({"board": "T-DISPLAY-P4", "firmware": NEW[:7], "newest": True, "air": False}, "Tropo P4 1.8", True))
+        self.assertEqual((v["radio"], v["boards"][3]["new"]["name"], v["boards"][3]["here"]), ({"board": "T-DISPLAY-P4", "firmware": NEW[:7], "newest": True, "air": False, "takes": False}, "Tropo P4 1.8", True))
 
     def test_a_newer_one_on_a_p4(self):
         """Its settings, tracks and messages stay, and only what differs is written: most of it is the same here"""

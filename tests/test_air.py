@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # test_air.py - a T-Beam Supreme or a T-Deck without its cable (tropotab/air.py, web/tab-air.js), in Chrome: paired by one press while it is on the cable, and by the code on its screen;
-# then as if it were on the cable, away and back, the cable in and out again, off, forgotten; and two of them paired. The radios are Tropo Pi's stand-ins (tests/fake_lily.py) and their
+# then as if it were on the cable, away and back, the cable in and out again, off, forgotten; two of them paired; and new firmware by it (tropotab/renew.py, boards.py). The radios are Tropo Pi's stand-ins (tests/fake_lily.py) and their
 # Bluetooth fake_tablet.py's; Android's own Bluetooth is tried on an emulator (on_own.py).
 #
 #   python3 tests/test_air.py          KEEP=folder keeps pictures of the pages
@@ -10,11 +10,14 @@ import os
 import sys
 import time
 import unittest
+from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [HERE, os.path.join(os.path.dirname(HERE), "tropo-pi", "tests")]
 import fake_lily  # noqa: E402
 from fake_lily import radio_lily  # noqa: E402
+import pretend_board  # noqa: E402
+import run_here  # noqa: E402
 import test_page as tp  # noqa: E402
 
 ADDRESS, NAME, CODE = "7C:DF:A1:12:1A:2B", "Tropo T-Beam 1A2B", "048213"
@@ -49,6 +52,143 @@ class AirLily(_Air, fake_lily.FakeLily):
 class AirDeck(_Air, fake_lily.FakeDeck):
     """A T-Deck's is off until somebody turns it on"""
     is_on, name_, address_, code_ = False, DECK, DECK_ADDRESS, DECK_CODE
+
+
+class NewLily(pretend_board.Renews, AirLily):
+    """... and with room for a second firmware, which comes by Bluetooth"""
+
+
+class NewDeck(pretend_board.Renews, AirDeck):
+    is_on = True
+
+
+OLD, NEW = "1" * 7, "abcdef0123456789abcdef0123456789abcdef01"
+SIZE = 400000
+
+
+def both(version, seed=1, **kw):
+    """Firmware for the two of them that take it by Bluetooth, with the room for it"""
+    deck = tuple((n, k, s, at + 0x100000 if at > 0x200000 else at, size) for n, k, s, at, size in pretend_board.TWO)
+    return {"tropo-supreme.bin": pretend_board.image(version, SIZE, seed=seed, parts=pretend_board.TWO), "tropo-deck.bin": pretend_board.image(version, SIZE, mb=16, seed=seed + 1, parts=deck)}
+
+
+class TestNewFirmware(unittest.TestCase):
+    """New firmware by Bluetooth: the whole way, from GitHub's file to the radio that runs it, and all that can come between"""
+
+    def setUp(self):
+        self.shop = pretend_board.Shop()
+        self.addCleanup(self.shop.close)
+        self.old, self.new = both(OLD), both(NEW[:7], seed=5)
+        self.shop.put(self.new, NEW, "By Bluetooth")
+        with mock.patch.dict(os.environ, self.shop.env):
+            self.h = run_here.Here(more={"online": True, "drop": False})
+        self.addCleanup(self.h.close)
+
+    def radio(self, of=NewLily, file="tropo-supreme.bin", address=ADDRESS, name=NAME, code=CODE, **kw):
+        """One that is paired, connected, and has told what it is"""
+        if issubclass(of, pretend_board.Renews):
+            kw = dict({"image": self.old[file], "gone": lambda: self.here(False), "back": lambda: self.here(True)}, **kw)
+        r = of(**kw)
+        self.addCleanup(r.close)
+        self.one = {"address": address, "name": name, "code": code, "tty": r.port}
+        self.here(True)
+        self.h.ask("/api/tab/air", {"op": "pair", "address": address, "code": code})
+        self.h.ask("/api/tab/boards", {"look": True})
+        self.until(lambda v: (v["radio"] or {}).get("firmware") and v["radio"]["air"] and not v["looking"])
+        return r
+
+    def here(self, there, **kw):
+        self.h.given(air=[dict(self.one, away=not there, **kw)])
+
+    def view(self):
+        return self.h.ask("/api/tab/boards")[1]
+
+    def until(self, what, s=40):
+        end = time.monotonic() + s
+        while not what(self.view()):
+            self.assertLess(time.monotonic(), end, self.view())
+            time.sleep(0.05)
+        return self.view()
+
+    def start(self, board):
+        st, j = self.h.ask("/api/tab/boards", {"install": board})
+        self.assertEqual(st, 200, j)
+        return j["job"]
+
+    def done(self, board, s=60):
+        self.start(board)
+        return self.until(lambda v: not v["job"]["running"], s)["job"]
+
+    def runs(self, r, image):
+        self.assertEqual(r.program, image[0x10000:])
+
+    def test_there_and_back_up(self):
+        r = self.radio()
+        v = self.until(lambda v: v["radio"]["takes"] and v["radio"]["newest"] is not None)
+        self.assertEqual(v["radio"], {"board": "T-BEAM-SUPREME", "firmware": OLD, "newest": False, "air": True, "takes": True})
+        j = self.start("T-BEAM-SUPREME")
+        self.assertEqual(j["title"], "Updating the T-Beam Supreme by Bluetooth")
+        self.until(lambda v: v["job"]["step"] == "Sending it by Bluetooth" and (v["job"]["progress"] or 0) > 0.2)
+        # Meanwhile all else of it goes on
+        st, _ = self.h.ask("/api/board", {"settings": {"beacon_text": "On the hill"}})
+        self.assertEqual(st, 200)
+        self.until(lambda v: v["job"]["step"] == "Restarting the radio")
+        j = self.until(lambda v: not v["job"]["running"])["job"]
+        self.assertEqual((j["error"], j["result"]), (None, {"version": NEW[:7], "runs": True}), j)
+        self.runs(r, self.new["tropo-supreme.bin"])
+        self.assertEqual((r.begins, r.settings["beacon_text"]), ([0], "On the hill"))
+        self.assertEqual(self.until(lambda v: v["radio"] and v["radio"]["newest"])["radio"], {"board": "T-BEAM-SUPREME", "firmware": NEW[:7], "newest": True, "air": True, "takes": True})
+        self.assertEqual(os.listdir(os.path.join(self.h.files, "run")).count("program.bin"), 0)
+        # And the same once more
+        self.assertEqual(self.done("T-BEAM-SUPREME")["result"], {"version": NEW[:7], "runs": True})
+
+    def test_a_deck_and_answers_that_get_lost(self):
+        r = self.radio(NewDeck, "tropo-deck.bin", DECK_ADDRESS, DECK, DECK_CODE, deaf=97)
+        j = self.done("T-DECK", 90)
+        self.assertEqual((j["error"], j["result"]), (None, {"version": NEW[:7], "runs": True}), j)
+        self.runs(r, self.new["tropo-deck.bin"])
+
+    def test_out_of_reach_for_a_while(self):
+        r = self.radio()
+        self.start("T-BEAM-SUPREME")
+        self.until(lambda v: (v["job"]["progress"] or 0) > 0.3)
+        self.here(False)
+        self.until(lambda v: v["job"]["step"] == "Bluetooth is interrupted. Keep the T-Beam Supreme near the tablet", 20)
+        self.here(True)
+        j = self.until(lambda v: not v["job"]["running"])["job"]
+        self.assertEqual((j["error"], j["result"]), (None, {"version": NEW[:7], "runs": True}), j)
+        self.runs(r, self.new["tropo-supreme.bin"])
+        self.assertEqual(len(r.begins), 2)
+        self.assertGreater(r.begins[1], 0.3 * SIZE)                                              # (it went on from what it had)
+
+    def test_it_does_not_start(self):
+        r = self.radio(bad=True)
+        j = self.done("T-BEAM-SUPREME")
+        self.assertEqual(j["error"], "The new firmware didn't start, so the radio went back to the one it had")
+        self.runs(r, self.old["tropo-supreme.bin"])
+
+    def test_not_by_bluetooth(self):
+        """Its firmware is from before there was this; and one whose flash is laid out in another way, which says so itself"""
+        self.radio(AirLily)
+        self.assertIs(self.view()["radio"]["takes"], False)
+        j = self.done("T-BEAM-SUPREME")
+        self.assertEqual((j["error"], j["code"]), ("This T-Beam Supreme needs one more install by its cable first. After that it updates by Bluetooth", "cable"))
+
+    def test_laid_out_in_another_way(self):
+        r = self.radio(image=pretend_board.image(OLD))
+        j = self.done("T-BEAM-SUPREME")
+        self.assertEqual(j["error"], "This firmware arranges the radio's memory in another way. Install it once by the cable")
+        self.assertEqual(r.begins, [])
+
+    def test_without_internet(self):
+        """With the one that is kept on the tablet"""
+        self.h.ask("/api/tab/boards", {"fetch": True})
+        self.until(lambda v: not v["get"]["running"] and v["boards"][0]["here"])
+        self.h.given(online=False)
+        self.shop.down = True
+        r = self.radio()
+        self.assertEqual(self.done("T-BEAM-SUPREME")["result"], {"version": NEW[:7], "runs": True})
+        self.runs(r, self.new["tropo-supreme.bin"])
 
 
 @unittest.skipIf(tp.sync_playwright is None and not os.environ.get("CI"), "needs playwright")
@@ -264,6 +404,56 @@ class TestAir(tp.Pages):
         self.assertFalse(pg.locator("#ar-all").is_visible())
         with open(os.path.join(h.files, "bonds.json")) as f:
             self.assertEqual(json.load(f), [ADDRESS])
+        self.assertEqual(bad, [])
+
+    def test_new_firmware_by_it(self):
+        """As a person sees it: a T-Deck that is connected, one press, how far it is, and what it runs then; and a T-Beam that needs the cable once more"""
+        shop = pretend_board.Shop()
+        self.addCleanup(shop.close)
+        shop.put(both(NEW[:7], seed=5), NEW, "By Bluetooth")
+        box = {}
+        self.d = NewDeck(image=both(OLD)["tropo-deck.bin"], gone=lambda: box["h"].given(air=[self.deck_about(away=True)]), back=lambda: box["h"].given(air=[self.deck_about()]))
+        self.addCleanup(self.d.close)
+        with mock.patch.dict(os.environ, shop.env):
+            h = box["h"] = self.tablet(air=[self.deck_about()], drop=False, online=True)
+        h.ask("/api/tab/air", {"op": "pair", "address": DECK_ADDRESS, "code": DECK_CODE})
+        pg, bad = self.open_(h)
+        text = lambda k: pg.locator("#bd-" + k).inner_text()                                                                     # noqa: E731
+        pg.evaluate("go('s-tbfw')")
+        self.until(pg, "document.getElementById('bd-go').textContent === 'Update by Bluetooth'", 40)
+        self.assertEqual((text("state"), text("how")), ("T-Deck connected by Bluetooth", "It has Tropo 1111111. An update is available. No cable needed."))
+        self.assertEqual(pg.evaluate("[...document.querySelectorAll('#bd-which .on b')].map(b => b.textContent)"), ["T-Deck"])
+        self.keep(pg, "firmware")
+        pg.locator("#bd-go").tap()
+        self.until(pg, "/^Sending it by Bluetooth, \\d+ %$/.test(document.getElementById('bd-step').textContent)", 15)
+        self.assertFalse(pg.locator("#bd-help").is_visible())
+        self.assertEqual((text("state"), text("how")), ("Updating the T-Deck by Bluetooth", "Keep the radio near the tablet, and switched on."))
+        self.until(pg, "parseFloat(document.getElementById('bd-bar').firstChild.style.width) > 40", 15)
+        self.keep(pg, "firmware-going")
+        self.until(pg, "document.getElementById('bd-step').textContent === 'Restarting the radio'", 15)
+        self.assertEqual(pg.evaluate("[...document.querySelectorAll('#bd-which .on b')].map(b => b.textContent)"), ["T-Deck"])
+        self.until(pg, "document.getElementById('bd-title').textContent === 'Done'", 30)
+        self.assertEqual((text("step"), pg.locator("#bd-end").is_visible()), ("Now running Tropo abcdef0.", False))
+        self.until(pg, "document.getElementById('bd-go').textContent === 'Install again'", 20)
+        self.assertEqual((text("state"), text("how")), ("T-Deck connected by Bluetooth", "Up to date (Tropo abcdef0). No cable needed."))
+        self.keep(pg, "firmware-done")
+        # Another than the one that is connected: that goes by the cable
+        pg.locator("#bd-which button", has_text="T-Beam Supreme").tap()
+        self.assertEqual((text("state"), text("go")), ("No radio on the cable", "Install on the T-Beam Supreme"))
+        pg.locator("#bd-go").tap()
+        self.assertIn("The tablet doesn’t see the T-Beam Supreme", text("help"))
+        pg.locator("#bd-which button", has_text="T-Deck").tap()
+        self.assertEqual((pg.locator("#bd-help").is_visible(), text("go")), (False, "Install again"))
+        # One whose firmware can't yet
+        self.lily()
+        h.given(air=[self.about()])
+        h.ask("/api/tab/air", {"op": "pair", "address": ADDRESS, "code": CODE})
+        pg.evaluate("go('s-more'); go('s-tbfw')")
+        self.until(pg, "document.getElementById('bd-state').textContent === 'T-Beam Supreme connected by Bluetooth'", 60)
+        self.assertEqual((text("how"), text("go")), ("It has Tropo fake. An update is available. It needs one more install by its cable. After that it updates by Bluetooth.", "Install on the T-Beam Supreme"))
+        self.keep(pg, "firmware-once")
+        pg.locator("#bd-go").tap()
+        self.assertIn("The tablet doesn’t see the T-Beam Supreme", text("help"))
         self.assertEqual(bad, [])
 
     def test_a_firmware_from_before_it(self):

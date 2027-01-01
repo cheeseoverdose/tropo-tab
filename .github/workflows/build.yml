@@ -34,7 +34,7 @@ concurrency:
 
 env:
   FIRMWARE: bde557246a3ef87bef433a9feeebf401f1edbf49       # cheeseoverdose/tropo: its simulated radio
-  TBEAM: c8f541c7c87b6a39ef1c6283fe752cf00f1204aa       # cheeseoverdose/tropo-deck: a T-Beam Supreme's own program, for a computer
+  TBEAM: 21aae893eeb5c8cca84796778fff4c1661b8b530       # cheeseoverdose/tropo-deck: a T-Beam Supreme's own program, for a computer
 
 jobs:
   here:

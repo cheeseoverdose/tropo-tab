@@ -1,5 +1,5 @@
 // tab-boards.js - More > LilyGO firmware: Tropo put on a T-Beam, a T-Deck or a T-Display P4 that is on the tablet's cable, its first or a newer one, and the firmware of all of
-// them kept on the tablet for where there is no internet (boards.py does both).
+// them kept on the tablet for where there is no internet (boards.py does both). A T-Beam Supreme or a T-Deck that is connected by Bluetooth is updated that way.
 // Which radio it is comes from the radio itself while Tropo runs on it, or from its plug where only one has that; else it is chosen, and the chip has to agree. It comes
 // after the page's script, tab.js and tab-unit.js.
 "use strict";
@@ -29,6 +29,7 @@
       <p class="note" data-for="p4">It is for the P4 with the TFT screen and the SX1262 radio.</p>
       <p class="note">Updating keeps your callsign, settings, tracks and messages. Other firmware, such as <span id="bd-eg">Meshtastic</span>, is erased with everything on it.</p>
       <p class="note">It takes a few minutes. If the cable comes out, plug it back in and install again.</p>
+      <p class="note" data-for="s3">A T-Beam Supreme or T-Deck that is connected by Bluetooth updates without its cable. It keeps its old firmware until the new one has arrived and started.</p>
       <p class="note" data-for="s3">If the screen stays dark afterwards: press RST, or unplug the radio and switch it off and on.</p>
             <p class="note" data-for="p4">If its screen stays dark afterwards: unplug it, switch its battery off, press Reset, wait a few seconds and switch it on.</p></div></section>`);
   $("s-fw").after(sec);
@@ -37,21 +38,23 @@
   $("s-lily").append(own); own.querySelector("button").onclick = () => go("s-tbfw");
   const drawn = window.drawKind; window.drawKind = j => { drawn(j); const r = ((j.bridge || {}).gps || {}).radio, mine = !!r && r.lily && /^T-(BEAM|DECK|DISPLAY)/.test(r.board); hid(own, !mine); if (mine) txt(own.children[1], "Tropo " + (r.firmware || "")); };
   // help: why it can't be installed now, said once the button is pressed: "cable" (no radio is seen on it), "net" (no firmware is here, and no internet), or what came back
-  let B = null, pick = null, t = null, asked = false, was = null, help = null, helped = null;
+  let B = null, pick = null, here = false, t = null, asked = false, was = null, help = null, helped = null;
   const which = $("bd-which"), day = s => { const d = new Date(s); return isNaN(d) ? "" : d.toLocaleDateString("en-NZ", { day: "numeric", month: "long", hour: "numeric", minute: "2-digit" }); };
   const nameOf = id => ((B && B.boards.find(b => b.id === id)) || {}).name || "radio";
   try { pick = localStorage.getItem("tab.board"); } catch (e) { /* no storage */ }
   // The one that is meant: what the radio says; else what is chosen, unless what is on the cable can only be another
-  const wired = () => B.radio && !B.radio.air ? B.radio : null;
-  const meant = () => { if (wired()) return B.radio.board;
+  const wired = () => B.radio && !B.radio.air ? B.radio : null, cabled = () => B.boards.some(b => b.cable.in);
+  // ("here": it was chosen since the page was opened. Until then it is the one that is connected by Bluetooth, while nothing is on the cable)
+  const meant = () => { if (wired() || B.radio && !cabled() && !here) return B.radio.board;
     const by = b => b && b.cable.in, me = B.boards.find(b => b.id === pick) || B.boards[0]; return (by(me) ? me : B.boards.find(by) || me).id; };
+  const byAir = () => !!B.radio && B.radio.air && !cabled() && meant() === B.radio.board;
 
   // What to try when a radio is plugged in and isn't seen, in the order in which it is quickest to try
   const tries = id => ["Switch " + (id === P4 ? "it" : "the radio") + " on. Its screen should be lit.", ...(id === P4 ? ["Use the USB-C socket farther from the headphone socket."] : []), "Try another USB cable. Some only charge and carry no data.",
     "Put the USB-C adapter on the tablet\u2019s end of the cable.", "Still not seen? " + (id === "T-DECK" ? "Unplug the cable and switch the T-Deck off. Hold the trackball pressed in, switch it on, plug the cable in and let go." : "Leave the cable in and " +
     (id === P4 ? "use the lower pair of buttons on the side with the Ethernet socket: hold BOOT, press Reset, then let go of BOOT." : "hold BOOT, press RST, then let go of BOOT.")) + " Its screen stays dark. That is normal."];
   function why(on, b) {
-    if (help === "cable" && b.cable.in || help === "net" && (b.have || B.online)) help = null;
+    if (help === "cable" && (b.cable.in || byAir() && B.radio.takes) || help === "net" && (b.have || B.online)) help = null;
     const o = B.others.map(x => (x.product || "something without a name") + " (" + [x.vid, x.pid].map(n => n.toString(16).toUpperCase().padStart(4, "0")).join(":") + ")").join(", ");
     const says = help && JSON.stringify([help, on, o]); hid($("bd-help"), !help); if (!help || says === helped) return; helped = says;
     const [head, list, note] = help === "cable" ? ["The tablet doesn\u2019t see the " + nameOf(on), tries(on), "On the tablet\u2019s USB port now: " + (o ? o + ", which isn\u2019t one of these radios." : "nothing.") + " This page changes by itself once the radio is seen."] :
@@ -75,22 +78,24 @@
     if (document.activeElement !== $("bk-keep")) $("bk-keep").checked = B.keep;
     if (meantIt && !g.running) { meantIt = false; toast(g.error ? "Not all of it was downloaded" : full ? "All the firmware is on the tablet" : "Stopped"); }
   }
+  const choose = id => { pick = id; here = true; try { localStorage.setItem("tab.board", pick); } catch (x) { /* no storage */ } };
   async function ask(body) { const j = await api("/api/tab/boards", body ? { body } : undefined); B = j; draw(); }
   function draw() {
-    const j = B.job, run = !!(j && j.running), r = wired(), by = !r && B.radio, there = r ? r.board : null, on = meant(), b = B.boards.find(x => x.id === on), c = b.cable, p4 = on === P4;
+    const j = B.job, run = !!(j && j.running), r = wired(), by = !r && B.radio, air = byAir(), over = run && /Bluetooth/.test(j.title), there = r ? r.board : null, on = meant(), b = B.boards.find(x => x.id === on), c = b.cable, p4 = on === P4;
     if (which.childElementCount !== B.boards.length) which.replaceChildren(...B.boards.map(b => { const e = make("<button type='button' role='radio'><b></b><small></small></button>"); e.dataset.b = b.id; e.firstChild.textContent = b.name;
-      e.onclick = () => { if (e.dataset.no) return toast(e.dataset.no); pick = b.id; try { localStorage.setItem("tab.board", pick); } catch (x) { /* no storage */ } draw(); }; return e; }));
+      e.onclick = () => { if (e.dataset.no) return toast(e.dataset.no); choose(b.id); draw(); }; return e; }));
     const other = B.boards.some(x => x.cable.in);
     for (const e of which.children) { const x = B.boards.find(x => x.id === e.dataset.b), me = x.id === on; e.classList.toggle("on", me); e.setAttribute("aria-checked", me); e.classList.toggle("there", x.id === there); e.disabled = run;
       // (one that it can't be, by what is on the cable, says so when it is pressed)
       const no = me ? "" : there ? "The " + nameOf(there) + " is on the cable. Unplug it first." : other && !x.cable.in ? "What is on the cable isn\u2019t a " + x.name + "." : ""; if ((e.dataset.no || "") !== no) e.dataset.no = no; e.classList.toggle("no", !!no); e.setAttribute("aria-disabled", !!no);
       txt(e.lastChild, x.have ? "On the tablet" : x.bytes ? MB(x.bytes) + " MB" : ""); }
-    txt($("bd-state"), run ? j.title : r ? nameOf(there) + " connected" : !c.in ? by ? "No radio on the cable" : "No radio connected" : !c.allowed || p4 ? "Radio plugged in" : "Radio without Tropo");
-    txt($("bd-how"), run ? "Leave the cable in." : r ? r.newest ? "Up to date (Tropo " + r.firmware + ")." : r.newest === false ? "It has Tropo " + r.firmware + ". An update is available." : "It has Tropo " + r.firmware + "." :
-      !c.in && by && on === by.board ? "The " + nameOf(on) + " is connected by Bluetooth, with Tropo " + by.firmware + (by.newest ? ", the newest." : by.newest === false ? ". An update is available." : ".") + " New firmware goes by the cable." :
+    txt($("bd-state"), run ? j.title : r ? nameOf(there) + " connected" : air ? nameOf(on) + " connected by Bluetooth" : !c.in ? by ? "No radio on the cable" : "No radio connected" : !c.allowed || p4 ? "Radio plugged in" : "Radio without Tropo");
+    txt($("bd-how"), over ? "Keep the radio near the tablet, and switched on." : run ? "Leave the cable in." : r ? r.newest ? "Up to date (Tropo " + r.firmware + ")." : r.newest === false ? "It has Tropo " + r.firmware + ". An update is available." : "It has Tropo " + r.firmware + "." :
+      air ? (by.newest ? "Up to date (Tropo " + by.firmware + ")." : by.newest === false ? "It has Tropo " + by.firmware + ". An update is available." : "It has Tropo " + by.firmware + ".") +
+        (by.takes ? " No cable needed." : " It needs one more install by its cable. After that it updates by Bluetooth.") :
       !c.in ? "Plug it in with a USB-C cable that carries data" + (p4 ? ", by the socket farther from its headphone socket." : ", then choose which radio it is.") : !c.allowed ? "Android asks whether Tropo may use it. Tap OK. If you don\u2019t see the question, tap Install and it asks again." :
       p4 ? "It doesn't answer as Tropo. It has other firmware, or it is still starting." : "It has other firmware, or none. Choose which radio it is, then install.");
-    const go_ = $("bd-go"); txt(go_, r && r.newest ? "Install again" : r ? "Update" : "Install on the " + nameOf(on)); go_.disabled = run; go_.className = r && r.newest || !c.in ? "" : "primary"; if (run) help = null; why(on, b); kept(run);
+    const go_ = $("bd-go"), has = r || air && by.takes && by; txt(go_, has && has.newest ? "Install again" : has ? air ? "Update by Bluetooth" : "Update" : "Install on the " + nameOf(on)); go_.disabled = run; go_.className = has ? has.newest ? "" : "primary" : c.in ? "primary" : ""; if (run) help = null; why(on, b); kept(run);
     txt($("bd-new"), (!B.online && b.have && !b.here ? "You are offline, so it installs the one on the tablet: Tropo " + ver(b.have) + " of " + date(b.have.date) + "." : b.new ? "Newest: " + day(b.new.date) + (b.new.subject ? ", \u201c" + b.new.subject + "\u201d." : ".") : B.looking ? "Checking\u2026" : B.online ? "" : "Connect to the internet once to download it.") + (b.error ? " " + b.error + "." : ""));
     for (const e of sec.querySelectorAll("[data-for]")) hid(e, (e.dataset.for === "p4") !== p4);
     txt($("bd-eg"), p4 ? "LilyGO's own" : "Meshtastic"); txt($("mo-tbfw"), run ? "Installing\u2026" : B.radio && B.radio.newest === false ? "Update available" : "");
@@ -101,10 +106,11 @@
     txt($("bd-end"), end); hid($("bd-end"), !end); $("bd-end").classList.toggle("warn", !!j.error); hid($("bd-any"), run || j.code !== "other"); txt($("bd-log"), j.log.join("\n"));
     if (was && was !== j.id + run && !run) toast(j.error ? "It didn't install" : "Installed"); was = j.id + run;
   }
-  const install = async more => { try { await ask(Object.assign({ install: meant() }, more)); scrollToEl($("bd-job")); } catch (e) { help = e.message; if (B) draw(); scrollToEl($("bd-help")); } look(); };
+  // (chosen with it: it stays the one that is meant while it is away to start again)
+  const install = async more => { choose(meant()); try { await ask(Object.assign({ install: pick }, more)); scrollToEl($("bd-job")); } catch (e) { help = e.message; if (B) draw(); scrollToEl($("bd-help")); } look(); };
   // (it always does something: what it can't do now it says, and what to do about that)
-  $("bd-go").onclick = () => { if (!B) return look(); const b = B.boards.find(x => x.id === meant()); help = !b.cable.in ? "cable" : !b.have && !B.online ? "net" : null; if (help) { helped = null; draw(); return scrollToEl($("bd-help")); }
-    if (!b.cable.allowed && window.TropoTab) window.TropoTab.askCable();          // (Android's question once more: it may have gone by unseen, or got a No)
+  $("bd-go").onclick = () => { if (!B) return look(); const b = B.boards.find(x => x.id === meant()); help = !b.cable.in && !(byAir() && B.radio.takes) ? "cable" : !b.have && !B.online ? "net" : null; if (help) { helped = null; draw(); return scrollToEl($("bd-help")); }
+    if (b.cable.in && !b.cable.allowed && window.TropoTab) window.TropoTab.askCable();          // (Android's question once more: it may have gone by unseen, or got a No)
     install(); }; $("bd-any").firstChild.onclick = () => install({ anyway: true });
   $("bk-get").onclick = async () => { const stop = B && B.get.running; try { await ask(stop ? { stop: true } : { fetch: true }); meantIt = true; } catch (e) { toast(e.message); } look(); };
   $("bk-keep").onchange = async e => { const on = e.target.checked; e.target.blur(); try { await ask({ keep: on }); } catch (x) { toast(x.message); } look(); };
@@ -113,6 +119,6 @@
     try { const first = !asked; asked = true; await ask(first ? { look: true } : null); } catch (e) { txt($("bd-how"), e.message); }
     clearTimeout(t); t = setTimeout(look, B && (B.job && B.job.running || B.get.running) ? 500 : 2000);
   }
-  const went = window.go; window.go = (id, quiet) => { went(id, quiet); help = null; if (id === "s-tbfw") look(); };
+  const went = window.go; window.go = (id, quiet) => { went(id, quiet); help = null; here = false; if (id === "s-tbfw") look(); };
   document.addEventListener("visibilitychange", look);
 })();
