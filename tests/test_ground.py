@@ -379,8 +379,12 @@ class OnThePage(test_page.Pages):
         pg.mouse.down()
         pg.mouse.move(b["x"] + 420, b["y"] + 640, steps=6)
         pg.mouse.up()
-        time.sleep(1.5)
-        c = pg.evaluate("[sea3d.view.cam.x, sea3d.view.cam.y]")
+        c, end = None, time.monotonic() + 20
+        while time.monotonic() < end:                           # (it glides on a while, longer on a slow computer)
+            was, c = c, pg.evaluate("[sea3d.view.cam.x, sea3d.view.cam.y]")
+            if was and max(abs(p - q) for p, q in zip(was, c)) < 0.01:
+                break
+            time.sleep(0.7)
         moves(pg, ll[here])
         time.sleep(3)
         self.assertLess(max(abs(p - q) for p, q in zip(pg.evaluate("[sea3d.view.cam.x, sea3d.view.cam.y]"), c)), 1)

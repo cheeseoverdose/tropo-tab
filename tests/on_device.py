@@ -484,6 +484,13 @@ def adb_put(data, where):
 class Page:
     """The window's page through Android's own browser part (Chrome's DevTools over adb: a debug build lets it): says run(),
     and what the page complained of"""
+    open = []                   # every connection there is: one that is only dropped stays until Python next tidies up
+
+    @classmethod
+    def let_go(cls):
+        """Nobody looks at the window from outside any more: for as long as anybody does, Android's browser part keeps the screen on"""
+        while cls.open:
+            cls.open.pop().close()
 
     def __init__(self, path="/"):
         import websocket
@@ -503,6 +510,7 @@ class Page:
                 for t in seen:
                     if t["type"] == "page" and re.sub(r"[#?].*", "", re.sub(r"^\w+://[^/]+", "", t["url"])) == path:
                         self.ws = self.make(t["webSocketDebuggerUrl"], suppress_origin=True, timeout=90)
+                        self.open.append(self.ws)
                         self.call("Runtime.enable")
                         self.call("Log.enable")
                         if self.run("location.pathname + ' ' + document.readyState") == path + " complete":

@@ -272,6 +272,74 @@ class TestUnit(unittest.TestCase):
         """What each button says is in its radio"""
         return dict(pg.evaluate("[...document.querySelectorAll('#tab-unit .tab-units button')].map(b => [b.querySelector('b').innerText, b.querySelector('small').innerText])"))
 
+    def test_to_everyone(self):
+        """A button that says that everyone gets it, under Messages and on the link's page; and what came to everyone, with whom it is from"""
+        r, usb = self.lily()
+        h = self.tablet(usb=[usb], drop=False)
+        pg, bad = self.page(h, "/")
+        self.note(pg, "The T-Beam Supreme is connected")
+        text = "ids => ids.map(i => { const e = document.getElementById(i); return e.offsetParent === null ? null : e.textContent.trim(); })"
+        pg.evaluate("go('s-msg')")
+        self.assertEqual(pg.evaluate(text, ["k-new", "k-all"]), ["New message", "Send to everyone"])
+        if os.environ.get("KEEP"):
+            pg.screenshot(path=os.path.join(os.environ["KEEP"], "all-list.png"), full_page=True)
+        pg.locator("#k-all").tap()
+        self.until(pg, "document.getElementById('k-tt').textContent === 'To everyone'", 5)
+        self.assertEqual(pg.evaluate(text, ["k-send", "k-ackrow", "k-tofield"]), ["Send to everyone", None, None])
+        self.assertIn("Every Tropo radio in range gets this", pg.evaluate(text, ["k-allnote"])[0])
+        pg.locator("#k-text").fill("Hut is full")
+        pg.locator("#k-send").tap()
+        self.until(pg, "document.getElementById('k-bubs').textContent.includes('sent to everyone')", 20)
+        self.assertEqual([(m["station"], m["msgno"], m["text"]) for m in r.packet.msgs], [("ALL", "", "Hut is full")])
+        r.packet.add_msg(0, "ZL2XYZ-7", "Room at the next one")
+        r.packet.msgs[0]["read"] = 2                                # (as its firmware says it: to everyone, not read yet)
+        self.until(pg, "/Room at the next oneZL2XYZ-7 · /.test(document.getElementById('k-bubs').textContent)", 20)
+        if os.environ.get("KEEP"):
+            pg.screenshot(path=os.path.join(os.environ["KEEP"], "all-thread.png"), full_page=True)
+        self.until(pg, "true", 1)
+        pg.locator("#k-back").tap()
+        self.until(pg, "document.getElementById('k-clist').innerText.replace(/\\s+/g, ' ').startsWith('Everyone ZL2XYZ-7: Room at the next one')", 10)
+        pg.locator("#k-new").tap()                                  # (one to somebody is as it was)
+        self.assertEqual(pg.evaluate(text, ["k-send", "k-allnote"]) + [pg.is_visible("#k-ackrow"), pg.is_visible("#k-tofield")], ["Send", None, True, True])
+        # The link's own page
+        pg.evaluate("go('s-tlk')")
+        self.until(pg, "document.getElementById('t-who').offsetParent !== null", 10)
+        self.assertEqual(pg.evaluate(text, ["t-send"]), ["Send"])
+        pg.locator("#t-who button", has_text="To everyone").tap()
+        self.assertEqual(pg.evaluate(text, ["t-send", "t-tofield", "t-files", "t-size"]), ["Send to everyone", None, None, None])
+        pg.locator("#t-text").fill("Net at eight")
+        if os.environ.get("KEEP"):
+            pg.screenshot(path=os.path.join(os.environ["KEEP"], "all-link.png"), full_page=True)
+        pg.locator("#t-send").tap()
+        self.until(pg, "document.getElementById('t-list').textContent.includes('To everyone · sending')", 20)
+        self.assertEqual([g[:2] for g in r.got], [("QST", 5)])
+        for j in r.jobs.values():
+            j[0] = fake_lily.radio_lily.ST_SENT
+        self.until(pg, "document.getElementById('t-list').textContent.includes('Sent to everyone')", 20)
+        time.sleep(3)                                               # (and it stays as it was picked, whatever the page reads meanwhile)
+        self.assertEqual(pg.evaluate(text, ["t-send"]), ["Send to everyone"])
+        pg.locator("#t-who button", has_text="To one callsign").tap()
+        self.assertEqual(pg.evaluate(text, ["t-send"]), ["Send"])
+        time.sleep(3)
+        self.assertEqual(pg.evaluate(text, ["t-send"]), ["Send"])
+        self.assertEqual(bad, [])
+        # The DM-32UV can't yet: no button among its pages. Nor can a radio of LilyGO's with older firmware, and that is said
+        pg.evaluate("go('s-sum')")
+        self.pick(pg, "DM-32UV")
+        pg.evaluate("go('s-msg')")
+        self.assertEqual(pg.evaluate(text, ["k-all"]), [None])
+        h.given(usb=[])
+        old, usb = self.lily(uid=b"TBSUPR\xa1\xb2\xc3\xd4\xe5\x07")
+        old.version = old.version.replace(b",MSG_ALL", b"")
+        h.given(usb=[usb])
+        pg.evaluate("go('s-sum')")
+        self.pick(pg, "Auto")
+        self.until(pg, "S.bridge.gps.radio && S.bridge.gps.radio.everyone === false", 40)
+        pg.evaluate("go('s-msg'); if (!document.getElementById('k-back').offsetParent) 0; else document.getElementById('k-back').click()")
+        pg.locator("#k-all").tap()
+        self.until(pg, "/newest firmware first/.test(document.getElementById('toast').textContent)", 5)
+        self.assertFalse(pg.is_visible("#k-thread"))
+
     def test_a_t_deck_plugged_in(self):
         """One straight from the box: the Summary says that it hasn't been told which radio is inside it, and its page asks that first. Then its band is
         the link's name, and its messages go; and one with the other radio in its place"""

@@ -121,6 +121,7 @@ is different here:
 | The radio's GPS, over the cable | The same; and while no radio says where you are, the tablet's own GPS, if there is one in it, or a phone's over the Wi-Fi: [below](#where-you-are) |
 | A USB sound card and an APRS-K1 cable | The headset jack, with an APRS-K1 cable (four-pole plug): pictures and voice memos out through any radio with VOX, and SSTV in |
 | **Messages > Tropo Chat**: one message board for every Tropo device on the same Wi-Fi | The same, with or without a radio. With the screen off it rests, but for while the tablet is on its charger, and catches up once it is looked at |
+| **Messages > Send to everyone**: one message, by radio, for every T-Beam, T-Deck and P4 in range | The same, while one of them is connected by cable or Bluetooth. Not with a DM-32UV: its firmware has nothing like it yet, and doesn't show a message sent that way |
 | Bluetooth for the Kestrel DROP | The tablet's own |
 | A USB or Pi camera | The tablet's own, back or front; what it sees is on the Camera page for as long as that is open |
 | Maps loaded from the T-Deck's card in a reader | The T-Deck's card in the tablet's slot: the sea-floor map whole, and the aerial photos as close in as the tablet has room for: always to zoom 13 (some 15 m to a dot), and each zoom after it, four times the one before, while 2.5 GB stay free. On the map they stay however close one goes, soft beyond what there is |

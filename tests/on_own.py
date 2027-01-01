@@ -503,7 +503,7 @@ def sleeps(d):
             d.until(lambda: g.run("typeof tropoTab"), lambda c: c == "object", 60, "its page")
             g.run("go('%s')" % name)
         time.sleep(3)                                           # (the page says each second or two whether it wants the screen kept on)
-        g.ws.close()                                            # (Android's browser part keeps it on for as long as anybody looks at a page from outside, as this does)
+        o.Page.let_go()                                         # (Android's browser part keeps it on for as long as anybody looks at a page from outside, as this does)
         sh("input tap 400 4")                                   # (a finger, where there is nothing to press)
         end, t = time.monotonic() + 50, time.monotonic()
         while on() and time.monotonic() < end:
@@ -518,7 +518,7 @@ def sleeps(d):
     sh("settings put global stay_on_while_plugged_in " + (stay if stay.isdigit() else "0"))
     g = o.Page(at)
     g.run("go('s-sum')")
-    g.ws.close()
+    o.Page.let_go()
 
 
 def page(d, radio=None):
