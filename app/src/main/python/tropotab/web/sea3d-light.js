@@ -37,10 +37,11 @@ window.SEA3D_READER = "/sea3d-reader.js";
   // seen from. A dot of it for each cell; and how strongly depth lines go on it: none on land, fainter ones on an estimate
   const PAINT_V = `#version 300 es
 precision highp float;
-uniform vec4 uAt; out vec2 vT; out vec3 vP; out float vS;
+uniform vec4 uAt; uniform vec3 uFrom; out vec2 vT; out vec3 vP; out float vS;
 void main() {
   vec2 q = vec2(gl_VertexID & 1, gl_VertexID >> 1);
-  vT = q * ${SIDE}.0 - 0.484;           // in the middle of a dot: its cell (and a trifle over, not to fall short of it)
+  // in the middle of a dot: its cell (and a trifle over, not to fall short of it). uFrom: the first cell, and how many to a dot
+  vT = uFrom.xy + (q * ${SIDE}.0 - 0.484) * uFrom.z;
   vP = vec3(uAt.x + (vT.x - ${EDGE}.0) * uAt.z, uAt.y - (vT.y - ${EDGE}.0) * uAt.z, 0.0);
   vS = 0.0;
   gl_Position = vec4(q * 2.0 - 1.0, 0.0, 1.0);
@@ -161,7 +162,8 @@ ${lines ? `  h += uBase;
   };
 
   // A square on the graphics chip (t.on): {picture, tall: its heights, corners: of its meshes, ways: how each is read, as:
-  // what it is painted as}
+  // what it is painted as}. And close up, a square of 1 m with closer photos on it: t.near, for each of its quarters what closer() says
+  const NEAR = 20, CLOSE = 1.5; // so many of those pictures at once; from so many dots to a metre on
   Terrain = class extends Terrain {
     constructor(gl, url, onChange) {
       super(gl, url, onChange);
@@ -171,6 +173,10 @@ ${lines ? `  h += uBase;
       this.job = null; // the one that is being painted: {t, at: how far it has got}
       this.asking = 0;
       this.room = 0; // how many more squares it could have here before it lets the oldest go (tidy())
+      this.close = []; // the quarters that this picture would show twice as fine if they were painted
+      this.nears = []; // ... and those that are
+      this.asks = 0; // how many of them this picture has use for
+      this.held = new Set(); // squares whose heights are here once more, for their quarters to be painted from
       this.as = "";
       this.air = new Air();
       this.areas = []; // where the laser's ground is (about.json: ground)
@@ -203,6 +209,25 @@ ${lines ? `  h += uBase;
     kindOf(k) { return k === LASER || k === WATERS ? { kind: KIND.LAND, bush: 0, ground: k === LASER ? "laser" : "water" } : super.kindOf(k); }
     // What a square is painted as, just now
     wants(t) { return t.laser ? this.as + this.over : this.as; }
+    // A quarter of a square close up: {t, q, f: the quarter as a square of its own, is: whether there are closer photos for it, picture: once that is painted,
+    // as: what as, air, asking: its photos, as a square's}; null while there is nothing closer to show. The nearest are asked for first, and no more than there is room for
+    closer(t, q, off) {
+      if (!this.over || !t.laser || t.cell > 1 || this.asks >= NEAR) return null;
+      const all = t.near || (t.near = [null, null, null, null]);
+      const n = all[q] || (all[q] = { t, q, f: Air.quarter(t, q), is: false, of: null, picture: null, as: "", used: 0, off: 0, air: undefined, asking: false });
+      if (n.of !== this.over) {
+        n.of = this.over;
+        n.is = this.air.closer(n.f, this.areas);
+        if (!(this.job && this.job.near === n)) Air.done(n.air);
+        n.air = undefined;
+      }
+      if (!n.is) return null;
+      this.asks++;
+      n.used = this.frame;
+      n.off = off;
+      if (n.as !== this.wants(t)) this.close.push(n);
+      return n.picture ? n : null;
+    }
     ready(t) {
       if (!t || !t.h) return false;
       t.used = this.frame;
@@ -222,21 +247,23 @@ ${lines ? `  h += uBase;
         if (t.h && !(this.job && this.job.t === t)) {
           Object.assign(t, v);
           if (t.on) t.on.as = "";
+          for (const n of t.near || []) if (n) n.as = "";
         }
       } catch (e) { console.warn(e); }
       this.renew--;
       t.anew = false;
       again();
     }
-    // The photos under a square, before it is painted: t.air, null where the tablet has none
-    photos(t) {
+    // The photos under a square, before it is painted: t.air, null where the tablet has none. Or under a quarter of one
+    photos(t, n = null) {
       if (this.asked >= 3) return;
+      const it = n || t, of = this.over;
       this.asked++;
-      t.asking = true;
-      this.air.get(t, this.areas).catch(e => { console.warn(e); return null; }).then(p => {
+      it.asking = true;
+      this.air.get(n ? n.f : t, this.areas).catch(e => { console.warn(e); return null; }).then(p => {
         this.asked--;
-        t.asking = false;
-        if (t.h) t.air = p;
+        it.asking = false;
+        if (t.h && (!n || t.near && t.near[n.q] === n && n.of === of)) it.air = p;
         else Air.done(p);
         again();
       });
@@ -245,6 +272,19 @@ ${lines ? `  h += uBase;
     tidy() {
       super.tidy();
       this.room = this.keep - this.tiles.reduce((n, t) => n + (t.h && t.l < LEVELS - 2 ? 1 : 0), 0);
+      for (const t of this.held) { // (no quarter of it waits any more)
+        if (this.close.some(n => n.t === t) || this.job && this.job.t === t) continue;
+        this.held.delete(t);
+        if (t.on && t.on.as === this.wants(t)) t.even = t.lean = null;
+      }
+      if (this.nears.length <= NEAR) return;
+      this.nears.sort((a, b) => b.used - a.used);
+      while (this.nears.length > NEAR && this.nears[this.nears.length - 1].used < this.frame - 2) {
+        const n = this.nears.pop();
+        this.gl.deleteTexture(n.picture);
+        n.picture = null;
+        n.as = "";
+      }
     }
     forget(on) {
       const gl = this.gl;
@@ -261,7 +301,14 @@ ${lines ? `  h += uBase;
       if (t.on && !gone) this.forget(t.on);
       Air.done(t.air);
       t.air = undefined;
-      t.on = t.h = t.k = t.up = t.even = t.lean = t.tall = t.mesh = null;
+      for (const n of t.near || []) {
+        if (!n) continue;
+        if (n.picture && !gone) this.gl.deleteTexture(n.picture);
+        Air.done(n.air);
+      }
+      if (t.near) this.nears = this.nears.filter(n => n.t !== t);
+      this.held.delete(t);
+      t.on = t.h = t.k = t.up = t.even = t.lean = t.tall = t.mesh = t.near = null;
     }
   };
 
@@ -343,7 +390,7 @@ ${lines ? `  h += uBase;
       const T = this.land, e = this.eye, m = this.m, Z = this.stretch, list = this.list, stray = this.stray;
       const whole = this.h * this.full / 2 / this.ty, focal = this.h * this.dpr / 2 / this.ty;
       T.frame++;
-      T.todo.length = 0;
+      T.todo.length = T.close.length = T.asks = 0;
       this.count = 0;
       const planes = [[0, 1], [0, -1], [1, 1], [1, -1], [2, 1]].map(([b, s]) =>
         [0, 1, 2, 3].map(i => m[i * 4 + 3] + s * m[i * 4 + b]));
@@ -379,6 +426,7 @@ ${lines ? `  h += uBase;
         p.off = d;
         p.line = sea;
         p.fine = t.cell * dots > 2.2;
+        p.near = t.cell === 1 && dots > CLOSE && !sea && !p.holes ? T.closer(t, q, d) : null;
       };
       const visit = t => {
         t.used = T.frame;
@@ -489,10 +537,11 @@ ${lines ? `  h += uBase;
           g = this.use(was = kind);
           on = null;
         }
-        if (t !== on) {
-          on = t;
+        const near = p.near;
+        if ((near || t) !== on) {
+          on = near || t;
           gl.activeTexture(gl.TEXTURE0);
-          gl.bindTexture(gl.TEXTURE_2D, t.on.picture);
+          gl.bindTexture(gl.TEXTURE_2D, near ? near.picture : t.on.picture);
           if (kind & 3) {
             gl.activeTexture(gl.TEXTURE1);
             gl.bindTexture(gl.TEXTURE_2D, t.on.tall);
@@ -505,9 +554,9 @@ ${lines ? `  h += uBase;
         P[1] = t.y + t.side - SCENE.cy - (p.q >> 1) * QUARTER * t.cell;
         P[2] = s * t.cell;
         P[3] = p.skirt;
-        P[4] = (EDGE + (p.q & 1) * QUARTER + 0.5) / SIDE;
-        P[5] = (EDGE + (p.q >> 1) * QUARTER + 0.5) / SIDE;
-        P[6] = s / SIDE;
+        P[4] = (EDGE + (near ? 0 : (p.q & 1) * QUARTER) + 0.5) / SIDE;
+        P[5] = (EDGE + (near ? 0 : (p.q >> 1) * QUARTER) + 0.5) / SIDE;
+        P[6] = (near ? 2 * s : s) / SIDE;
         P[8] = t.step;
         P[9] = t.zero;
         P[10] = Z;
@@ -523,7 +572,21 @@ ${lines ? `  h += uBase;
       let done = false;
       while (steps-- > 0) {
         if (!T.job) {
-          let next = null;
+          let next = null, near = null;
+          const heights = (t, held) => {
+            if (t.asked || T.asking >= 2 || held && T.held.size >= 3) return;
+            t.asked = true;
+            T.asking++;
+            T.reader.again(t).then(r => {
+              if (!t.h) return;
+              Object.assign(t, r);
+              if (held) T.held.add(t);
+            }, e => console.warn(e)).then(() => {
+              t.asked = false;
+              T.asking--;
+              again();
+            });
+          };
           for (const t of T.todo) {
             if (!t.h || t.on && t.on.as === T.wants(t)) continue;
             const waits = t.laser && (T.over === null || T.over !== "" && t.air === undefined); // (for its photo)
@@ -533,19 +596,30 @@ ${lines ? `  h += uBase;
               next = t;
               break;
             }
-            if (!t.asked && T.asking < 2) {
-              t.asked = true;
-              T.asking++;
-              T.reader.again(t).then(r => { if (t.h) Object.assign(t, r); }, e => console.warn(e)).then(() => {
-                t.asked = false;
-                T.asking--;
-                again();
-              });
+            heights(t);
+          }
+          // (when every square is there: the quarters that could be finer, the nearest first, and those of one square together)
+          if (!next && T.close.length) {
+            const here = n => !!n.t.even && !!this.easel && n.t.even === this.easel.of;
+            T.close.sort((a, b) => here(b) - here(a) || a.off - b.off);
+            for (const n of T.close) {
+              const t = n.t;
+              if (!t.h || !t.on || t.on.as !== T.wants(t) || n.as === T.wants(t) || !t.near || t.near[n.q] !== n) continue;
+              if (n.air === undefined) {
+                if (!n.asking) T.photos(t, n);
+                continue;
+              }
+              if (n.air && t.even) {
+                next = t;
+                near = n;
+                break;
+              }
+              if (n.air) heights(t, true);
             }
           }
           if (!next) return done;
-          const air = next.laser && T.over ? next.air : null;
-          T.job = { t: next, at: 0, as: T.wants(next), picture: null, air, more: air ? Math.ceil(air.pics.length / 4) + 1 : 0 };
+          const air = near ? near.air : next.laser && T.over ? next.air : null;
+          T.job = { t: next, near, at: 0, as: T.wants(next), picture: null, air, more: air ? Math.ceil(air.pics.length / 4) + 1 : 0 };
         }
         const j = T.job;
         if (this.step(j)) {
@@ -566,13 +640,22 @@ ${lines ? `  h += uBase;
         gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, from, SIDE, rows, f, type, data);
       };
       if (at === 0) {
+        if (j.near && E.of === t.even) { // (its square's are there from the quarter before)
+          j.at = LAID;
+          j.picture = this.store(gl.RGBA8, 5, gl.LINEAR_MIPMAP_LINEAR);
+          return false;
+        }
+        E.of = null;
         put(E.h, gl.RED_INTEGER, gl.UNSIGNED_SHORT, t.even);
         return false;
       }
       if (at < LAID) { // (the biggest of them in halves)
         const half = SIDE >> 1, from = at === 1 ? 0 : half, rows = at === 1 ? half : SIDE - half;
         put(E.l, gl.RGBA, gl.UNSIGNED_BYTE, t.lean.subarray(4 * SIDE * from, 4 * SIDE * (from + rows)), from, rows);
-        if (at > 1) return false;
+        if (at > 1) {
+          E.of = t.even;
+          return false;
+        }
         put(E.k, gl.RED_INTEGER, gl.UNSIGNED_BYTE, t.k);
         j.picture = this.store(gl.RGBA8, 5, gl.LINEAR_MIPMAP_LINEAR);
         return false;
@@ -583,10 +666,10 @@ ${lines ? `  h += uBase;
         if (i < j.more - 1) { Air.put(gl, A, j.air, 4 * i, 4); return false; }
         gl.bindFramebuffer(gl.FRAMEBUFFER, E.frame);
         gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, E.photo || (E.photo = this.store(gl.RGBA8, 1, gl.LINEAR)), 0);
-        Air.lay(gl, A, t, j.air);
+        Air.lay(gl, A, j.near ? j.near.f : t, j.air);
         gl.bindFramebuffer(gl.FRAMEBUFFER, null);
         Air.done(j.air);
-        if (t.air === j.air) t.air = undefined;
+        if ((j.near || t).air === j.air) (j.near || t).air = undefined;
         return false;
       }
       const bands = Math.ceil(SIDE / BAND), first = LAID + j.more;
@@ -605,6 +688,8 @@ ${lines ? `  h += uBase;
         const red = this.show.reserve && r && x < r[2] && x + t.side > r[0] && y < r[3] && y + t.side > r[1];
         gl.uniform4f(u.uShow, 0, red ? 1 : 0, 0, 0);
         gl.uniform4f(u.uAt, x, y + t.side, t.cell, 0);
+        if (j.near) gl.uniform3f(u.uFrom, (j.near.q & 1) * QUARTER + EDGE / 2, (j.near.q >> 1) * QUARTER + EDGE / 2, 0.5);
+        else gl.uniform3f(u.uFrom, 0, 0, 1);
         gl.uniform4f(u.uZ, t.step, t.zero, this.stretch, 0);
         gl.uniform1i(u.uAir, 3);
         gl.uniform1f(u.uAirOn, j.more ? 1 : 0);
@@ -632,7 +717,16 @@ ${lines ? `  h += uBase;
         gl.activeTexture(gl.TEXTURE0);
         gl.bindTexture(gl.TEXTURE_2D, j.picture);
         gl.generateMipmap(gl.TEXTURE_2D);
-        t.even = t.lean = null;
+        if (j.near) {
+          const n = j.near;
+          if (n.picture) gl.deleteTexture(n.picture);
+          else T.nears.push(n);
+          n.picture = j.picture;
+          n.as = j.as;
+          return true; // (its heights stay for its other quarters: tidy())
+        }
+        if (T.close.some(n => n.t === t)) T.held.add(t);
+        else t.even = t.lean = null;
         if (!t.on || t.mesh) return false; // (its shape is a new one too)
         gl.deleteTexture(t.on.picture); // painted afresh
         t.on.picture = j.picture;

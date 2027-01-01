@@ -244,17 +244,17 @@ def seen_from(x, y):
     return np.stack([128 + 90 * np.sin(2 * np.pi * x / 300), 128 + 90 * np.sin(2 * np.pi * y / 260), np.full(np.shape(x), 90.0)], -1)
 
 
-def photos(folder, box):
+def photos(folder, box, zooms=range(11, 17)):
     """Photos of zooms 11 to 16 over a box (west, south, east, north, in degrees)"""
-    for z in range(11, 17):
-        n, blocks, k = 2 ** z, {}, 2 ** (16 - z)
+    for z in zooms:
+        n, blocks, k = 2 ** z, {}, 2.0 ** (16 - z)
         tx = lambda lon: int((lon + 180) / 360 * n)                                                                     # noqa: E731, B023
         ty = lambda lat: int((1 - math.asinh(math.tan(math.radians(lat))) / math.pi) / 2 * n)                           # noqa: E731, B023
         for x in range(tx(box[0]), tx(box[2]) + 1):
             for y in range(ty(box[3]), ty(box[1]) + 1):
                 X, Y = np.meshgrid((x * 256 + np.arange(256) + 0.5) * k, (y * 256 + np.arange(256) + 0.5) * k)
                 b = io.BytesIO()
-                Image.fromarray(seen_from(X, Y).round().astype(np.uint8)).save(b, "JPEG", quality=96, subsampling=0)
+                Image.fromarray((seen_from(X, Y) if z < 18 else seen_near(X, Y)).round().astype(np.uint8)).save(b, "JPEG", quality=96, subsampling=0)
                 blocks.setdefault((x // 64, y // 64), {})[x, y] = b.getvalue()
         for (cx, cy), t in blocks.items():
             path = os.path.join(folder, str(z), "%d_%d.tdp" % (cx, cy))
@@ -263,6 +263,19 @@ def photos(folder, box):
                 f.write(test_page.block(z, cx, cy, t, 1))
     with open(os.path.join(folder, "info.txt"), "w") as f:
         f.write("Made-up photos\n")
+
+
+def seen_near(x, y):
+    """... and of the closest photos, zoom 18: bluer, with bars four metres apart, which photos of a metre to a dot could only just have"""
+    c = seen_from(x, y)
+    c[..., 2] = 150 + 60 * np.sin(2 * np.pi * (x + y) * 4 / 11.3)
+    return c
+
+
+def on_the_web(a):
+    """Where dots are (latitude, longitude in columns 2 and 3) on the web's map, in dots of zoom 16"""
+    n = 256 * 2 ** 16
+    return (a[:, 3] + 180) / 360 * n, (1 - np.arcsinh(np.tan(np.radians(a[:, 2]))) / math.pi) / 2 * n
 
 
 # What a painted square has at a dot, and where on Earth that is
@@ -275,6 +288,23 @@ DOTS = """([l, u, v]) => {
     for (const i of u) for (const j of v) {
       gl.readPixels(i, j, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, p);
       const x = t.x + (i - EDGE) * t.cell, y = t.y + t.side - (j - EDGE) * t.cell;
+      out.push([x, y, ...Geo.toLL(x, y), ...p.slice(0, 3)]);
+    }
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  }
+  gl.deleteFramebuffer(f);
+  return out;
+}"""
+# ... and the same of the quarters that are painted twice as fine, for the closest photos
+NEARER = """([u, v]) => {
+  const T = sea3d.view.land, gl = sea3d.view.gl, out = [], f = gl.createFramebuffer(), p = new Uint8Array(4);
+  for (const n of T.nears) {
+    if (n.as !== T.wants(n.t)) continue;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, f);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, n.picture, 0);
+    for (const i of u) for (const j of v) {
+      gl.readPixels(i, j, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, p);
+      const x = n.f.x + (i - EDGE) * n.f.cell, y = n.f.y + n.f.side - (j - EDGE) * n.f.cell;
       out.push([x, y, ...Geo.toLL(x, y), ...p.slice(0, 3)]);
     }
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
@@ -396,6 +426,71 @@ class OnThePage(test_page.Pages):
         self.assertEqual(pg.evaluate("[sea3d.view.cam.x + SCENE.cx, sea3d.view.cam.y + SCENE.cy, sea3d.view.cam.dist]"), first)
         self.assertEqual(bad, [])
 
+    def test_the_closest_photos(self):
+        """Photos of half a metre to a dot on the west of that ground, as a memory card has them in Hamilton: close up each quarter of its squares gets a picture twice
+        as fine, with every dot where it belongs; the east, and all of it from further off, is as it was"""
+        got = files(house=True)
+        h, v, lists = self.its_island(got)
+        self.it_comes(got, lists)
+        pg, bad = self.page(h, "/3d")
+        self.until(pg, "!!(window.sea3d && sea3d.view && sea3d.view.land.laser)")
+        (s_, w), (n, e) = (pg.evaluate("([x, y]) => Geo.toLL(x, y)", [BOX[0] + dx, BOX[1] + dy]) for dx, dy in ((-60, -60), (560, 1090)))
+        photos(os.path.join(self.tmp.name, "data", "maps", "aerial"), (w, s_, e, n), (17, 18))
+        pg.reload()
+        self.until(pg, "!!(window.sea3d && sea3d.view && sea3d.view.land.laser && sea3d.view.land.air.info && sea3d.view.land.air.info.zmax === 18)")
+        look = "([x, y, dist, tilt]) => { Object.assign(sea3d.view.cam, { x: x - SCENE.cx, y: y - SCENE.cy, z: %f * sea3d.view.stretch, dist, yaw: 0, tilt }); sea3d.dirty(); }" % FLAT
+        all_ = STILL[:-len("; })()")] + " && !T.close.some(n => n.as !== T.wants(n.t)); })()"
+        sums = "(() => { const T = sea3d.view.land; return [T.asks, T.nears.filter(n => n.used >= T.frame - 1).length, T.held.size]; })()"
+
+        def at(x, y, dist, tilt):
+            pg.evaluate(look, [BOX[0] + x, BOX[1] + y, dist, tilt])
+            time.sleep(0.4)
+            self.until(pg, all_)
+            return pg.evaluate(sums)
+        # From further off none is needed
+        self.assertEqual(at(300, 700, 2600, 0.1), [0, 0, 0])
+        asks, there, held = at(300, 700, 420, 0.1)
+        self.assertTrue(2 <= asks == there, (asks, there))
+        self.assertEqual(held, 0)
+        a = np.array(pg.evaluate(NEARER, [[*range(7, 518, 23)], [*range(8, 518, 29)]]), float)
+        x, y = a[:, 0] - BOX[0], a[:, 1] - BOX[1]
+        self.assertLess(x.max(), 513)           # (only where there are some)
+        ok = (x > 250) & (y > 6) & (x < 506) & (y < 1018) & ((x < 392) | (x > 448) | (y < 552) | (y > 648))
+        self.assertGreater(ok.sum(), 200)
+        off = np.abs(a[ok][:, 4:] - 1.06 * seen_near(*on_the_web(a[ok])))
+        print("the closest photos' colours, at most so many of 255 out: %.1f, nearly all %.1f" % (off.max(), np.percentile(off, 99)))
+        self.assertLess(off.max(), 16)          # (an eighth of a metre to the side is 16 of 255 on the bars)
+        # ... and that is what the picture shows, there and not beside it
+        at(470, 760, 170, 0)
+        im = np.asarray(Image.open(io.BytesIO(pg.screenshot())).convert("RGB")).astype(float)
+        X, Y = np.meshgrid(np.arange(BOX[0] + 452, BOX[0] + 488, 1.7), np.arange(BOX[1] + 740, BOX[1] + 780, 2.3))
+        dots = np.array(pg.evaluate("""p => { const v = sea3d.view, b = v.cv.getBoundingClientRect(); return p.map(([x, y]) => {
+            const q = v.project(x - SCENE.cx, y - SCENE.cy, %f * v.stretch); return [q[0] + b.left, q[1] + b.top, ...Geo.toLL(x, y)]; }); }""" % FLAT, np.stack([X.ravel(), Y.ravel()], -1).tolist()))
+        k = im.shape[1] / pg.evaluate("innerWidth")
+        i, j = (dots[:, 0] * k).astype(int), (dots[:, 1] * k).astype(int)
+        off = np.abs(im[j, i] - 1.06 * seen_near(*on_the_web(dots)))
+        print("... on the screen: half within %.1f, nearly all %.1f" % (np.median(off), np.percentile(off, 95)))
+        self.assertLess(np.percentile(off, 95), 30)
+        if os.environ.get("KEEP"):
+            pg.screenshot(path=os.path.join(os.environ["KEEP"], "ground-near.png"))
+        # Its buildings off and on, the photos off and on: painted afresh, and none of it left over
+        pg.locator("#open").tap()
+        for what, asks in (("s-above", 1), ("s-above", 1), ("s-photo", 0), ("s-photo", 1)):
+            pg.locator("label[for=%s]" % what).tap()
+            time.sleep(0.5)
+            self.until(pg, all_)
+            n = pg.evaluate(sums)
+            self.assertEqual((min(n[0], 1), n[0] == n[1], n[2]), (asks, True, 0), (what, n))
+        pg.locator("#open").tap()
+        # Never more of them than there is room for, wherever one goes
+        pg.evaluate("sea3d.view.land.keep = 12")
+        for k in range(8):
+            at(120 + 60 * k, 200 + 100 * k, 300 + 40 * k, 0.2 + 0.1 * k)
+            self.assertLessEqual(pg.evaluate("sea3d.view.land.nears.length"), 20)
+        self.assertEqual(at(300, 700, 2600, 0.1), [0, 0, 0])
+        self.assertEqual(pg.evaluate("sea3d.view.gl.getError()"), 0)
+        self.assertEqual(bad, [])
+
     def test_photos_on_the_ground(self):
         got = files(house=True)
         h, v, lists = self.its_island(got)
@@ -437,9 +532,7 @@ class OnThePage(test_page.Pages):
             for level in levels:
                 a, _ = self.shown(pg, level)
                 self.assertGreater(len(a), 2, level)
-                n = 256 * 2 ** 16
-                x, y = (a[:, 3] + 180) / 360 * n, (1 - np.arcsinh(np.tan(np.radians(a[:, 2]))) / math.pi) / 2 * n
-                off = np.abs(a[:, 4:] - 1.06 * seen_from(x, y)).max()
+                off = np.abs(a[:, 4:] - 1.06 * seen_from(*on_the_web(a))).max()
                 seen[level] = round(float(off), 1)
         print("the photos' colours, at most so many of 255 out, by the size of cell:", seen)
         self.assertLess(max(seen[0], seen[1], seen[2]), 7, seen)           # (a dot of zoom 16 to the side is 2 of 255, and a JPEG's own noise 2 more)

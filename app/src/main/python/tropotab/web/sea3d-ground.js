@@ -5,6 +5,9 @@
 // The photos are in tiles, as web maps are (Web Mercator), and the map's squares lie on UTM 60 south, turned a degree or two against them. The tiles under a
 // square go side by side into one picture on the graphics chip, and from that onto the square through a net of 16 x 16 pieces, whose corners are worked out
 // exactly: none of a photo is as much as a twentieth of a cell out.
+//
+// The finest squares have a cell, and so a dot of their picture, every metre. Where the tablet has closer photos than that (on a memory card of its own: half a
+// metre a dot, in Hamilton) a quarter of such a square gets a picture of its own when it is close enough for it to show: as many dots on a quarter of the ground.
 "use strict";
 const LASER = 253, WATERS = 255; // what a cell of it is: ground, or water
 class Air {
@@ -55,9 +58,16 @@ class Air {
       if (x1 - x0 > 3 || y1 - y0 > 3) continue;
       let all = true;
       for (let y = y0; y <= y1 && all; y++) for (let x = x0; x <= x1 && all; x++) all = this.has(z, x, y);
-      if (all) return { z, x: x0, y: y0, nx: x1 - x0 + 1, ny: y1 - y0 + 1 };
+      if (all) return { z, x: x0, y: y0, nx: x1 - x0 + 1, ny: y1 - y0 + 1, best: z >= best };
     }
     return null;
+  }
+  // A quarter of a square (1 for its east, 2 for its south) as if it were a square of its own, its cells half as wide; and which tiles that needs, or null
+  // where there are none that are closer than what the square itself is painted with
+  static quarter(t, q) { return { x: t.x + (q & 1) * t.side / 2, y: t.y + (q < 2 ? t.side / 2 : 0), side: t.side / 2, cell: t.cell / 2 }; }
+  closer(f, areas) {
+    const p = this.plan(f, areas);
+    return !!p && p.best;
   }
   // ... and their pictures: {z, x, y, nx, ny, pics}
   async get(t, areas) {
@@ -167,7 +177,7 @@ vec3 rise(float h) {
 `;
   static BRANCH = `  } else if (kind == ${LASER}u || kind == ${WATERS}u) {
     float sun = min(lit, 1.75), on_ = BUSH(0,0) * 63.75;       // (how high what stands there is over the ground, in the picture)
-    if (uAirOn > 0.5) c = texture(uAir, uv).rgb * 1.06 * clamp(0.32 + 0.68 * sun + 0.30 * crest, 0.2, 1.6);
+    if (uAirOn > 0.5) c = texelFetch(uAir, ivec2(gl_FragCoord.xy), 0).rgb * 1.06 * clamp(0.32 + 0.68 * sun + 0.30 * crest, 0.2, 1.6);
     else {
       bool pool = kind == ${WATERS}u && on_ < 0.3;
       float roof = smoothstep(0.2, 0.9, on_);                   // (paler than the ground, and not so bright in the sun that a tree is all white)
