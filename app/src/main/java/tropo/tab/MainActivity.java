@@ -358,11 +358,13 @@ public final class MainActivity extends Activity {
         web.onResume();
         owner = Owner.has(this);
         Owner.hold(this);
+        Recorder.front(this, true);
     }
 
     @Override
     protected void onPause() {
         paused = SystemClock.uptimeMillis();
+        Recorder.front(this, false);
         web.onPause();
         super.onPause();
     }

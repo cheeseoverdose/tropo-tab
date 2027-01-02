@@ -155,6 +155,7 @@ public final class Owner extends DeviceAdminReceiver {
                 new Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/")).addCategory(Intent.CATEGORY_BROWSABLE)};
         for (Intent i : sends)
             for (ResolveInfo r : c.getPackageManager().queryIntentActivities(i, 0)) p.add(r.activityInfo.packageName);
+        if (c.getPackageManager().getLaunchIntentForPackage(Tablet.CLAUDE) != null) p.add(Tablet.CLAUDE);
         return p.toArray(new String[0]);
     }
 

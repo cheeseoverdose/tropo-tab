@@ -11,7 +11,7 @@
 
   // --- What the app tells the page, and asks of it (MainActivity.java, Web.java) ---
   // What is open over the pages: the button that closes it
-  const open_ = id => $(id) && !$(id).hidden, over = () => !$("ask").hidden ? $("ask-no") : open_("cap-view") ? $("cv-x") : open_("cap") ? $("cap-x") : open_("star-big") ? $("star-big") : open_("star-run") ? $("sr-stop") : !$("place").hidden ? $("pl-x") : $("view").classList.contains("on") ? $("v-close") : document.querySelector(".tmap.tm-full .tm-btns [data-a=full]");
+  const open_ = id => $(id) && !$(id).hidden, over = () => !$("ask").hidden ? $("ask-no") : open_("cw-ask") ? $("cw-no") : open_("cap-view") ? $("cv-x") : open_("cap") ? $("cap-x") : open_("star-big") ? $("star-big") : open_("star-run") ? $("sr-stop") : !$("place").hidden ? $("pl-x") : $("view").classList.contains("on") ? $("v-close") : document.querySelector(".tmap.tm-full .tm-btns [data-a=full]");
   window.tropoTab = {
     // Back: what is open closes, else back from a page under another, else to the Summary; true when it did something
     back() {
@@ -195,9 +195,9 @@
     txt($("mo-pi"), t.battery >= 0 ? t.battery + " %" : "");
     // The screen goes off when nobody has touched it for as long as Android is told, 30 seconds to begin with (Owner.java). It stays on for the map: on the GPS page, and in the
     // 3D map, which says so itself (web/sea3d-light.js). Else only for what that would spoil: a star fix, which goes on for minutes, a film of the screen, something being written
-    // to a radio or a board; and while a radio is connected, for who wants that
+    // to a radio or a board, Claude let in, which may have a question; and while a radio is connected, for who wants that
     const held = !!(T && T.set.lit) && ["connected", "copying", "up to date"].includes((S.bridge.gps || {}).state), film = window.tropoTab.filming;
-    const lit_ = cur === "s-gps" || cur === "s-gpsnow" || held || !!t.working || !!(window.tropoStar && window.tropoStar.busy) || !!(film && film());
+    const lit_ = cur === "s-gps" || cur === "s-gpsnow" || held || !!t.working || !!t.claude || !!(window.tropoStar && window.tropoStar.busy) || !!(film && film());
     if (APP && lit_ !== lit) { lit = lit_; APP.keepOn(lit_); }
   };
 

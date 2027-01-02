@@ -14,6 +14,7 @@ import time
 from flask import Response, request
 
 COOKIE = "tab"
+CLAUDE = "tropo.claude"     # in a request's environment: it came by Claude's own door (claude.py), which has other rules
 KEEP_S = 90 * 86400         # a browser that gave the code is known this long
 GUESTS = 20
 TRIES, REST_S = 8, 60
@@ -44,6 +45,7 @@ class Door:
         self.lock = threading.Lock()
         self.wrong, self.shut = 0, 0.0
         self.others = False                         # whether anybody else may come
+        self.claude = None                          # claude.Visit, which answers for who comes by that door
 
     @staticmethod
     def _new():
@@ -70,6 +72,9 @@ class Door:
             self._keep({})
 
     def known(self):
+        """Whose window asks: app, the tablet's own; guest, another device's with the code; claude; or None"""
+        if request.environ.get(CLAUDE):
+            return self.claude.known()
         t = request.cookies.get(COOKIE) or ""
         if hmac.compare_digest(t.encode(), self.key.encode()):
             return "app"
@@ -77,7 +82,11 @@ class Door:
 
     def ask(self):
         """Before every request: None to let it in, or the answer instead"""
-        if getattr(self.inside, "yes", False) or self.known():
+        if getattr(self.inside, "yes", False):
+            return None
+        if request.environ.get(CLAUDE):
+            return self.claude.ask()
+        if self.known():
             return None
         if not self.others:
             return Response("Tropo Tab doesn't let other devices in. Turn that on in More > Tablet, under Other devices.\n", status=403, mimetype="text/plain")

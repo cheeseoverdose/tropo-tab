@@ -666,3 +666,15 @@ def quit():
     for n in list(_programs):
         program_stop(n)
     threading.Timer(0.3, os._exit, (0,)).start()
+
+
+def screen(most):
+    """"screen": false in what it has: something else than Tropo is in front"""
+    if _given().get("screen") is False:
+        raise OSError("Tropo isn't in front on the tablet")
+    from PIL import Image, ImageDraw
+    im = Image.new("RGB", (int(most * 0.625), most), (11, 16, 20))
+    ImageDraw.Draw(im).rectangle((20, 20, 300, 120), fill=(79, 215, 157))
+    b = io.BytesIO()
+    im.save(b, "JPEG", quality=80)
+    return b.getvalue()

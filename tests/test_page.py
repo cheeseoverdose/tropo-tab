@@ -2542,6 +2542,146 @@ class ScreenFilm(Pages):
         self.assertEqual(pg.locator("#cap-b").count(), 0)
 
 
+CLAUDE_STUB = """Object.assign(window.TropoTab, { claude() { asked.push("claude"); }, keepOn(yes) { TropoTab.lit = yes; } });"""
+
+
+@unittest.skipUnless(sync_playwright or os.environ.get("CI"), "needs playwright")
+class ClaudeIn(Pages):
+    """More > Claude (web/tab-claude.js) on the tablet, and the same page as Claude's window has it, in another browser. What the door lets by is test_claude.py's"""
+
+    def window(self, code):
+        """Claude's window in a computer's browser, let in with the code"""
+        c = self.browser.new_context(viewport={"width": 1280, "height": 800})
+        self.addCleanup(c.close)
+        w, bad = c.new_page(), []
+        w.on("pageerror", lambda e: bad.append(str(e)))
+        w.goto("http://127.0.0.1:8081/")
+        w.fill("input[name=code]", code)
+        w.click("button")
+        self.until(w, "typeof tropoClaude !== 'undefined' && tropoClaude.state().me === 'claude' && !!document.getElementById('cw-win')", 30)
+        return w, bad
+
+    @staticmethod
+    def ask(w, path, body):
+        """Claude's window asks for something; what came of it is in window.came"""
+        w.evaluate("([path, body]) => { window.came = null; api(path, { body }).then(() => { came = 'done'; }, e => { came = e.message; }); return 0; }", [path, body])
+
+    def keep(self, pg, name):
+        if os.environ.get("KEEP"):
+            pg.screenshot(path=os.path.join(os.environ["KEEP"], "claude-%s.png" % name))
+
+    def test_claude(self):
+        h = self.tablet()
+        pg, bad = self.page(h, "/", lambda c: c.add_init_script(CLAUDE_STUB))
+        self.until(pg, "typeof tropoClaude !== 'undefined' && !!S && !!tropoClaude.state().V", 30)
+        pg.evaluate("go('s-more')")
+        pg.locator('#s-more a[data-go="s-claude"]').tap()
+        self.assertEqual(pg.evaluate("[cur, $('ttl').textContent, TropoTab.lit]"), ["s-claude", "Claude", False])
+        # Claude itself: in the tablet's web browser
+        pg.locator("#cw-open").tap()
+        self.assertIn("claude", pg.evaluate("asked"))
+        self.assertFalse(pg.locator("#cw-line").is_visible())
+        # Let in for so long: the address and the code for the computer, a line over every page, and the screen stays on
+        pg.locator('#cw-long [data-m="30"]').tap()
+        pg.locator("#cw-on").tap()
+        self.until(pg, "/^\\d{6}$/.test($('cw-code').textContent)", 5)
+        self.keep(pg, "on")
+        self.assertEqual(pg.locator("#cw-addr").inner_text(), "http://127.0.0.1:8081")
+        self.assertRegex(pg.locator("#cw-here").inner_text(), r"^Nobody has come in yet\. It is out again at \d+:\d\d")
+        pg.evaluate("go('s-sum')")
+        self.until(pg, "!$('cw-line').hidden && TropoTab.lit === true", 5)
+        self.assertRegex(pg.locator("#cw-line").inner_text(), r"Claude is let in, until \d+:\d\d")
+        w, wbad = self.window(pg.locator("#cw-code").text_content())
+        self.assertEqual(w.title(), "Claude's window - Tropo Tab")
+        self.until(pg, "/Claude is working this tablet/.test($('cw-line').textContent)", 5)
+        # It asks: a box over the page that is open, with all of what it is, and nothing is done till it has its answer
+        pg.evaluate("go('s-gps')")
+        self.ask(w, "/api/places", {"lat": -370084000, "lon": 1758440000, "name": "Good anchorage", "kind": "spot", "note": "Out of the <b>northerly</b>"})
+        self.until(pg, "!$('cw-ask').hidden", 5)
+        self.assertTrue(pg.evaluate("$('cw-yes').disabled && $('cw-no').disabled && $('cw-all').disabled"))            # (a finger that was on its way elsewhere)
+        pg.evaluate("$('cw-yes').disabled = false; $('cw-yes').click()")
+        self.assertTrue(pg.locator("#cw-ask").is_visible())
+        self.assertEqual(pg.locator("#cw-q").inner_text(), "Claude wants to put a place on the map.")
+        self.assertEqual(pg.evaluate("[...$('cw-what').children].map(e => e.textContent)"), ["Position", "-37.00840, 175.84400", "Name", "Good anchorage", "Kind", "spot", "Note", "Out of the <b>northerly</b>"])
+        self.until(w, "/The tablet is asking: put a place on the map/.test($('cw-says').textContent)", 5)
+        self.until(pg, "!$('cw-no').disabled", 3)
+        self.keep(pg, "asks")
+        self.keep(w, "window")
+        for q in ("#cw-no", "#cw-yes", "#cw-all"):
+            self.assertGreaterEqual(pg.locator(q).bounding_box()["height"], 46, q)
+        self.assertIsNone(w.evaluate("came"))
+        pg.locator("#cw-yes").tap()
+        self.until(w, "came", 5)
+        self.assertEqual((w.evaluate("came"), pg.locator("#cw-ask").is_visible()), ("done", False))
+        self.assertEqual([p["name"] for p in h.ask("/api/places")[1]["places"]], ["Good anchorage"])
+        # What is asked each time has no answer for all of them; and the tablet's Back is a no
+        self.ask(w, "/api/chat", {"text": "Hello"})
+        self.until(pg, "!$('cw-ask').hidden && !$('cw-no').disabled", 5)
+        self.assertFalse(pg.locator("#cw-all").is_visible())
+        self.assertTrue(pg.evaluate("tropoTab.back()"))
+        self.until(w, "came", 5)
+        self.assertEqual((w.evaluate("came"), pg.evaluate("cur")), ("It was turned down on the tablet", "s-gps"))
+        self.assertEqual(h.ask("/api/chat")[1]["posts"], [])
+        # All ordinary changes from here on
+        self.ask(w, "/api/places", {"lat": -370084000, "lon": 1758440000, "name": "Two", "kind": "spot"})
+        self.until(pg, "!$('cw-ask').hidden && !$('cw-no').disabled", 5)
+        pg.locator("#cw-all").tap()
+        self.until(w, "came === 'done'", 5)
+        self.ask(w, "/api/places", {"lat": -370084000, "lon": 1758440000, "name": "Three", "kind": "spot"})
+        self.until(w, "came === 'done'", 5)
+        # It has the tablet show a page, the map at the same place
+        w.evaluate("go('s-gps')")
+        self.until(w, "!!gmap && !!gmap.view", 20)
+        w.evaluate("gmap.center(310000, 90000, 32)")
+        w.click("#cw-show")
+        self.until(pg, "!!gmap && gmap.view.r === 32 && gmap.view.x === 310000 && gmap.view.y === 90000", 10)
+        w.evaluate("go('s-wx')")
+        w.click("#cw-show")
+        self.until(pg, "cur === 's-wx'", 5)
+        # ... and looks at its screen, once that is switched on
+        w.click("#cw-see")
+        self.until(w, "/That is switched on in More > Claude/.test($('cw-screen').textContent)", 5)
+        pg.evaluate("go('s-claude')")
+        pg.locator("[data-see=screen]").tap()
+        self.until(w, "(i => !i.hidden && i.naturalHeight === 1280)(document.querySelector('#cw-screen img'))", 10)
+        w.click("#cs-x")
+        # What it did, and what came of it
+        self.until(pg, "document.querySelectorAll('#cw-did .tab-row').length >= 8", 5)
+        did = pg.locator("#cw-did").inner_text()
+        for says in ("Look at this tablet's screen", "Show a page on the tablet\nWeather", "Show a page on the tablet\nGPS", "Allowed with the other changes", "Put a message on Tropo Chat, for everybody on this Wi-Fi\nText: Hello\nYou said no", "You allowed it",
+                     "You let Claude in for 30 minutes"):
+            self.assertIn(says, did)
+        self.assertRegex(pg.locator("#cw-here").inner_text(), "^Claude's window is open.*You have allowed its ordinary changes until then")
+        self.keep(pg, "did")
+        # Stopped from the line that is over every page
+        pg.evaluate("go('s-sum')")
+        pg.locator("#cw-line button").tap()
+        self.until(pg, "$('cw-line').hidden && TropoTab.lit === false", 5)
+        self.until(w, "/^It is out now/.test($('cw-says').textContent)", 10)
+        self.assertEqual((bad, wbad), ([], []))
+
+    def test_elsewhere(self):
+        """In another device's window there is only whose business this is; and sideways the box has room"""
+        h = self.tablet()
+        pg, bad = self.page(h, "/", app=False)
+        self.until(pg, "typeof tropoClaude !== 'undefined' && !!tropoClaude.state().V", 30)
+        pg.evaluate("go('s-claude')")
+        self.assertEqual(pg.evaluate("[...document.querySelectorAll('#s-claude > .card')].filter(c => !c.hidden).map(c => c.id)"), ["cw-card", "cw-may"])        # (this browser has the app's own pass)
+        pg, bad = self.page(h, "/", lambda c: c.add_init_script(CLAUDE_STUB), size=(962, 532))
+        self.until(pg, "typeof tropoClaude !== 'undefined' && !!S && !!tropoClaude.state().V", 30)
+        pg.evaluate("go('s-claude')")
+        pg.locator("#cw-on").tap()
+        self.until(pg, "/^\\d{6}$/.test($('cw-code').textContent)", 5)
+        w, _ = self.window(pg.locator("#cw-code").text_content())
+        self.ask(w, "/api/tlink/send", {"text": "A long one. " * 60})
+        self.until(pg, "!$('cw-ask').hidden && !$('cw-no').disabled", 5)
+        b = pg.locator("#cw-ask .ask-box").bounding_box()
+        self.assertTrue(b["y"] >= 0 and b["y"] + b["height"] <= 532, b)
+        self.keep(pg, "asks-sideways")
+        pg.locator("#cw-no").tap()
+        self.assertEqual(bad, [])
+
+
 STAR_STUB = "window.TropoTab = Object.fromEntries('allow askCable settings keepOn dim save install quit close browser browse'.split(' ').map(n => [n, () => n === 'browser']));"
 
 

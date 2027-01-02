@@ -11,6 +11,7 @@
 import argparse
 import base64
 import hashlib
+import http.client
 import io
 import json
 import math
@@ -712,6 +713,59 @@ def hands(d, g):
     print("Back, away and here again: the bridge ran on", flush=True)
 
 
+def claude_in(d, g):
+    """Claude let in (claude.py): by a door of its own on the tablet's Wi-Fi, with the code; what it asks for waits for a finger on the tablet; and it sees Tropo's own window, but
+    nothing while another app is in front"""
+    from PIL import Image
+    assert g.run("typeof TropoTab.claude") == "function"
+    v = d.ask("/api/tab/claude", {"on": 30, "sees": {"screen": True}})
+    assert re.fullmatch(r"\d{6}", v["code"]) and v["addresses"], v
+    adb("forward", "tcp:18081", "tcp:8081")
+
+    def door(path, body=None, form=None, cookie=None):
+        c = http.client.HTTPConnection("127.0.0.1", 18081, timeout=100)
+        h = {"X-Tropo": "1", "Content-Type": "application/x-www-form-urlencoded" if form else "application/json"}
+        if cookie:
+            h["Cookie"] = "claude=" + cookie
+        c.request("POST" if form or body is not None else "GET", path, form or (None if body is None else json.dumps(body)), h)
+        r = c.getresponse()
+        out = r.status, r.read(), r.headers
+        c.close()
+        return out
+    assert door("/api/status")[0] == 401
+    s, _, h = door("/tab/door", form="code=" + v["code"])
+    me = re.search(r"claude=([^;]+)", h["Set-Cookie"]).group(1)
+    assert s == 303 and door("/api/status", cookie=me)[0] == 200
+    s, data, _ = door("/tab/claude/screen.jpg", cookie=me)
+    assert s == 200, (s, data[:300])
+    im = Image.open(io.BytesIO(data))
+    assert max(im.size) <= 1280 and min(im.size) > 250 and len(im.convert("RGB").resize((60, 60)).getcolors(3600)) > 10, im.size
+    # A message to everybody: not before somebody has said yes to it, in the box that comes up over the page
+    got = {}
+    t = threading.Thread(target=lambda: got.update(r=door("/api/chat", {"text": "From Claude", "who": "Claude"}, cookie=me)))
+    t.start()
+    d.until(lambda: g.run("!document.getElementById('cw-ask').hidden && !document.getElementById('cw-yes').disabled && document.getElementById('cw-what').innerText"), bool, 30, "its question")
+    d.shot("claude")
+    assert "From Claude" not in json.dumps(d.ask("/api/chat")["posts"])
+    g.run("document.getElementById('cw-yes').click()")
+    t.join(90)
+    assert got["r"][0] == 200 and "From Claude" in json.dumps(d.ask("/api/chat")["posts"]), got
+    # Android's settings over it
+    sh("am start -a android.settings.SETTINGS")
+    d.until(in_front, lambda w: "tropotab" not in w and "u0" in w, 20, "Android's settings")
+    s, data, _ = d.until(lambda: door("/tab/claude/screen.jpg", cookie=me), lambda r: r[0] != 200, 20, "no picture of another app's")
+    assert s == 409 and b"in front" in data, (s, data[:300])
+    sh("am start -W -n %s/tropo.tab.MainActivity" % APP)
+    d.until(in_front, lambda w: "MainActivity" in w, 20, "in front again")
+    d.ask("/api/tab/claude", {"on": 0, "sees": {"screen": False}})
+    try:
+        out = door("/api/status", cookie=me)[0]
+    except (OSError, http.client.HTTPException):
+        out = 0
+    assert out in (0, 403), out
+    print("Claude let in with its code: its question in a box on the page, a yes to it, a picture of Tropo's window of %d x %d, none of Android's settings; and out" % im.size, flush=True)
+
+
 def looks(d, radio):
     """The window on each of its pages, both ways up, as Android draws it; the 3D map, fetched for it"""
     time.sleep(6)
@@ -734,6 +788,7 @@ def looks(d, radio):
     sh(turn % 0)
     time.sleep(3)
     hands(d, g)
+    claude_in(d, g)
     if d.a.sea3d:
         t = time.monotonic()
         d.ask("/api/maps/3d/fetch", {})

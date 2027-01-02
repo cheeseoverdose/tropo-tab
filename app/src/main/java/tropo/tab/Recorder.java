@@ -1,5 +1,6 @@
 package tropo.tab;
 
+import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.content.Context;
 import android.content.Intent;
@@ -23,6 +24,7 @@ import android.view.WindowManager;
 import org.json.JSONException;
 import org.json.JSONObject;
 
+import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
@@ -30,13 +32,15 @@ import java.io.OutputStream;
 import java.text.SimpleDateFormat;
 import java.util.Date;
 import java.util.Locale;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 
 /**
  * What the screen shows, as a picture or as a film, into data/screen (tropotab/screen.py lists them). A film is of the whole
  * screen, whatever is on it, with the microphone or without. Android asks each time whether it may: that is its own question,
  * and no app can answer it by itself.
  */
-final class Recorder {
+public final class Recorder {
     private static final int LONGEST = 1920;                // the longer side of a film at most
     private static final long SPARE = 300L << 20;           // so much room is left on the tablet
     private static MediaProjection projection;
@@ -193,6 +197,59 @@ final class Recorder {
 
     interface Took {
         void it(String name, String error);
+    }
+
+    @SuppressLint("StaticFieldLeak")                // (let go of as it stops being in front)
+    private static Activity front;
+
+    /** Which of Tropo's windows is in front; none while another app is over it */
+    static synchronized void front(Activity a, boolean yes) {
+        if (yes) front = a;
+        else if (front == a) front = null;
+    }
+
+    /** What Tropo has on the screen now, as a JPEG no longer on a side than most (for Python: claude.py). Of Tropo's own window alone: what another app shows, the web browser
+     * or Android's settings, isn't in it, and while one of those is in front there is no picture at all */
+    public static byte[] glance(int most) throws IOException {
+        Activity a;
+        synchronized (Recorder.class) {
+            a = front;
+        }
+        if (a == null) throw new IOException("Tropo isn't in front on the tablet");
+        View v = a.getWindow().getDecorView();
+        int w = v.getWidth(), h = v.getHeight();
+        if (w == 0 || h == 0) throw new IOException("There is nothing on the screen");
+        double k = Math.min(1, most / (double) Math.max(w, h));
+        Bitmap b = Bitmap.createBitmap(Math.max(1, (int) (w * k)), Math.max(1, (int) (h * k)), Bitmap.Config.ARGB_8888);
+        CountDownLatch done = new CountDownLatch(1);
+        int[] how = {-1};
+        new Handler(Looper.getMainLooper()).post(() -> {
+            if (Build.VERSION.SDK_INT < 26) {
+                Canvas c = new Canvas(b);
+                c.scale((float) k, (float) k);
+                v.draw(c);
+                how[0] = 0;
+                done.countDown();
+                return;
+            }
+            try {
+                PixelCopy.request(a.getWindow(), b, r -> {          // (0: it went well)
+                    how[0] = r;
+                    done.countDown();
+                }, new Handler(Looper.getMainLooper()));
+            } catch (IllegalArgumentException e) {
+                done.countDown();
+            }
+        });
+        try {
+            if (!done.await(4, TimeUnit.SECONDS) || how[0] != 0) throw new IOException("Android gave no picture of the screen (" + how[0] + ")");
+        } catch (InterruptedException e) {
+            throw new IOException("Stopped");
+        }
+        ByteArrayOutputStream o = new ByteArrayOutputStream();
+        b.compress(Bitmap.CompressFormat.JPEG, 80, o);
+        b.recycle();
+        return o.toByteArray();
     }
 
     /** A picture of the window, as it is now */

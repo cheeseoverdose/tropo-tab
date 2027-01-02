@@ -140,11 +140,13 @@ public final class ViewActivity extends Activity {
     protected void onResume() {
         super.onResume();
         Owner.hold(this);
+        Recorder.front(this, true);
     }
 
     @Override
     protected void onPause() {
         if (isFinishing()) closed = getIntent().getStringExtra("path");
+        Recorder.front(this, false);
         super.onPause();
     }
 

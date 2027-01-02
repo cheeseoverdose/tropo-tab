@@ -199,6 +199,17 @@ public final class Tablet {
         return null;
     }
 
+    static final String CLAUDE = "com.anthropic.claude";
+
+    /** What opens Claude: its own app, which comes from Google Play and so isn't on a tablet without it, or else its page in the web browser. null when there is no browser either */
+    static Intent claude(Context c) {
+        Intent app = c.getPackageManager().getLaunchIntentForPackage(CLAUDE);
+        if (app != null) return app;
+        Intent web = browser(c);
+        if (web == null || web.getComponent() == null) return null;
+        return new Intent(Intent.ACTION_VIEW, Uri.parse("https://claude.ai/new")).addCategory(Intent.CATEGORY_BROWSABLE).setPackage(web.getComponent().getPackageName());
+    }
+
     /** The browser part of Android that draws the page: its version ("138.0.7204.63"), or "" */
     static String webView(Context c) {
         PackageInfo p = null;

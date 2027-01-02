@@ -303,6 +303,11 @@ def at_boot(yes=None):
     return bool(p.getBoolean("at_boot", False))
 
 
+def screen(most):
+    """What Tropo has on the tablet's screen now, as a JPEG no longer on a side than most. OSError: it isn't in front"""
+    return _call(_j("Recorder").glance, most)
+
+
 def quit():
     _call(_j("PanelService").quit, _ctx())
 

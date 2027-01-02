@@ -12,7 +12,7 @@ import threading
 import time
 import traceback
 
-from . import air, boards, cards, closer, detail, door, droid, fields, foretell, ground, jobs, log, own, page, patches, paths, position, proc, screen, serialport, settings, shelf, starfix, tiles, tracks, update, weather, webp, worker
+from . import air, boards, cards, claude, closer, detail, door, droid, fields, foretell, ground, jobs, log, own, page, patches, paths, position, proc, screen, serialport, settings, shelf, starfix, tiles, tracks, update, weather, webp, worker
 
 PORTS = range(8088, 8099)           # the panel's own address on the tablet: the first of these that is free
 OTHERS = 8080                       # ... and on its Wi-Fi, while it is open to other devices
@@ -74,6 +74,7 @@ class Tablet:
         self._now = (0.0, None)
         self._net = (0.0, None)
         self._own = (0.0, None)
+        self.claude = lambda: None          # how it stands with Claude, while it is let in (claude.Visit.now)
 
     def now(self):
         """What changes (asked every 3 s at most: the page asks each second)"""
@@ -106,7 +107,7 @@ class Tablet:
                 "clock_synced": True, "card": n["jack"], "wifi_name": None, "read_only": False, "wifi_adapter": False,
                 "wifi_band": None, "wifi_5": False,
                 "tab": {"cables": [{k: c[k] for k in ("name", "allowed")} for c in n["cables"]], "battery": n["battery"],
-                        "charging": n["charging"], "working": bool(radio_panel.jobs.running())}}
+                        "charging": n["charging"], "working": bool(radio_panel.jobs.running()), "claude": self.claude()}}
 
 
 # --- The panel, fitted to the tablet --------------------------------------------------------------------------------------------------
@@ -206,6 +207,9 @@ class Panel:
             finally:
                 self.door.inside.yes = False
         tp.inner = inner
+        # Claude let in for a while, by a door of its own
+        self.door.claude = self.claude = claude.Visit(tp.app, lambda: self.tablet.now()["addresses"], inner)
+        self.tablet.claude = self.claude.now
 
     def _kept(self, kind, pack):
         begin, end, off = pack.start, pack.finish, pack.remove
@@ -333,7 +337,7 @@ class Panel:
                            ("tab-gps.js", "text/javascript"), ("tab-tracks.js", "text/javascript"), ("tab-weather.js", "text/javascript"), ("tab-rain.js", "text/javascript"), ("rain-worker.js", "text/javascript"), ("tab-kestrel.js", "text/javascript"),
                            ("tab-field.js", "text/javascript"), ("tab-wind.js", "text/javascript"), ("tab-sea.js", "text/javascript"), ("tab-today.js", "text/javascript"),
                            ("sunmoon.js", "text/javascript"), ("bites.js", "text/javascript"), ("tab-fish.js", "text/javascript"), ("tab-front.js", "text/javascript"), ("fish.json", "application/json"),
-                           ("tab-screen.js", "text/javascript"), ("tab-star.js", "text/javascript"), ("starfix.js", "text/javascript"), ("starfix-worker.js", "text/javascript"), ("stars.json", "application/json"),
+                           ("tab-screen.js", "text/javascript"), ("tab-claude.js", "text/javascript"), ("tab-star.js", "text/javascript"), ("starfix.js", "text/javascript"), ("starfix-worker.js", "text/javascript"), ("stars.json", "application/json"),
                            ("tides.js", "text/javascript"), ("tides.json", "application/json"),
                            ("wx-coast.json", "application/json"), ("sea3d.css", "text/css"), ("sea3d-ground.js", "text/javascript"), ("sea3d-light.js", "text/javascript"), ("sea3d-tracks.js", "text/javascript"), ("sea3d-reader.js", "text/javascript"),
                            ("sea3d-wasm.js", "text/javascript"), ("map-fast.js", "text/javascript"), ("map-worker.js", "text/javascript"),
@@ -352,6 +356,7 @@ class Panel:
         starfix.routes(app, ok, self.door, self.star)
         screen.routes(app, ok, self.door)
         screen.begun()
+        claude.routes(app, ok, self.door, self.claude)
 
         @app.route("/api/tab")
         def api_tab():
@@ -366,6 +371,8 @@ class Panel:
         @app.route("/api/tab/set", methods=["POST"])
         def api_tab_set():
             j = request.get_json(force=True) or {}
+            if any(k.startswith("claude") for k in j):
+                raise ValueError("That is set in More > Claude")                       # (/api/tab/claude)
             if any(k.startswith("air") for k in j):
                 raise ValueError("That is set in More > Radio by Bluetooth")           # (/api/tab/air)
             if "card" in j:
@@ -778,7 +785,7 @@ class Panel:
         import sea3d_store
         return bool(self.tp.sender.busy() or radio_panel.jobs.running() or radio_panel.link.session or self.loader.busy() or self.shelf.job["running"] or
                     self.updates.get["running"] or self.boards.get["running"] or self.fetching or droid.program_wanted("sstv") or sea3d_store.busy() or self.ground.busy() or
-                    self.closer.busy() or self.guest is not None or self.position.busy())
+                    self.closer.busy() or self.guest is not None or self.claude.on() or self.position.busy())
 
     def tells(self):
         """The app's notification, and what it needs to know to rest or stop"""

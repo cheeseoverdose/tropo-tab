@@ -424,6 +424,20 @@ final class Web extends WebView {
             });
         }
 
+        /** Claude, over this window: its own app where that is on the tablet, else its page in the tablet's web browser. You sign in there yourself; Tropo sees nothing of it */
+        @JavascriptInterface
+        public void claude() {
+            activity.runOnUiThread(() -> {
+                try {
+                    Intent i = Tablet.claude(activity);
+                    if (i == null) throw new ActivityNotFoundException();
+                    activity.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+                } catch (ActivityNotFoundException | SecurityException e) {
+                    toast("This tablet has no web browser");
+                }
+            });
+        }
+
         /** One of Tropo's sounds, by its name and what it is for (Sfx); rate: so many times as high; full: as loud as it goes */
         @JavascriptInterface
         public void sound(String name, int kind, double rate, boolean full) {

@@ -421,6 +421,29 @@ silent, and the rest comes out of the tablet's own speaker only: silence is play
 through that cable nothing sounds at all, and what was still sounding is stopped before the sending begins. Android's own clicks and alarms, which it plays into a cable as well, are off in Tropo's
 windows for the same reason, and on a tablet that is Tropo's they are off in the web browser too while a cable is in. While you record a memo it is silent as well. The sounds were made with [ElevenLabs](https://elevenlabs.io), then cut, tuned to one another and evened out by hand (`tools/sounds.py`). The solar storm's buzzer is that program's own, made from nothing.
 
+## Claude
+
+**More > Claude** has two things. **Open Claude** opens [claude.ai](https://claude.ai) in the tablet's web browser, where you sign in with your own account, as on any other device. Claude's own app comes
+from Google Play, which a tablet with Tropo OS hasn't got; on a tablet that has it, that opens instead. Tropo sees nothing of either.
+
+**Let Claude in** lets Claude work this tablet from your computer, for half an hour, an hour or three:
+
+1. Put the computer and the tablet on the same Wi-Fi. The computer needs Chrome with [the Claude extension](https://support.claude.com/en/articles/12012173-get-started-with-claude-in-chrome), signed in to the account that you chat with.
+2. Turn **Let Claude in** on. The tablet shows an address and a code. Open the address in Chrome, and type the code yourself.
+3. In your chat with Claude, say that its window is open, and what you would like done.
+
+Claude works in Tropo's own page there, by the same buttons as you. What it may do is less, and the tablet decides, whatever the page in the browser says (`claude.py`):
+
+- It sees the pages, and your position on them. **Messages, mail and voice memos**, **pictures**, and **this tablet's screen** have a switch each, and are off to begin with. The screen is Tropo's own window
+  only: while the web browser or Android's settings are in front there is no picture at all.
+- Before anything is changed, a box comes up over whatever page is open on the tablet, with what Claude wants to do and all of what it would send. What goes on the air, deletes, writes to a radio, uses the
+  camera or switches something off is asked about **every time**. Ordinary changes, such as a place put on the map, you can allow until it is out. No answer in a minute is a no.
+- It can't get at the tablet's Wi-Fi, keys and passwords, or pairing a radio, and it can't answer its own questions, stay longer, or switch on more for itself. Stopping a radio that is sending needs no asking.
+- A line over every page says that it is in, with **Stop** on it. Stopped, or with its time up, it is out at once, and the next time has a new code. The page lists what it did, and what you said to it.
+
+It can have the tablet show the page that it is looking at, too. The window and the tablet talk over your own Wi-Fi, without encryption, as with **Other devices**, and nothing is opened to the internet. What Claude
+looks at goes to Anthropic, as anything else does that you show it in a chat. A browser that was let in under **Other devices** is another matter: that can do everything that you can, so have Claude use its own window. Tropo isn't made by Anthropic.
+
 ## The tablet to itself
 
 An Android tablet can be handed over to one app. Tropo Tab then is its home screen, there from the moment it starts, with nothing
@@ -451,7 +474,7 @@ What Linux gives the Pi, and Android doesn't, has a stand-in in `app/src/main/py
 | nothing: a Pi makes no sounds of its own | the tablet's, kept out of a radio's cable (`Sfx.java`), for what is tapped (`web/sound.js`) and for what comes of it or by itself (`web/tab-sound.js`) |
 | `ffmpeg`, `c2enc`, `c2dec`, `pdftoppm` | Android's decoders and PDF pages, the filters and Codec 2 in C (`Media.java`, `cpp/tropotab.c`, `proc.py`) |
 | the camera programs | `Cam.java`, `camera.py` |
-| nothing | the door: only the app's own window, or a device with the code, gets an answer (`door.py`) |
+| nothing | the door: only the app's own window, or a device with the code, gets an answer (`door.py`); and another for Claude, with its own rules and the questions to you (`claude.py`, `web/tab-claude.js`) |
 
 The page is the Pi's too: `page.py` puts "the tablet" where it says "the Pi" and gives its colours names, `web/panel.diff` writes most of its words anew and puts the pages
 under More in three groups, and `web/tab.js` and `web/tab.css` add the tablet's own cards and [its look](#how-it-looks). To change the page's words:
@@ -581,6 +604,7 @@ python3 tests/run_here.py --firmware ../tropo      # the page, at the address it
 | `tests/test_weather.py` | the tides against LINZ's own tables, and all that is asked of NOAA, RainViewer, Rainbow Weather, NASA and the DX Info Centre, of pretend ones (`pretend_weather.py`) that answer as those do; and in `rain_try.js` how the radar's pictures are worked on |
 | `tests/test_fields.py` | the same for the wind, the sea and the algae; and the sun and the moon against an almanac. `test_page.py` goes through the Weather tab itself with all of them: the colours, the arrows and the numbers are held against the weather that was pretended |
 | `tests/test_foretell.py` | what the Kestrel by itself says of the weather: each of its judgments from readings that mean that; the air's own daily tide, a DROP carried up a hill, gaps |
+| `tests/test_claude.py` | Claude let in, with a made-up one at the door: what it can't see or do, each of its questions with a yes, a no and no answer, and that nothing that comes that way can answer for you; every request that there is has its own words for whoever is asked. `test_page.py` has the box itself, under a finger |
 | `tests/test_boards.py` | Tropo put on a T-Beam, a T-Deck, a T-Display P4 and a T3-S3: a pretend board with a flash, the first time, again, the wrong one, a cable that fails or is slow; the writing also by the ESP32-S3's and the ESP32-P4's own ROM, in Espressif's emulator |
 | `tests/test_air.py` | a T-Beam and a T-Deck by Bluetooth, in Chrome with pretend ones: paired by one press and by their codes, away and back, the cable in and out, off, forgotten; both of them paired, and the one that is about used |
 | `tests/test_tracks.py` | the tracks of a T-Deck, a T-Display P4 and a T-Beam, copied from pretend ones by cable and by Bluetooth: each with its own days, a day on the map, what is said while one is copied and once the radio has gone |

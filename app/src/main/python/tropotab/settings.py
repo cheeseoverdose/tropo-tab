@@ -33,6 +33,7 @@ FIRST = {
     "fw_keep": True,        # the newest firmware for the LilyGO radios fetched by itself and kept (boards.py), for a place without internet
     "closer": False,        # a town's photos and laser squares from close by are to come, and haven't all (closer.py)
     "card": {},             # the memory card that is the tablet's own (shelf.py): its id, its name, and which of the biggest maps are on it
+    "claude_sees": {"messages": False, "pictures": False, "screen": False},     # what Claude may see of what is private, while it is let in (claude.py)
     "radios": "auto",       # a radio's pages and settings (web/tab-unit.js): auto, while one is attached; all, always
 }
 _lock = threading.Lock()
