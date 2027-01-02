@@ -459,6 +459,10 @@ You can hold it by its edge. To Android a thumb that rests on the glass is a fin
 thumb has gone. So a finger that has kept still at the edge for half a second, or anywhere for five, counts no more once another one comes down (`Grip.java`), on any tablet; and with Tropo OS, where Android still
 hasn't turned the screen after a good second, Tropo does (`Tilt.java`).
 
+**If the screen stops answering**, press Home four times, quickly: the tablet restarts 20 seconds later, unless a finger is felt after all. The SM-T380's touch screen can stop like that under
+LineageOS 24.0 of 8 December 2026: its driver starts the chip again after one fault, and after a second it gives up until the tablet has really slept, or is started again. So each time the screen has gone off Tropo
+lets the tablet sleep for a moment, with a radio connected by Bluetooth too (`PanelService.java`). On the charger, or with a radio's cable in, it can't.
+
 This is for Android 9 and later: an older one keeps the screen, the sound and the clock to itself. **More > Tablet > Leave
 Tropo OS** undoes it. If Tropo can't start three times running, the tablet's own home screen comes back by itself.
 

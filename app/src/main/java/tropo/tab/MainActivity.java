@@ -8,6 +8,7 @@ import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.res.Configuration;
 import android.graphics.Color;
+import android.graphics.drawable.GradientDrawable;
 import android.media.AudioManager;
 import android.net.Uri;
 import android.os.Build;
@@ -137,6 +138,77 @@ public final class MainActivity extends Activity {
         });
     }
 
+    // --- A glass that feels nothing ----------------------------------------------------------------------------------------------
+    // The driver of the SM-T380's touch screen in its LineageOS gives up after the second fault, until the tablet has slept or started again (PanelService). Nothing on the page
+    // can be pressed then, nor can Restart in Android's own menu. The buttons under the screen still do: Home four times over, and the tablet starts again
+
+    private static final int TIMES = 4, WAIT_S = 20;
+    private TextView dead;
+    private int homes, homesFelt, left;
+    private long homesFrom;
+
+    /** It seems so (PanelService): what to do is said over the page, for half a minute or until a finger is felt after all */
+    static void deaf() {
+        there(a -> {
+            if (a.dead == null && a.owner) a.tell("Screen not answering?\n\nPress Home four times, quickly. The tablet then restarts.", 0);
+        });
+    }
+
+    private void tell(String what, int seconds) {
+        untell();
+        grip.say("The glass seems dead. On the screen: " + what.replaceAll("\\s+", " "));
+        dead = text(21, Color.rgb(241, 246, 244));
+        dead.setText(what);
+        dead.setPadding(dp(26), dp(22), dp(26), dp(22));
+        GradientDrawable box = new GradientDrawable();
+        box.setColor(Color.rgb(24, 34, 41));
+        box.setCornerRadius(dp(16));
+        box.setStroke(dp(2), Color.rgb(255, 167, 38));
+        dead.setBackground(box);
+        dead.setKeepScreenOn(true);
+        all.addView(dead, new FrameLayout.LayoutParams(Math.min(dp(520), all.getWidth() - dp(32)), -2, Gravity.CENTER));
+        left = seconds;
+        main.postDelayed(seconds > 0 ? count : untell, seconds > 0 ? 1000 : 30000);
+    }
+
+    private final Runnable untell = this::untell, count = this::count;
+
+    private void untell() {
+        main.removeCallbacks(untell);
+        main.removeCallbacks(count);
+        if (dead != null) all.removeView(dead);
+        dead = null;
+    }
+
+    private void count() {
+        if (--left > 0) {
+            dead.setText(restarts(left));
+            main.postDelayed(count, 1000);
+            return;
+        }
+        grip.say("Restarted by Home, pressed " + TIMES + " times");
+        main.postDelayed(() -> Controls.restart(this), 300);
+    }
+
+    private static String restarts(int s) {
+        return "Screen not answering?\n\nThe tablet restarts in " + s + (s == 1 ? " second" : " seconds") + ".\nTo stop that, touch the screen or press the power button.";
+    }
+
+    /** Home, with no finger felt since the last time: four of them within five seconds */
+    private void home4() {
+        long now = SystemClock.uptimeMillis();
+        if (now - homesFrom > 5000 || homesFelt != Grip.felt) {
+            homes = 0;
+            homesFrom = now;
+            homesFelt = Grip.felt;
+        }
+        if (++homes < TIMES || !owner) return;
+        homes = 0;
+        // (a programming cable left in the radio without power can hold it on the air)
+        if (Usb.keys(this) && !PanelService.lily()) tell("Screen not answering?\n\nUnplug the cable from the radio, then press Home four times again. The tablet restarts.", 0);
+        else tell(restarts(WAIT_S), WAIT_S);
+    }
+
     static void closeAll() {
         MainActivity a = shown.get();
         if (a != null) a.runOnUiThread(a::finishAndRemoveTask);
@@ -152,6 +224,7 @@ public final class MainActivity extends Activity {
     protected void onNewIntent(Intent i) {
         super.onNewIntent(i);
         setIntent(i);
+        if (i.hasCategory(Intent.CATEGORY_HOME)) home4();
         came(i);
         // The Home button, with Tropo in front already. (From Android's settings or the web browser it brings Tropo back as it was
         // left: it has come to the front just now then, or is about to; and from a question of Android's over it, which it closes)
@@ -353,6 +426,7 @@ public final class MainActivity extends Activity {
     @Override
     protected void onStop() {
         since = 0;
+        untell();                   // (not as it is paused: each press of Home does that for a moment)
         PanelService.seen(ViewActivity.visible());
         if (here) web.js("tropoTab.shown(false)");
         super.onStop();
@@ -395,6 +469,7 @@ public final class MainActivity extends Activity {
 
     @Override
     public boolean dispatchTouchEvent(MotionEvent e) {
+        if (dead != null) main.post(untell);
         return grip.give(e);
     }
 

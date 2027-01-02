@@ -38,6 +38,8 @@ final class Grip {
 
     private static final int EDGE_MM = 5, STILL_MM = 2;             // so near the edge; and so far it may roll without having moved
     private static final long SOON_MS = 500, LATE_MS = 5000;        // it rests after so long at the edge, and elsewhere
+    /** How many fingers have come down on Tropo's windows, one after another */
+    static volatile int felt;
     private static final long MOST = 64 << 10;                      // of what is written down
 
     private final Activity a;
@@ -80,6 +82,7 @@ final class Grip {
         int i = e.getActionIndex(), id = e.getPointerId(i);
         switch (e.getActionMasked()) {
             case MotionEvent.ACTION_DOWN:
+                felt++;
                 on.clear();
                 rest.clear();
                 put(e, i);
@@ -188,7 +191,10 @@ final class Grip {
     }
 
     void say(String what) {
-        Context c = a.getApplicationContext();
+        say(a.getApplicationContext(), what);
+    }
+
+    static void say(Context c, String what) {
         String line = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.ENGLISH).format(new Date()) + "  " + what + "\n";
         new Thread(() -> write(c, line), "touch").start();
     }

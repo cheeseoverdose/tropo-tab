@@ -109,6 +109,7 @@ has changed. Stopped, it goes on from where it was when it is started again.
 
 - **Home** brings Tropo back from whatever it opened. **Back** goes back within it. The **power button** held has Restart and Power
   off; so has More > Tablet.
+- **If the screen stops answering**, press Home four times, quickly: the tablet restarts. Should even that do nothing, hold Power and Volume Down for ten seconds. Unplug a radio's cable first.
 - **Files** saved are in Downloads. Plugged into a computer the tablet shows them there (its USB is set to file transfer).
 - **Android's own settings** are at the end of More > Tablet, for what has no page in Tropo: a hidden Wi-Fi, a hotspot, a limit to charging.
 - **Tropo's updates**: More > Tablet > Updates.

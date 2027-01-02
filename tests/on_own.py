@@ -780,6 +780,43 @@ def turned(d, all_=True):
     assert not dead, dead
 
 
+def numb(d):
+    """A glass that feels nothing, as the real one did once its driver had given up: what to do is said after the power button, twice, with no finger in between; and Home four
+    times over starts the tablet again, unless a finger comes after all"""
+    lines = lambda: d.ask("/api/tab/touch")["lines"]                                                                                        # noqa: E731
+    boot = lambda: sh("cat /proc/sys/kernel/random/boot_id").strip()                                                                        # noqa: E731
+    was, n = boot(), len(lines())
+    sh("input keyevent 224; sleep 1; input tap 400 20; sleep 1; input keyevent 26; sleep 2; input keyevent 224; sleep 4; input keyevent 26; sleep 2; input keyevent 224")
+    said = d.until(lambda: lines()[n:], lambda l: any("Press Home four times" in x for x in l), 15, "what to do, on the screen")
+    print("   " + "\n   ".join(said), flush=True)
+    time.sleep(1)
+    d.shot("numb-1")
+    sh("input tap 400 640")
+    n = len(lines())
+    sh("input keyevent 3 3 3 3")
+    d.until(lambda: lines()[n:], lambda l: any("restarts in 20 seconds" in x for x in l), 15, "that it restarts")
+    time.sleep(2)
+    d.shot("numb-2")
+    sh("input tap 400 640")                                     # a finger after all
+    time.sleep(24)
+    assert boot() == was and not any("Restarted by Home" in x for x in lines()[n:]), lines()[n:]
+    step("Home four times over, and a finger after all: nothing came of it")
+    sh("input keyevent 3 3 3 3")
+    t = time.monotonic()
+    while True:
+        assert time.monotonic() < t + 90, "it didn't restart: %s" % lines()[n:]
+        time.sleep(1)
+        if (sh("cat /proc/sys/kernel/random/boot_id", check=False).strip() or "gone") != was:
+            break
+    took = time.monotonic() - t
+    subprocess.run(["adb", "wait-for-device"], timeout=300)
+    booted()
+    again(d)
+    d.until(held, bool, 120, "the tablet its own again")
+    assert any("Restarted by Home" in x for x in lines()), lines()[-5:]
+    step("... and without one: off after %.0f s, and Tropo is there again" % took)
+
+
 def page(d, radio=None):
     """The window's page, with the tablet its own"""
     time.sleep(4)
@@ -967,6 +1004,7 @@ def main():
             return
         if a.turn:
             turned(d, a.turn == "only")
+            numb(d)
         if a.turn == "only":
             return
         time.sleep(5)

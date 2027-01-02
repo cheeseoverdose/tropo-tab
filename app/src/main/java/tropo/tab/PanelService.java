@@ -19,6 +19,7 @@ import android.os.IBinder;
 import android.os.Looper;
 import android.os.PowerManager;
 import android.os.SystemClock;
+import android.provider.Settings;
 import android.util.Log;
 
 import com.chaquo.python.PyException;
@@ -41,6 +42,10 @@ public final class PanelService extends Service {
      *  that is paired by Bluetooth, and away: whether it is back. One that has just gone is looked for so long before the tablet sleeps */
     private static final String WAKE = "tropo.tab.WAKE";
     private static final long READING_MS = 10 * 60000L, AWAKE_MS = 40000L, BACK_MS = 3 * 60000L;
+    /** The driver of the SM-T380's touch screen in its LineageOS starts the chip again after a fault once, and then no more until the tablet has really slept: touch is dead till
+     *  then (2 January 2027). So for so long after its screen has gone off the tablet may sleep, although a radio is connected by Bluetooth, which wakes it with what it sends */
+    private static final long NAP_MS = 12000L;
+    private static final String NAPPED = "tropo.tab.NAPPED";
 
     /** Where the panel is ("http://127.0.0.1:8088"), once it answers; what the page needs to be let in; how the start goes */
     static volatile String address, pass;
@@ -53,6 +58,7 @@ public final class PanelService extends Service {
     static volatile boolean visible;
     private static volatile boolean busy, stay, lily, drop, air;
     private static volatile String line = "";
+    private static volatile long hid;               // when the page was last on the screen
 
     private final Handler main = new Handler(Looper.getMainLooper());
     private static volatile PanelService it;
@@ -60,8 +66,11 @@ public final class PanelService extends Service {
     private PendingIntent alarm;                    // set for the next reading, with the screen off
     private WifiManager.WifiLock wifi;
     private WifiManager.MulticastLock everybody;    // with it Android lets in what is sent to everybody on the Wi-Fi (Tropo Chat)
-    private long idleFrom, airAt;
+    private long idleFrom, airAt, napTo;
     private boolean warned;
+    private long lit, dark, asleep;                 // when the screen came on and went off; how long the tablet had slept by then, since it was started
+    private int fingers;                            // felt by then
+    private boolean dead;                           // ... and not one all the while the screen was on last
 
     static void start(Context c) {
         Intent i = new Intent(c, PanelService.class);
@@ -74,8 +83,13 @@ public final class PanelService extends Service {
         return on;
     }
 
+    static boolean lily() {
+        return lily;
+    }
+
     /** The page has come on the screen, or gone from it */
     static void seen(boolean yes) {
+        if (visible && !yes) hid = SystemClock.elapsedRealtime();
         visible = yes;
         PanelService s = it;
         if (s != null) s.main.postDelayed(s.now, yes ? 0 : 3000);
@@ -135,6 +149,9 @@ public final class PanelService extends Service {
         f.addAction(Intent.ACTION_BATTERY_CHANGED);
         f.addAction(Usb.ALLOWED);
         f.addAction(WAKE);
+        f.addAction(NAPPED);
+        f.addAction(Intent.ACTION_SCREEN_OFF);
+        f.addAction(Intent.ACTION_SCREEN_ON);
         // (From Android 14 on an app has to say whether other apps may send it these: only Android itself, and this app)
         if (Build.VERSION.SDK_INT >= 33) registerReceiver(news, f, Context.RECEIVER_NOT_EXPORTED);
         else registerReceiver(news, f);
@@ -205,6 +222,9 @@ public final class PanelService extends Service {
         @Override
         public void onReceive(Context c, Intent i) {
             String a = i.getAction();
+            if (Intent.ACTION_SCREEN_OFF.equals(a)) dark();
+            if (Intent.ACTION_SCREEN_ON.equals(a)) light();
+            if (NAPPED.equals(a)) settle();             // (now: in a moment it may sleep again)
             if (WAKE.equals(a)) {
                 alarm = null;
                 reading.acquire(AWAKE_MS);
@@ -214,6 +234,34 @@ public final class PanelService extends Service {
             else battery();
         }
     };
+
+    /** How long the tablet has really slept since it was started, its processor too */
+    private static long asleep() {
+        return SystemClock.elapsedRealtime() - SystemClock.uptimeMillis();
+    }
+
+    private void dark() {
+        long now = SystemClock.elapsedRealtime(), most = Settings.System.getInt(getContentResolver(), Settings.System.SCREEN_OFF_TIMEOUT, 30000);
+        // (by the power button, that is, and not by itself; and with the page in front)
+        dead = lit != 0 && now - lit > 3000 && now - lit < most - 1500 && Grip.felt == fingers && (visible || now - hid < 3000);
+        dark = now;
+        asleep = asleep();
+        if (Usb.any(this) || busy) return;              // (a cable keeps it awake by itself)
+        napTo = now + NAP_MS;
+        AlarmManager m = (AlarmManager) getSystemService(ALARM_SERVICE);
+        if (m != null) m.setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, napTo,
+                PendingIntent.getBroadcast(this, 3, new Intent(NAPPED).setPackage(getPackageName()), PendingIntent.FLAG_IMMUTABLE));
+    }
+
+    private void light() {
+        lit = SystemClock.elapsedRealtime();
+        napTo = 0;
+        fingers = Grip.felt;
+        if (dark == 0) return;
+        long off = lit - dark, slept = asleep() - asleep;
+        if (dead || off > 60000) Grip.say(this, "Screen on after " + off / 1000 + " s, asleep for " + slept / 1000 + " of them" + (dead ? ". No finger was felt before that" : ""));
+        if (dead && off < 60000 && slept < 300) MainActivity.deaf();
+    }
 
     private final Runnable now = this::settle;
 
@@ -230,7 +278,7 @@ public final class PanelService extends Service {
     private void settle() {
         if (air) airAt = SystemClock.elapsedRealtime();
         boolean cable = Usb.any(this) || airAt != 0 && SystemClock.elapsedRealtime() - airAt < BACK_MS;
-        if (cable || busy) awake.acquire(10 * 60000L);
+        if (Usb.any(this) || busy || cable && SystemClock.elapsedRealtime() >= napTo) awake.acquire(10 * 60000L);
         else awake.release();
         if (wifi != null) {
             if (busy || stay) wifi.acquire();

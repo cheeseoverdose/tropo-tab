@@ -202,7 +202,7 @@
         for (const b of document.querySelectorAll(".brand b")) txt(b, has && os ? "Tropo OS" : "Tropo Tab");
         look(true);
       }
-      hid($("op-off"), !os); txt($("op-note"), os ? "" : "To switch it off, hold the power button.");
+      hid($("op-off"), !os); txt($("op-note"), (os ? "" : "To switch it off, hold the power button. ") + "If the screen ever stops answering, press Home four times, quickly: the tablet restarts.");
       hid($("ob-os"), !os); if (os) { txt($("ob-ver"), os.version || "–"); txt($("ob-base"), os.base ? "LineageOS " + os.base.replace(/-UNOFFICIAL.*/, "") : "–"); }
       txt($("ob-note"), has ? "" :
         "The tablet restarts into Tropo OS.");
