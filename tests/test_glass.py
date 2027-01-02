@@ -176,13 +176,14 @@ class Glass(unittest.TestCase):
         self.assertRegex(self.once(), r"\(screen off\), try \d; 3 times$")
 
     def test_faults_without_end(self):
-        """Each time a little later: 1 s, 2, 4, 8 ..."""
+        """Each time a little later: after 1 s, 2, 4, 5, 5 ..."""
         self.faults = 99
         t = time.monotonic()
         self.log(STOPPED)
         self.watch()
-        self.until(lambda: self.times() == 4)
-        self.assertGreater(time.monotonic() - t, 1 + 2 + 4 + 8)
+        self.until(lambda: self.times() == 5, 40)
+        self.assertGreater(time.monotonic() - t, 1 + 2 + 4 + 5 + 5)
+        self.assertLess(time.monotonic() - t, 1 + 2 + 4 + 5 + 5 + 12)
 
     def test_a_fault_while_the_screen_goes_off(self):
         """Somebody else is at it: that is enough, and the next fault is seen all the same"""

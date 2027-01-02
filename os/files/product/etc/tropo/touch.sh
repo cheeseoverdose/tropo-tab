@@ -61,9 +61,9 @@ while :; do
 		while read -r line; do
 			case "$line" in *"tropo_touch: "*) [ "${line##*tropo_touch: }" = "$skip" ] && skip=; continue ;; esac
 			[ -n "$skip" ] && continue
-			now				# After a second; where it goes on so, twice as long each time, up to a minute
-			if [ $((s - last)) -lt 60 ]; then wait=$((wait * 2)); else wait=1; fi
-			[ $wait -gt 60 ] && wait=60
+			now				# After a second; where it goes on so (a charger that disturbs it, say), after 2, 4, and then 5
+			if [ $((s - last)) -lt 15 ]; then wait=$((wait * 2)); else wait=1; fi
+			[ $wait -gt 5 ] && wait=5
 			n=$((n + 1)) m=fault-$s-$n
 			setprop $SAYS.faults "$n, the last at $(date +%T) (${line##*: })"	# (the driver's number for it, -5 mostly)
 			sleep $wait
