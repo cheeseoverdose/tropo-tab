@@ -497,7 +497,7 @@ def network():
     return {"online": g.get("online", False), "free": g.get("free", True), "wifi": None, "gateway": g.get("gateway")}
 
 
-# Its own satellite receiver: "gps": {"has", "may", "on", "seen", "used", "fix": {"lat", ...}}. On for as long as it is asked for
+# Its own satellite receiver: "gps": {"has", "may", "on", "seen", "used", "fix": {"lat", ...}, "stars", "mode", ...}. On for as long as it is asked for
 _gps = {"until": 0.0, "began": None}
 
 
@@ -516,6 +516,7 @@ def gps_state():
          "used": g.get("used", 0) if on else 0, "chip": None, "fix": None}
     if on and g.get("fix"):
         s.update(fix=dict({"alt": None, "time": int(time.time()), "kmh": 0.0, "course": None, "acc": 5.0, "hdop": 0.9}, **g["fix"]), age_ms=200)
+    s.update({k: g[k] for k in ("stars", "mode", "vdop", "pdop", "first_s", "held_s") if on and k in g})
     return s
 
 

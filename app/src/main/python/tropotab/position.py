@@ -63,11 +63,52 @@ def _n(v):
         return None
 
 
+class Stars:
+    """The satellites that a stream of sentences tells of (GSV), and those that the fix comes from (GSA), as the radios tell theirs
+    (radio_gps in tropo_pi.py): [[its system's letter, its number, how high it stands, where (-1: not known), how strong, in the fix]]"""
+    SYSTEMS = {"GP": "G", "GL": "R", "GA": "E", "GB": "C", "BD": "C", "GQ": "J", "QZ": "J"}
+    KEEP_S = 6.0
+
+    def __init__(self):
+        self.seen, self.used, self.mode, self.pdop, self.vdop, self.mode_at = {}, {}, 0, None, None, -1e9
+
+    @staticmethod
+    def _which(system, n):
+        """One satellite by its own number: the sentences have some systems' after each other's"""
+        for lo, hi, k, less in ((65, 96, "R", 64), (120, 158, "S", 0), (193, 200, "J", 192), (201, 263, "C", 200), (301, 336, "E", 300), (401, 463, "C", 400)):
+            if lo <= n <= hi:
+                return k, n - less
+        return ("S", n + 87) if system in ("G", None) and 33 <= n <= 64 else (system or "G", n)
+
+    def take(self, f, now):
+        who, what = f[0][:2], f[0][2:]
+        if what == "GSV":
+            left = f[4:]
+            for i in range(0, len(left) - 3, 4):
+                if left[i]:
+                    k, snr = self._which(self.SYSTEMS.get(who), int(left[i])), int(_n(left[i + 3]) or 0)
+                    was = self.seen.get(k)
+                    if was and now - was[3] < 0.7:          # (the same one on its second frequency)
+                        snr = max(snr, was[2])
+                    up, to = _n(left[i + 1]), _n(left[i + 2])
+                    self.seen[k] = (-1 if up is None or to is None or up < 0 else int(up), -1 if up is None or to is None or up < 0 else int(to) % 360, snr, now)
+        elif what == "GSA" and len(f) > 17:
+            self.mode, self.pdop, self.vdop, self.mode_at = int(f[2] or 1), _n(f[15]), _n(f[17]), now
+            system = {"1": "G", "2": "R", "3": "E", "4": "C", "5": "J"}.get(f[18] if len(f) > 18 else "") or self.SYSTEMS.get(who)
+            self.used.update({self._which(system, int(n)): now for n in f[3:15] if n})
+
+    def all(self, now):
+        self.seen = {k: v for k, v in self.seen.items() if now - v[3] < self.KEEP_S}
+        self.used = {k: t for k, t in self.used.items() if now - t < 3}
+        return [[k, n, v[0], v[1], v[2], int((k, n) in self.used)] for (k, n), v in sorted(self.seen.items(), key=lambda a: ("GRECJS".index(a[0][0]), a[0][1]))]
+
+
 class Nmea:
-    """What a stream of sentences says: .fix, as the radio's is, and when it came"""
+    """What a stream of sentences says: .fix, as the radio's is, and when it came; and .stars"""
 
     def __init__(self):
         self.fix, self.at, self.sats, self.said = None, -1e9, None, -1e9
+        self.stars = Stars()
         self._gga = (-1e9, {})
         self._left = b""
 
@@ -86,6 +127,8 @@ class Nmea:
     def _take(self, f):
         now = time.monotonic()
         what = f[0][2:]
+        if what in ("GSV", "GSA"):
+            return self.stars.take(f, now)
         if what not in ("RMC", "GGA"):
             return
         self.said = now
@@ -244,7 +287,8 @@ class Position:
         self.phone = phone or Phone()
         self.lock = threading.Lock()
         self.looked = -1e9                      # when the page last asked how things are
-        self.own, self.own_at, self.own_state = None, -1e9, {}
+        self.own, self.own_at, self.own_state, self.own_sky = None, -1e9, {}, {}
+        self.watched = -1e9                     # when the GPS status page last looked at the tablet's own
         self.track, self.kept, self.point = [], time.monotonic(), None
         self.still, self.still_of, self.still_at = None, None, None     # whether it goes anywhere, by whose fixes, and the last one's time
         self.fixed = -1e9                       # when there was a fix for the track last
@@ -304,12 +348,16 @@ class Position:
             return False
         return settings.get("track") or time.monotonic() - self.looked < LOOKED_S
 
+    def _stared(self):
+        return time.monotonic() - self.watched < LOOKED_S
+
     def step(self):
         self.phone.set(settings.get("phone"))
-        if self._wanted():
+        if self._wanted() or self._stared():
             droid.gps_want(WANT_MS)
         s = droid.gps_state()
         f = s.pop("fix", None)
+        self.own_sky = {k: s.pop(k, None) for k in ("stars", "mode", "vdop", "pdop", "first_s", "held_s")}
         self.own_state = s
         if f and s.get("age_ms", 1e9) < LIVE_S * 1000:
             self.own = {"lat": round(f["lat"], 7), "lon": round(f["lon"], 7), "alt": f.get("alt"), "time": f["time"], "speed_kmh": f.get("kmh"),
@@ -361,6 +409,76 @@ class Position:
     def busy(self):
         """A track being kept: the tablet isn't to sleep"""
         return bool(settings.get("track"))
+
+    # --- For the GPS status page (radio_gps and gps_receivers in tropo_pi.py say what is in each) ---
+
+    PLACE = ("lat", "lon", "alt", "speed_kmh", "course", "time")
+
+    @staticmethod
+    def _waits(heard):
+        """What one that has no fix yet waits for, as the radios say it"""
+        return ("It hears no satellites. It needs open sky above it." if not heard else "It takes 4 satellites or more. Give it more of the sky." if heard < 4 else
+                "It hears enough. Hold it still in the open: the first fix takes a minute or two.")
+
+    def _tablets(self):
+        s, k = self.own_state, self.own_sky
+        if not s.get("has"):
+            return None
+        live, stars, heard, used = self.tablet(), k.get("stars") or [], s.get("seen") or 0, s.get("used") or 0
+        r = {"who": "tablet", "title": "This tablet", "fix": live, "used": used, "heard": heard, "stars": stars, "why": "", "sky": True}
+        if not s.get("may", True):
+            r.update(fix=False, word="Not allowed", why="Tropo needs your permission to use the tablet's GPS.", button=["Allow it", "allow"])
+        elif not s.get("on", True):
+            r.update(fix=False, word="Switched off", why="Location is switched off on the tablet.", button=["Switch it on", "location"])
+        elif live:
+            r.update(word={3: "3D fix", 2: "2D fix"}.get(k.get("mode"), "Fix"), where={a: self.own.get(a) for a in self.PLACE}, corrected=any(x[0] == "S" and x[5] for x in stars),
+                     **({"off_m": self.own["acc"], "off_own": True} if self.own.get("acc") else {}), **({"hdop": self.own["hdop"]} if self.own.get("hdop") else {}))
+            r.update({a: k[a] for a in ("vdop", "pdop", "held_s") if k.get(a) is not None and (a == "held_s" or self.own.get("hdop"))})
+        elif not s.get("running"):
+            r.update(word="Resting", why="It comes on while it is needed, or looked at here.")
+        else:
+            m = (s.get("ran_s") or 0) // 60
+            r.update(word="Looking", why=self._waits(heard) if heard or m < 4 else "No satellites in %d minutes. If it is the same outside, this tablet has no GPS." % m)
+        if s.get("running"):
+            r.update({"ran_s": s.get("ran_s") or 0}, **({"first_s": k["first_s"]} if k.get("first_s") is not None else {}))
+        if s.get("chip"):
+            r["name"] = s["chip"]
+        if not live and self.own:
+            r["last"] = dict({a: self.own.get(a) for a in self.PLACE}, age=round(time.monotonic() - self.own_at))
+        return r
+
+    def _phones(self):
+        ph, now = self.phone, time.monotonic()
+        if not settings.get("phone"):
+            return None
+        n, live = ph.nmea, ph.live
+        f, stars = n.fix or {}, n.stars.all(now)
+        heard = sum(x[4] > 0 for x in stars)
+        r = {"who": "phone", "title": "A phone", "fix": live, "used": (f.get("sats") if live else n.sats) or 0, "stars": stars, "why": "", "sky": True,
+             "nostars": "The phone doesn't say which satellites it has." if live else "No satellites yet."}
+        if stars:
+            r["heard"] = heard
+        if live:
+            dims = {3: "3D fix", 2: "2D fix"}.get(n.stars.mode if now - n.stars.mode_at < 3 else 0, "Fix")
+            r.update(word=dims, where={a: f.get(a) for a in self.PLACE}, **({"hdop": f["hdop"], "off_m": round(f["hdop"] * 4), "off_own": False} if f.get("hdop") else {}))
+        else:
+            r.update(word="Looking" if now - n.said < LIVE_S else "Waiting", why=ph.why or ("It has no position yet." if now - n.said < LIVE_S else "Nothing comes from the phone. GPS > Your position says how to set it up."))
+            if f:
+                r["last"] = dict({a: f.get(a) for a in self.PLACE}, age=round(now - n.at))
+        if ph.who:
+            r["more"] = [["From", ph.who]]
+        return r
+
+    def receivers(self, who=""):
+        """tropo_pi.gps_receivers: every GPS that can be looked at from here. The tablet's own is on while it is the one that is looked at"""
+        import tropo_pi
+        every = {"radio": tropo_pi.radio_gps(self.radio_says()), "tablet": self._tablets(), "phone": self._phones()}
+        p = self.now()
+        uses = p["from"] if p else "radio" if self.radio() else None
+        out = [dict(every[k], uses=k == uses) for k in ORDER.get(settings.get("position"), ORDER["radio"]) if every[k]]
+        if who == "tablet" or not who and out and (next((r for r in out if r["uses"]), None) or out[0])["who"] == "tablet":
+            self.watched = time.monotonic()
+        return out
 
     # --- For its card on the page ---
 

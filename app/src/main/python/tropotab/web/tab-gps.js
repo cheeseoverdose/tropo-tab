@@ -90,6 +90,8 @@
   const summed = window.drawSum;
   window.drawSum = j => { summed(j); const from = ((j.bridge || {}).gps || {}).from; if (from) txt($("u-gps"), from === "tablet" ? "Position from this tablet" : "Position from a phone"); };
 
+  // The GPS status page's button, where the tablet's own can't be used yet (position.py)
+  window.gnAct = what => { if (APP) what === "allow" ? APP.allow("location") : APP.settings("location"); };
   const went = window.go;
   window.go = (id, quiet) => { went(id, quiet); look(); };
   document.addEventListener("visibilitychange", look);

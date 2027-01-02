@@ -240,6 +240,68 @@ class TestPosition(unittest.TestCase):
         self.assertEqual(self.at(), ("tablet", -36.8))
         self.assertEqual(self.given["info"]["fix"]["lat"], -36.9)   # what the bridge says is left as it is
 
+    STARS = [["G", 2, 62, 48, 44, 1], ["G", 5, 18, 210, 33, 1], ["R", 1, 40, 120, 38, 1], ["E", 3, 48, 75, 42, 1], ["E", 25, -1, -1, 21, 0], ["S", 122, 29, 342, 37, 1]]
+
+    def see(self, who=""):
+        """The GPS status page, as it asks: {who: what is said of it}, and which is first"""
+        r = self.p.receivers(who)
+        self.p.step()
+        r = self.p.receivers(who)
+        return {x["who"]: x for x in r}, [x["who"] for x in r]
+
+    def test_the_status_page(self):
+        self.tell(**dict(self.OWN, stars=self.STARS, mode=3, vdop=1.1, pdop=1.4, first_s=34, held_s=61, chip="Broadcom"))
+        r, who = self.see("none")
+        self.assertEqual((who, r["tablet"]["word"], r["tablet"]["fix"], self.p.view()["tablet"]["running"]), (["tablet"], "Resting", False, False))  # (the row on the GPS page: it isn't put on for that)
+        r, who = self.see()
+        t = r["tablet"]
+        self.assertEqual((t["fix"], t["word"], t["used"], t["heard"], t["off_m"], t["off_own"], t["hdop"], t["vdop"], t["corrected"], t["first_s"], t["held_s"], t["uses"]),
+                         (True, "3D fix", 9, 12, 4.0, True, 0.9, 1.1, True, 34, 61, True))
+        self.assertEqual((t["stars"], t["where"]["lat"], t["where"]["speed_kmh"]), (self.STARS, -36.8, 3.2))
+        self.assertNotIn("stars", self.p.view()["tablet"])          # (the card on the GPS page, each second and a half, has no need of them)
+        # With a radio that has a position: both are there, its own first and in use; the tablet's comes on only while it is the one that is looked at
+        self.radio()
+        self.given["radio"] = {"id": "x", "board": "T-DECK", "lily": True, "sky": False}
+        self.p.watched, self.p.own = -1e9, None
+        import fake_tablet
+        fake_tablet._gps.update(until=0.0)
+        r, who = self.see()
+        self.assertEqual((who, r["radio"]["uses"], r["tablet"]["uses"], r["radio"]["word"], r["tablet"]["word"]), (["radio", "tablet"], True, False, "Fix", "Resting"))
+        self.assertFalse(r["radio"]["sky"])
+        r, who = self.see("tablet")
+        self.assertEqual((who, r["tablet"]["word"], r["tablet"]["uses"]), (["radio", "tablet"], "3D fix", False))
+
+    def test_the_status_page_without_a_fix(self):
+        for gps, word, why in (({"may": False}, "Not allowed", "permission"), ({"may": True, "on": False}, "Switched off", "Location"), ({"on": True}, "Looking", "no satellites"),
+                               ({"seen": 2}, "Looking", "takes 4"), ({"seen": 7}, "Looking", "hears enough"), ({"seen": 0, "ran_s": 400}, "Looking", "No satellites in 6 minutes")):
+            self.tell(**gps)
+            r, _ = self.see()
+            self.assertEqual((r["tablet"]["fix"], r["tablet"]["word"]), (False, word), gps)
+            self.assertIn(why, r["tablet"]["why"])
+            self.assertEqual("button" in r["tablet"], word in ("Not allowed", "Switched off"))
+        self.tell(has=False)
+        self.assertEqual(self.see(), ({}, []))                      # no GPS at all: no page
+
+    def test_the_status_page_of_a_phone(self):
+        settings.put(phone=True)
+        r, who = self.see()
+        self.assertEqual((who, r["phone"]["word"]), (["tablet", "phone"], "Waiting"))
+        ph = self.p.phone
+        ph.nmea.feed(GGA + RMC)
+        r, _ = self.see("phone")
+        self.assertEqual((r["phone"]["word"], r["phone"]["stars"], r["phone"]["off_own"]), ("Fix", [], False))
+        for body in ("GPGSV,2,1,05,02,62,048,44,05,18,210,33,13,45,160,,40,29,342,37,1", "GPGSV,2,2,05,30,,,24,1", "GPGSV,1,1,01,02,62,048,47,8", "GLGSV,1,1,02,65,40,120,38,66,66,020,,1",
+                     "GBGSV,1,1,01,34,75,200,46,1", "GNGSA,A,3,02,05,,,,,,,,,,,1.4,0.9,1.1,1", "GNGSA,A,3,65,,,,,,,,,,,,1.4,0.9,1.1,2", "GNGSA,A,3,34,,,,,,,,,,,,1.4,0.9,1.1,4"):
+            ph.nmea.feed(said(body))
+        r, _ = self.see("phone")
+        self.assertEqual(r["phone"]["stars"], [["G", 2, 62, 48, 47, 1], ["G", 5, 18, 210, 33, 1], ["G", 13, 45, 160, 0, 0], ["G", 30, -1, -1, 24, 0], ["R", 1, 40, 120, 38, 1], ["R", 2, 66, 20, 0, 0],
+                                               ["C", 34, 75, 200, 46, 1], ["S", 127, 29, 342, 37, 0]])
+        self.assertEqual((r["phone"]["word"], r["phone"]["heard"]), ("3D fix", 6))
+        # (and rubbish in them is left alone)
+        for body in ("GPGSV,x,1,05,02,62,048,44", "GPGSV,1,1,01,ab,62,048,44", "GPGSA,A,,,", "GPGSV", "GNGSA,A,9,x,,,,,,,,,,,,,,"):
+            ph.nmea.feed(said(body))
+        self.assertEqual(len(self.see("phone")[0]["phone"]["stars"]), 8)
+
     def test_a_tablet_without_one(self):
         self.tell(has=False)
         self.p.looked = time.monotonic()

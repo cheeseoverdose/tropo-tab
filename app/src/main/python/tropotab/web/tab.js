@@ -197,7 +197,7 @@
     // 3D map, which says so itself (web/sea3d-light.js). Else only for what that would spoil: a star fix, which goes on for minutes, a film of the screen, something being written
     // to a radio or a board; and while a radio is connected, for who wants that
     const held = !!(T && T.set.lit) && ["connected", "copying", "up to date"].includes((S.bridge.gps || {}).state), film = window.tropoTab.filming;
-    const lit_ = cur === "s-gps" || held || !!t.working || !!(window.tropoStar && window.tropoStar.busy) || !!(film && film());
+    const lit_ = cur === "s-gps" || cur === "s-gpsnow" || held || !!t.working || !!(window.tropoStar && window.tropoStar.busy) || !!(film && film());
     if (APP && lit_ !== lit) { lit = lit_; APP.keepOn(lit_); }
   };
 

@@ -158,6 +158,7 @@ class Panel:
         # Where you are, when the radio doesn't say: put in where all of the Pi's programs look for the radio's
         self.position = position.Position(tp.bridge_status, tp.gps_db)
         tp.bridge_status = radio_panel.bridge_status = self.position.status
+        tp.gps_receivers = self.position.receivers
         # The biggest maps: in the tablet, or on a memory card of its own. Whoever loads one, it goes where the tablet keeps it; and the aerial photos come as close
         # in as there is room for
         import sea3d_store

@@ -203,6 +203,11 @@ If more than one has a position the radio's goes first; the same card changes th
 the GPS page. That is off unless you switch it on, as a radio keeps a track of its own and both would be in the same day.
 None of this leaves the tablet, but for what you send by radio yourself.
 
+**GPS > GPS status**, under the map, says how a GPS is doing, each second while it is open: whether it has a fix, how far off that may be, what it waits for
+while it has none; where each satellite is in the sky, how strong it is, and which of them your position comes from. A tap on one says which it is. It has the
+tablet's own GPS, the connected radio's and a phone's, each on a button of its own where there is more than one. A radio of LilyGO's needs its firmware from
+2 January 2027 or later for the satellites. A DM-32UV shows them on its own screen: on its map, Menu > Satellites. Without any GPS the line isn't there.
+
 The track that a T-Beam, a T-Deck, a T-Display P4 or the DM-32UV has recorded comes over by itself whenever it is connected, by its cable or by Bluetooth: the first time all of
 it, then what is new. **GPS > Tracks from your radios** has each of them with its days, how long ago it was copied and whether it is recording now; a tap on a day shows it on the
 map, and *Get them now* asks at once. A day can be saved as GPX, and it stays on the tablet when the radio has gone.

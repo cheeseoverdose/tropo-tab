@@ -58,6 +58,7 @@ SAYS = {
         ('"Now: for an iPad, by touch." : "Now: for a phone."', '"Now: side by side, by touch." : "Now: one thing at a time."'),
         ("<small>phone, iPad</small>", "<small>a finger</small>"),
         ("Upload failed: is the phone still on the Pi's Wi-Fi?", "That didn't upload: try again"),
+        ("To see its satellites here, update its firmware (More > Firmware).", "To see its satellites here, update it (More > LilyGO firmware)."),
         ("It didn't go to the Pi: is the phone still on its Wi-Fi?", "It didn't go through: try again"),
         ('"It didn\'t go to the Pi"', '"It didn\'t go through"'),
         ("No answer from the Pi…", "No answer…"),

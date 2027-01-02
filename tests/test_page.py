@@ -1895,6 +1895,60 @@ class TestPage(Pages):
         self.until(pg, "document.getElementById('toast').textContent.startsWith('Type an address like')", 5)
         self.assertEqual([b for b in bad if "400" not in b], [])
 
+    def test_gps_status(self):
+        """The GPS status page: no line to it with no GPS; the tablet's own, as it waits, hears and has a fix; a satellite tapped; the screen stays on for it; and a radio's GPS
+        beside it, which goes first while the position comes from it"""
+        import fake_lily
+        own = {"has": True, "seen": 2, "ran_s": 60, "stars": [["G", 7, 71, 300, 31, 0], ["G", 30, -1, -1, 24, 0]]}
+        h = self.tablet(gps={"has": False})
+        pg, bad = self.page(h, "/")
+        self.until(pg, "typeof tropoTab !== 'undefined' && !!S")
+        pg.evaluate("window.lit = null; TropoTab.keepOn = on => { lit = on; }")
+        pg.locator("nav button[data-s=s-gps]").tap()
+        pg.wait_for_timeout(2500)
+        self.assertTrue(pg.evaluate("$('g-nowrow').hidden"))
+        h.given(gps={"has": True, "may": False})
+        self.until(pg, "!$('g-nowrow').hidden && $('g-nowv').textContent === 'Not allowed'", 15)
+        pg.locator("#g-nowrow").tap()
+        self.until(pg, "$('gn-do').textContent === 'Allow it' && $('gn-stars').hidden && $('gn-nostars').hidden", 10)
+        pg.locator("#gn-do").tap()
+        self.assertIn("allow", pg.evaluate("asked"))
+        h.given(gps=own)
+        self.until(pg, "$('gn-word').textContent === 'Looking' && /takes 4 satellites/.test($('gn-why').textContent) && lit === true", 15)
+        self.assertEqual(pg.evaluate("[document.querySelectorAll('#gn-sky g[data-k]').length, document.querySelectorAll('#gn-bars button').length, $('gn-who').hidden]"), [1, 2, True])
+        h.given(gps={"has": True, "seen": 28, "used": 20, "mode": 3, "vdop": 1.3, "pdop": 1.6, "first_s": 38, "held_s": 412, "stars": fake_lily.STARS,
+                     "fix": {"lat": -36.7712, "lon": 175.9021, "alt": 3, "kmh": 22.4, "course": 48, "acc": 4.2}})
+        self.until(pg, "$('gn-word').textContent === '3D fix' && $('gn-off').textContent === 'within 4.2 m'", 15)
+        said = lambda: pg.evaluate("Object.fromEntries([...$('gn-kv').children].reduce((a, e, i) => (i % 2 ? a[a.length - 1].push(e.textContent) : a.push([e.textContent]), a), []))")     # noqa: E731
+        s = said()
+        self.assertEqual((s["Position"], s["NZTM"], s["Speed"], s["Satellites"], s["SouthPAN"], s["First fix"], s["Dilution"]),
+                         ("-36.77120, 175.90210", "1 859 021 E  5 926 580 N", "22 km/h, NE (48°)", "28 heard, 20 used", "Not in use", "took 38 s, kept for 6 min", "HDOP 0.9, VDOP 1.3: good"))
+        self.assertEqual(pg.evaluate("[$('gn-sky').querySelectorAll('.used').length, $('gn-sky').querySelectorAll('.heard').length, $('gn-sky').querySelectorAll('.deaf').length]"), [20, 7, 1])
+        pg.locator("#gn-bars button[data-k=E5]").tap()
+        self.until(pg, "$('gn-one').textContent === 'Galileo 5: 70° up in the SE, signal 45 (strong), in use' && !!$('gn-sky').querySelector('g[data-k=E5] .pick')", 5)
+        pg.locator("#gn-sky g[data-k=S122]").tap()
+        self.until(pg, "$('gn-one').textContent === 'SouthPAN 122: 29° up in the NNW, signal 37 (fair)'", 5)
+        if os.environ.get("KEEP"):
+            pg.screenshot(path=os.path.join(os.environ["KEEP"], "gps-status.png"), full_page=True)
+        self.assertEqual(pg.evaluate("document.documentElement.scrollWidth - innerWidth"), 0)
+        # A radio on the cable, with a position of its own: that is where the position here comes from now
+        with fake_lily.FakeLily() as r:
+            h.given(usb=[{"name": r.port}])
+            self.until(pg, "!$('gn-who').hidden && [...$('gn-who').children].map(b => b.textContent).join() === 'T-Beam Supreme,This tablet'", 40)
+            self.assertEqual(pg.evaluate("gnWho"), "tablet")                # (the one that was looked at stays)
+            pg.locator("#gn-who button", has_text="T-Beam Supreme").tap()
+            self.until(pg, "$('gn-off').textContent === 'within 2.8 m' && $('gn-sky').querySelectorAll('.used').length === 20", 15)
+            s = said()
+            self.assertEqual((s["Receiver"], s["SouthPAN"], s["Speed"]), ("u-blox M10 SPG 5.10", "Its corrections are in use", "Not moving"))
+            r.sky = dict(fake_lily.SKY_NONE)
+            self.until(pg, "$('gn-word').textContent === 'Looking' && $('gn-off').offsetParent === null", 15)
+            r.sky = {"has": False, "fix": False, "word": "No GPS", "why": "None was found when it started.", "sky": []}        # (a radio without one: only the tablet's is left)
+            self.until(pg, "$('gn-who').hidden && gnWho === 'tablet'", 15)
+            h.given(usb=[])
+        pg.evaluate("go('s-sum')")
+        self.until(pg, "lit === false", 10)
+        self.assertEqual([b for b in bad if "400" not in b], [])
+
     def test_the_kestrel_that_isnt_there(self):
         """While it is looked for, Weather > Kestrel says what the tablet hears, and why one that was found didn't connect"""
         h = self.tablet(drop=False, ble_heard=4)

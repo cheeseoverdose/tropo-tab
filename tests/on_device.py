@@ -330,6 +330,13 @@ def own_gps(d, radio):
     v = d.ask("/api/tab/position")
     assert f["live"] and v["uses"] == "tablet", (f, v)
     print("The tablet's own GPS: %s, at %.4f, %.4f" % ({k: v["tablet"][k] for k in ("chip", "seen", "used", "acc", "ran_s")}, f["fix"]["lat"], f["fix"]["lon"]), flush=True)
+    # What the GPS status page has of it: a fix, how long it took, and each satellite that the emulator has in its sky
+    own = lambda: next(r for r in d.ask("/api/gps/status?who=tablet")["receivers"] if r["who"] == "tablet")                       # noqa: E731
+    r = d.until(own, lambda r: r["fix"] and r["stars"] and "held_s" in r, 30, "its satellites")
+    assert r["fix"] and r["word"].endswith("ix") and r["where"]["lat"] and "held_s" in r and r["off_m"] > 0, r
+    assert all(len(s) == 6 and s[0] in "GRECJS" and -1 <= s[2] <= 90 and -1 <= s[3] < 360 and s[5] in (0, 1) for s in r["stars"]), r["stars"]
+    print("Its status: %s, %d used of %d, %d told of: %s" % (r["word"], r["used"], r["heard"], len(r["stars"]), {k: r[k] for k in ("off_m", "hdop", "vdop", "first_s", "held_s", "name") if k in r}), flush=True)
+    print("   ", r["stars"][:6], flush=True)
     d.ask("/api/tab/position", {"first": "radio"})
     if radio:
         v = d.until(lambda: d.ask("/api/tab/position"), lambda v: v["uses"] == "radio", 40, "the radio's again")
@@ -716,7 +723,7 @@ def looks(d, radio):
     for way in (0, 1):
         sh(turn % way)
         time.sleep(4)
-        for name in ("sum", "msg", "pics", "gps", "more", "pi", "cam", "wx") if way == 0 else ("sum", "gps", "pi"):
+        for name in ("sum", "msg", "pics", "gps", "gpsnow", "more", "pi", "cam", "wx") if way == 0 else ("sum", "gps", "gpsnow", "pi"):
             g.run("go('s-%s')" % name)
             time.sleep(12 if name == "gps" else 4)
             wide = g.run("document.documentElement.scrollWidth - innerWidth")
