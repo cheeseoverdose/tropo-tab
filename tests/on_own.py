@@ -49,8 +49,12 @@ def press(name, s=2.0):
     time.sleep(s)
 
 
+def its_own(w):
+    return o.APP + "/" in w and "MainActivity" in w or o.APP + "/tropo.tab.Home" in w
+
+
 def tropo_in_front(d, what, s=40):
-    d.until(in_front, lambda w: o.APP + "/" in w and "MainActivity" in w or o.APP + "/tropo.tab.Home" in w, s, what)
+    d.until(in_front, its_own, s, what)
 
 
 def again(d, s=240):
@@ -78,9 +82,14 @@ def its(d, body=None, code=200):
 
 
 def held_there(d):
-    """Every button, and other apps started from outside: Tropo stays, or comes back"""
+    """Every button, and other apps started from outside: Tropo stays, or comes back. (Recents: Android itself brings its list of apps over a screen that is held, once the launcher
+    has made it ready, a while after the start. Tropo OS has that button do nothing, by a setting that LineageOS has and this emulator hasn't: own.sh)"""
     for k in ("home", "back", "recents", "back"):
-        press(k)
+        press(k, 4 if k == "recents" else 2)
+        if k == "recents" and not its_own(in_front()):
+            step("Recents got past it, as Android lets it: %s" % (in_front().strip() or "nothing in front"))
+            d.shot("recents")
+            press("home", 3)
         tropo_in_front(d, "after " + k)
     assert held()
     apps = sh("cmd package query-activities --brief -a android.intent.action.MAIN -c android.intent.category.LAUNCHER", check=False)
@@ -95,7 +104,7 @@ def held_there(d):
         assert a.split("/")[0] + "/" not in in_front(), "%s came over it: %s" % (a, in_front())
         press("home")
     tropo_in_front(d, "after other apps")
-    step("Home, Back, Recents and %s don't get past it" % (", ".join(a.split("/")[0] for a in other[:4]) or "nothing else here"))
+    step("Home, Back and %s don't get past it" % (", ".join(a.split("/")[0] for a in other[:4]) or "nothing else here"))
     # What it opens itself may come, and Home is the way back
     sh("am start -a android.settings.SETTINGS")
     d.until(in_front, lambda w: "settings" in w.lower(), 20, "Android's settings")
@@ -116,7 +125,7 @@ def recents(d):
     press("recents", 4)
     print("   After it:\n" + look(), flush=True)
     print("   " + "\n   ".join(sh("logcat -d -v time | grep -iE 'lock ?task|RecentsActivity|OverviewCommand|violation|recents' | cut -c1-260 | head -40", check=False).split("\n")), flush=True)
-    past = "Recents" in in_front()
+    past = not its_own(in_front())
     d.shot("recents")
     press("home", 3)
     tropo_in_front(d, "back from Recents")
