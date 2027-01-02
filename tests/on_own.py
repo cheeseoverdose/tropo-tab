@@ -590,7 +590,8 @@ def turned(d):
         return
     its(d, {"set": {"turn": "auto"}})
     sh("settings put secure show_ime_with_hard_keyboard 1; input keyevent 224")         # (the emulator has a keyboard of its own)
-    g, hand = o.Page("/"), Hand()
+    hand = Hand()                                               # (first: adb begins again for it)
+    g = o.Page("/")
     print("The glass: %s, %s, up to %s; %s" % (hand.name, hand.at, hand.most, sh("dumpsys window | grep -iE 'hasNavigationBar|type=navigationBars' | sort -u | head -4; getprop qemu.hw.mainkeys", check=False).split()), flush=True)
     d.until(lambda: g.run("typeof tropoTab + (typeof S === 'undefined' || !S)"), lambda c: c == "objectfalse", 60, "its page")
     g.run("window.__f = []; for (const k of ['pointerdown', 'pointerup', 'pointercancel', 'click']) addEventListener(k, e => { __f.push(k.replace('pointer', '') + ' ' + Math.round(e.clientX) + ',' "
