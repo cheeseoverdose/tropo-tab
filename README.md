@@ -430,7 +430,7 @@ from Google Play, which a tablet with Tropo OS hasn't got; on a tablet that has 
 
 1. Put the computer and the tablet on the same Wi-Fi. The computer needs Chrome with [the Claude extension](https://support.claude.com/en/articles/12012173-get-started-with-claude-in-chrome), signed in to the account that you chat with.
 2. Turn **Let Claude in** on. The tablet shows an address and a code. Open the address in Chrome, and type the code yourself.
-3. In your chat with Claude, say that its window is open, and what you would like done.
+3. In your chat with Claude, give it that address and say what you would like done. It doesn't need the code: the browser that you typed it in is let in, every tab of it.
 
 Claude works in Tropo's own page there, by the same buttons as you. What it may do is less, and the tablet decides, whatever the page in the browser says (`claude.py`):
 

@@ -25,7 +25,7 @@
         <div class="btns"><button id="cw-more"></button><button class="danger" id="cw-stop">Stop now</button></div></div>
       <details class="fold" id="cw-how" style="border-top:1px solid var(--line); padding-top:12px; margin-top:14px"><summary><span class="h">How to do it</span></summary>
         <ol class="steps"><li>Put the computer and this tablet on the same Wi-Fi.</li><li>The computer needs Chrome with the Claude extension. Sign in to that with the account you chat with.</li>
-          <li>Turn on <b>Let Claude in</b>. Open the address in Chrome and type the code yourself.</li><li>In your chat with Claude, say that its window is open, and what you would like done.</li></ol></details></div>
+          <li>Turn on <b>Let Claude in</b>. Open the address in Chrome and type the code yourself.</li><li>In your chat with Claude, give it that address and say what you would like done. It doesn't need the code.</li></ol></details></div>
     <div class="card" id="cw-may" hidden><h2>What it may see and do</h2>
       <p class="note" style="margin-top:0">Claude sees Tropo's pages, and where you are on them. Turn on what else it may look at:</p>
       <div class="check first"><span>Messages, mail and voice memos</span><input type="checkbox" data-see="messages"></div>
