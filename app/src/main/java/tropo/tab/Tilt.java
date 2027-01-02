@@ -39,6 +39,11 @@ final class Tilt implements SensorEventListener {
         if (yes && Owner.has(a)) m.registerListener(this, s, SensorManager.SENSOR_DELAY_NORMAL, main);
     }
 
+    /** How the screen is turned, in quarters */
+    private int turned() {
+        return a.getWindowManager().getDefaultDisplay().getRotation();
+    }
+
     @Override
     public void onSensorChanged(SensorEvent e) {
         float x = e.values[0], y = e.values[1], z = e.values[2];
@@ -52,7 +57,7 @@ final class Tilt implements SensorEventListener {
             return;
         }
         if (to < 0 || now - since < HELD_MS || now - grip.used() < HELD_MS) return;
-        if (to == a.getWindowManager().getDefaultDisplay().getRotation() || !Controls.turnsItself(a)) return;
+        if (to == turned() || !Controls.turnsItself(a)) return;
         since = now;                                    // (not again at once, should it not turn)
         String held = grip.where();
         grip.say("Android didn't turn the screen to " + 90 * to + ": Tropo does" + (held.isEmpty() ? "" : ". Held at " + held));

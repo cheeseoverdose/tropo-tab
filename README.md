@@ -455,6 +455,10 @@ taken off it, a computer does it:
 adb shell dpm set-device-owner io.github.cheeseoverdose.tropotab/tropo.tab.Owner
 ```
 
+You can hold it by its edge. To Android a thumb that rests on the glass is a finger like any other: the next one is a second finger, which presses nothing on a page, and the screen isn't turned until the
+thumb has gone. So a finger that has kept still at the edge for half a second, or anywhere for five, counts no more once another one comes down (`Grip.java`), on any tablet; and with Tropo OS, where Android still
+hasn't turned the screen after a good second, Tropo does (`Tilt.java`).
+
 This is for Android 9 and later: an older one keeps the screen, the sound and the clock to itself. **More > Tablet > Leave
 Tropo OS** undoes it. If Tropo can't start three times running, the tablet's own home screen comes back by itself.
 
@@ -610,7 +614,7 @@ python3 tests/run_here.py --firmware ../tropo      # the page, at the address it
 | `tests/test_tracks.py` | the tracks of a T-Deck, a T-Display P4 and a T-Beam, copied from pretend ones by cable and by Bluetooth: each with its own days, a day on the map, what is said while one is copied and once the radio has gone |
 | `tests/test_unit.py` | the switch between the radios, in Chrome: each one's pages and no other's, plugged in, swapped and unplugged, nothing of a radio with none there, and a T-Beam Supreme's, a T-Deck's, a T-Display P4's and a relay's settings, and the first three's messages, through the page |
 | `tests/on_device.py` | the app itself, on an emulator |
-| `tests/on_own.py` | Tropo with the tablet to itself, on an emulator; with `--os`, Tropo OS from its first start; with `--kestrel` and `--tbeam`, those two by the emulator's Bluetooth |
+| `tests/on_own.py` | Tropo with the tablet to itself, on an emulator; with `--os`, Tropo OS from its first start; with `--kestrel` and `--tbeam`, those two by the emulator's Bluetooth; with `--turn`, turned and held by the edge of its glass, by fingers on the emulator's own |
 | `tests/test_install.py` | Tropo OS's installer, against a pretend tablet |
 | `tests/check_os.py`, `os/try_recovery.sh` | Tropo OS's package; put on the real LineageOS by its own recovery's programs |
 
@@ -625,8 +629,9 @@ python3 tests/run_here.py --firmware ../tropo      # the page, at the address it
   update, with Tropo's newest build fetched from GitHub and installed on the simulated radio, and every page photographed in
   Android's own browser part, the 3D map too. `Build` does Android 9 and 11 for every version, and starts there the very
   file that goes to the tablet; the others when it is started by hand.
+- **Claude let in**, on an emulator with Android 14: in by its code, its question on the page and a yes to that, and a picture of Tropo's own window but none of Android's settings.
 - **Tropo with the tablet to itself**, on emulators with Android 9 and 17: taken, held against every button and other apps, its own
-  pages, its own updates, restarted, ended over and over, and given back. [Tropo OS](os/README.md#what-has-been-tried) has its own list.
+  pages, its own updates, restarted, ended over and over, and given back; on 17 also turned at every awkward moment, and held by the edge of its glass. [Tropo OS](os/README.md#what-has-been-tried) has its own list.
 
 - **On a real SM-T380 from New Zealand** (28 December 2026), with Tropo OS: installed, started, on the Wi-Fi, its maps opened, a
   T-Deck's card read, and a DM-32UV on its programming cable, by an adapter: the tablet finds the radio and has its GPS. A day

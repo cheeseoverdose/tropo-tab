@@ -9,6 +9,10 @@
       "width=device-width, initial-scale=1";
     if (meta.content !== want) meta.content = want;
   };
-  if (window.TropoTab && meta) { fit(); addEventListener("resize", fit); }
+  if (window.TropoTab && meta) {
+    fit(); addEventListener("resize", fit);
+    // (should the window have its new size before the page knows the screen's)
+    if (screen.orientation && screen.orientation.addEventListener) screen.orientation.addEventListener("change", fit);
+  }
   document.documentElement.classList.toggle("tab-app", !!window.TropoTab);
 })();
