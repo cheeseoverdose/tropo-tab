@@ -338,11 +338,11 @@ jobs:
         android: >-
           ${{ fromJSON(inputs.only || inputs.more && '["28 x86 on_device emulator.apk",
           "30 x86 on_device emulator-arm.apk --release apk/tropo-tab.apk",
-          "37 x86_64 on_own emulator-os.apk --look --os apk/tropo-os-emulator.zip --browser Jelly.apk --kestrel too --tbeam sim/cable-ble-sim",
+          "37 x86_64 on_own emulator-os.apk --look --os apk/tropo-os-emulator.zip --browser Jelly.apk --kestrel too --tbeam sim/cable-ble-sim --turn too",
           "25 x86 on_device emulator.apk", "34 x86_64 on_device emulator.apk --look --sea3d 45", "28 x86 on_own emulator.apk",
           "37 x86_64 on_own emulator.apk --look", "37 x86_64 on_device emulator-arm64.apk --release apk/tropo-tab.apk"]' ||
           '["28 x86 on_device emulator.apk", "30 x86 on_device emulator-arm.apk --release apk/tropo-tab.apk",
-          "37 x86_64 on_own emulator-os.apk --look --os apk/tropo-os-emulator.zip --browser Jelly.apk --kestrel too --tbeam sim/cable-ble-sim"]') }}
+          "37 x86_64 on_own emulator-os.apk --look --os apk/tropo-os-emulator.zip --browser Jelly.apk --kestrel too --tbeam sim/cable-ble-sim --turn too"]') }}
     steps:
       - uses: actions/checkout@v4
         with:

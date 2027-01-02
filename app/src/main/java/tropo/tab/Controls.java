@@ -5,6 +5,7 @@ import android.app.Activity;
 import android.app.admin.DevicePolicyManager;
 import android.bluetooth.BluetoothAdapter;
 import android.content.Context;
+import android.content.SharedPreferences;
 import android.content.pm.ActivityInfo;
 import android.media.AudioManager;
 import android.net.ConnectivityManager;
@@ -24,7 +25,7 @@ import java.util.TimeZone;
 @SuppressLint("MissingPermission")
 @SuppressWarnings("deprecation")
 public final class Controls {
-    private static final String TURN = "turn";
+    private static final String TURN = "turn", TURNING = "turning";
     private static final double CURVE = 2.2;            // the slider's middle looks half as bright, as Android's own does
     private static final int LEAST = 8, MOST = 255;
 
@@ -175,10 +176,31 @@ public final class Controls {
      */
     @SuppressLint("SourceLockedOrientationActivity")
     static void turn(Activity a) {
+        turnedAgain(a);
         String t = way(a);
         a.setRequestedOrientation(!Owner.has(a) || Settings.System.canWrite(a) ? ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED : t.equals("up")
                 ? ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT : t.equals("side") ? ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
                 : ActivityInfo.SCREEN_ORIENTATION_FULL_SENSOR);
+    }
+
+    /** Whether the tablet's screen turns with it because Tropo says so (Tropo OS) */
+    static boolean turnsItself(Context c) {
+        return Owner.has(c) && Settings.System.canWrite(c) && way(c).equals("auto");
+    }
+
+    /** The screen turned so (0 to 3, in quarters), where Android would wait (Tilt) */
+    static void turnTo(Context c, int to) {
+        c.getSharedPreferences(BootReceiver.PREFS, Context.MODE_PRIVATE).edit().putBoolean(TURNING, true).apply();
+        Settings.System.putInt(c.getContentResolver(), Settings.System.USER_ROTATION, to);
+        Settings.System.putInt(c.getContentResolver(), Settings.System.ACCELEROMETER_ROTATION, 0);
+    }
+
+    /** ... and by itself again after that */
+    static void turnedAgain(Context c) {
+        SharedPreferences p = c.getSharedPreferences(BootReceiver.PREFS, Context.MODE_PRIVATE);
+        if (!p.getBoolean(TURNING, false)) return;
+        p.edit().remove(TURNING).apply();
+        if (turnsItself(c)) Settings.System.putInt(c.getContentResolver(), Settings.System.ACCELEROMETER_ROTATION, 1);
     }
 
     // --- Power ------------------------------------------------------------------------------------------------------------------------

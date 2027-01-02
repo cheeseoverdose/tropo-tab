@@ -520,6 +520,15 @@ def routes(app, ok, whose, visit):
             raise ValueError("Where? %s" % e)
         return ok()
 
+    @app.route("/api/tab/touch")
+    def api_tab_touch():
+        """What the tablet wrote down of the fingers on its glass (Grip.java): its turns, and those that only held it. For whoever looks for the reason when it seemed dead"""
+        try:
+            with open(os.path.join(paths.DATA, "touch.log"), encoding="utf-8", errors="replace") as f:
+                return ok(lines=f.read().splitlines()[-300:])
+        except OSError:
+            return ok(lines=[])
+
     @app.route("/tab/claude/screen.jpg")
     def tab_claude_screen():
         """What Tropo has on the tablet's screen now: for Claude's window, while it may see that. Never another app's: the web browser, or Android's settings"""

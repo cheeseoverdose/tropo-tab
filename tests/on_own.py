@@ -4,9 +4,9 @@
 # start. With --os, Tropo OS: its files put in the emulator's own system (os/pack.py made them for its processor), the
 # emulator started as a new tablet. With --browser, LineageOS's web browser (the file from its system) in place of the emulator's.
 # With --kestrel, a Kestrel DROP that isn't there on the emulator's own air (pretend_drop.py, which says what that needs); with --tbeam, a T-Beam
-# Supreme on it too, by its firmware's own code (pretend_tbeam.py).
+# Supreme on it too, by its firmware's own code (pretend_tbeam.py). With --turn, turned on its side and back and held by the edge of its glass, by fingers on the emulator's own.
 #
-#   python3 tests/on_own.py APK --out OUT [--look] [--os tropo-os-emulator.zip [--browser Jelly.apk]] [--kestrel too|only] [--tbeam cable-ble-sim]
+#   python3 tests/on_own.py APK --out OUT [--look] [--os tropo-os-emulator.zip [--browser Jelly.apk]] [--kestrel too|only] [--tbeam cable-ble-sim] [--turn too|only]
 
 import argparse
 import http.client
@@ -557,7 +557,7 @@ class Hand:
             adb("root")
             time.sleep(3)
             adb("wait-for-device")
-        self.at, self.n = None, 100
+        self.at, self.n, self.where = None, 100, {}
         for part in sh("getevent -pl").split("add device")[1:]:
             x, y = [re.search(r"ABS_MT_POSITION_%s\s*:.*?max (\d+)" % a, part) for a in "XY"]
             name = re.search(r'name:\s*"([^"]*)"', part)
@@ -571,10 +571,20 @@ class Hand:
     def down(self, x, y, finger=0):
         """(x, y: on the tablet held upright, whichever way it is turned)"""
         self.n += 1
+        self.where[finger] = [x, y]
         self._put((3, 47, finger), (3, 57, self.n), (3, 53, round(x / 799 * self.most[0])), (3, 54, round(y / 1279 * self.most[1])), (3, 58, 80), (1, 330, 1))
 
     def up(self, finger=0, last=True):
         self._put((3, 47, finger), (3, 57, 4294967295), *([(1, 330, 0)] if last else []))
+
+    def move(self, x, y, finger=0):
+        self._put((3, 47, finger), (3, 53, round(x / 799 * self.most[0])), (3, 54, round(y / 1279 * self.most[1])))
+
+    def stir(self, finger=0):
+        """One that rests there, as skin does it: never quite still. (Android takes them all away as it turns the screen, and has one again with the next that it hears of it)"""
+        x, y = self.where[finger]
+        for k in (1, 0):
+            self.move(x, y + k, finger)
 
     def tap(self, x, y, finger=0):
         """(finger 1: another one is down already, and stays)"""
@@ -582,15 +592,16 @@ class Hand:
         self.up(finger, not finger)
 
 
-def turned(d):
-    """On its side and upright again, by the tilt chip: awake, with the screen going off at every moment of that, turned while it is off, with a thumb on the glass, with the
-    keyboard up, and with a page as slow as the tablet's own. Each time a finger on every button of the bar opens its page. (On the real tablet, 2 January 2027, the screen had
-    stayed sideways, and the bar was dead after it had been off and on)"""
+def turned(d, all_=True):
+    """On its side and upright again, by the tilt chip, and a thumb that rests on the edge of the glass the while, as it does on a tablet that is held there: each time a finger on
+    every button of the bar opens its page. (To Android it is a second finger then, and the screen isn't turned. On the real tablet, 2 January 2027, it stayed sideways, and the
+    bar was dead.) all_: also with the screen going off at every moment of a turn, turned while it is off, with the keyboard up, and with a page as slow as the tablet's own"""
     if sdk() < 28:
         return
+    hand = Hand()
+    again(d)                                                    # (adb begins anew for the fingers)
     its(d, {"set": {"turn": "auto"}})
     sh("settings put secure show_ime_with_hard_keyboard 1; input keyevent 224")         # (the emulator has a keyboard of its own)
-    hand = Hand()                                               # (first: adb begins again for it)
     g = o.Page("/")
     print("The glass: %s, %s, up to %s; %s" % (hand.name, hand.at, hand.most, sh("dumpsys window | grep -iE 'hasNavigationBar|type=navigationBars' | sort -u | head -4; getprop qemu.hw.mainkeys", check=False).split()), flush=True)
     d.until(lambda: g.run("typeof tropoTab + (typeof S === 'undefined' || !S)"), lambda c: c == "objectfalse", 60, "its page")
@@ -628,6 +639,9 @@ def turned(d):
             step(dead[-1])
             print(sh("dumpsys window displays | grep -iE 'rotation|deferr|frozen|transit' | head -30", check=False), flush=True)
             return
+        if second:
+            hand.stir()
+            time.sleep(0.3)
         time.sleep(0.5)
         gone = []
         for to in ("s-more", "s-gps", "s-wx", "s-msg", "s-sum"):
@@ -648,15 +662,32 @@ def turned(d):
 
     lean(False)
     fingers("upright", False)
-    for much in (1, 6):
+    for much in (1, 6) if all_ else (1,):
         slow(much)
         how = ", slow as the tablet" if much > 1 else ""
-        for k in range(2):
+        for k in range(2 if all_ else 1):
             lean(True)
             fingers("on its side" + how, True)
             lean(False)
             fingers("upright again" + how, False)
-        for wait in (0, 0.5, 1.2, 2):                       # the screen goes off so long after it was turned back
+        for name, x, y in (("the right edge", 795, 760), ("the left edge", 5, 500), ("the bar itself", 60, 1274)):          # a thumb there, for as long as it takes
+            hand.down(x, y)
+            time.sleep(0.8)
+            fingers("a thumb resting on %s%s" % (name, how), False, 1)
+            lean(True)
+            fingers("turned on its side with that thumb there" + how, True, 1)
+            lean(False)
+            fingers("and upright again" + how, False, 1)
+            hand.up()
+            d.until(lambda: sh("settings get system accelerometer_rotation").strip(), lambda v: v == "1", 8, "Android turning it by itself again")
+            fingers("and with the thumb away" + how, False)
+            if not all_:
+                break
+        lean(True)
+        fingers("on its side after that" + how, True)
+        lean(False)
+        fingers("and upright" + how, False)
+        for wait in (0, 0.5, 1.2, 2) if all_ else ():       # the screen goes off so long after it was turned back
             lean(True)
             turns(True)
             lean(False)
@@ -665,7 +696,7 @@ def turned(d):
             time.sleep(2)
             sh("input keyevent 224")
             fingers("turned back, and the screen off %.1f s after%s" % (wait, how), False)
-        for wait in (0, 0.5, 1.2, 2):                       # ... or so long after it was put on its side, and it is turned back while that is off
+        for wait in (0, 0.5, 1.2, 2) if all_ else ():       # ... or so long after it was put on its side, and it is turned back while that is off
             lean(True)
             time.sleep(wait)
             sh("input keyevent 26")
@@ -674,25 +705,21 @@ def turned(d):
             time.sleep(1.5)
             sh("input keyevent 224")
             fingers("the screen off %.1f s after it was put on its side, turned back in the dark%s" % (wait, how), False)
+        if not all_:
+            break
         for k in range(7):                                  # not held still
             lean(k % 2 == 0)
             time.sleep(0.4)
         lean(False)
         fingers("turned to and fro" + how, False)
-        hand.down(795, 760)                                 # a thumb on the edge of the glass while it is turned
-        lean(True)
-        turns(True)
-        lean(False)
-        turns(False)
-        hand.up()
-        fingers("a thumb on the glass while it was turned" + how, False)
         hand.down(795, 760)
         sh("input keyevent 26")
         time.sleep(1.5)
         sh("input keyevent 224")
-        time.sleep(1)
+        time.sleep(1.5)
+        fingers("a thumb on the glass while the screen went off and on, and still there" + how, False, 1)
         hand.up()
-        fingers("a thumb on the glass while the screen went off and on" + how, False)
+        fingers("and away" + how, False)
         for side in (True, False):                          # the keyboard up while it is turned, both ways
             at = g.run("(() => { for (const s of ['s-msg', 's-chat', 's-aprs', 's-claude', 's-wifi', 's-star']) { if (!document.getElementById(s)) continue; go(s); window.__i = [...document.querySelectorAll('#' + s"
                        " + ' input, #' + s + ' textarea')].find(e => e.offsetParent && !e.disabled && /^(text|search|textarea|number)$/.test(e.type)); if (window.__i) { __i.scrollIntoView({ block: 'center' }); return s; } } })()")
@@ -709,11 +736,38 @@ def turned(d):
             fingers("turned with the keyboard up, and then the Summary" + how, side)
         g.run("go('s-sum')")
     slow(1)
-    hand.down(795, 760)
-    fingers("a thumb RESTING on the glass", False, 1)
-    hand.up()
-    fingers("and lifted", False)
-    lean(False)
+    # Two fingers that both do something are still two: a pinch on the map. One that only holds it isn't part of that: the map is dragged, and no nearer or farther
+    g.run("go('s-gps')")
+    d.until(lambda: g.run("typeof gmap !== 'undefined' && !!gmap && gmap.view.r > 0"), bool, 20, "the map")
+    time.sleep(1.5)
+    x0, y0, w, h = (v * 800 / g.run("innerWidth") for v in g.run("(r => [r.x, r.y, r.width, r.height])(gmap.cv.getBoundingClientRect())"))
+    x, y, view = x0 + w / 2, y0 + 32 + h / 2, lambda: g.run("[gmap.view.r, gmap.view.x, gmap.view.y]")                                   # noqa: E731
+    was = view()
+    hand.down(x - 60, y)
+    hand.down(x + 60, y, 1)
+    for k in range(1, 7):
+        hand.move(x - 60 - 12 * k, y, 0)
+        hand.move(x + 60 + 12 * k, y, 1)
+    hand.up(1, False)
+    hand.up(0)
+    now = d.until(view, lambda v: v[0] < 0.8 * was[0], 5, "the map nearer by two fingers, from %s" % was)
+    step("two fingers on the map, and it is nearer: %s, and then %s" % (was, now))
+    time.sleep(1)
+    was = view()
+    hand.down(5, y)
+    time.sleep(0.8)
+    hand.down(x + 60, y, 1)
+    for k in range(1, 7):
+        hand.move(x + 60 - 20 * k, y, 1)
+    hand.up(1, False)
+    now = d.until(view, lambda v: v[1:] != was[1:], 5, "the map dragged by one finger with a thumb at the edge, from %s" % was)
+    time.sleep(1)
+    now = view()
+    hand.up(0)
+    assert abs(now[0] / was[0] - 1) < 0.01, "with a thumb at the edge a drag made it nearer or farther: %s, and then %s" % (was, now)
+    step("a thumb at the edge and one finger on the map: dragged, and as near as it was: %s, and then %s" % (was, now))
+    print("   What the tablet wrote down:\n      " + "\n      ".join(d.ask("/api/tab/touch")["lines"][-(40 if all_ else 12):]), flush=True)
+    g.run("go('s-sum')")
     o.Page.let_go()
     print("   %d fingers, and what went wrong: %s" % (n, "\n   ".join([""] + dead) if dead else "nothing"), flush=True)
     assert not dead, dead
@@ -878,7 +932,7 @@ def main():
     ap.add_argument("--browser", help="LineageOS's web browser, into the emulator's system with it")
     ap.add_argument("--kestrel", choices=("too", "only"), help="a pretend Kestrel DROP too, or nothing but that")
     ap.add_argument("--tbeam", help="a pretend T-Beam Supreme too: its program, built for this computer (pretend_tbeam.py)")
-    ap.add_argument("--turn", choices=("too", "only"), help="on its side and back too, in every way, or nothing but that")
+    ap.add_argument("--turn", choices=("too", "only"), help="on its side and back, and held by its edge, too; or that in every way, and nothing else")
     ap.add_argument("--print", action="store_true")
     ap.add_argument("--firmware")
     ap.add_argument("--m4a")
@@ -905,7 +959,7 @@ def main():
         if a.kestrel == "only":
             return
         if a.turn:
-            turned(d)
+            turned(d, a.turn == "only")
         if a.turn == "only":
             return
         time.sleep(5)

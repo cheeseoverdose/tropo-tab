@@ -18,6 +18,7 @@ import android.os.SystemClock;
 import android.provider.Settings;
 import android.view.Gravity;
 import android.view.KeyEvent;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.WindowInsets;
 import android.view.WindowManager;
@@ -55,10 +56,15 @@ public final class MainActivity extends Activity {
     private long since;
     /** When it was paused; 0 while it isn't. (Android pauses it for no more than a moment to hand it an intent) */
     private long paused;
+    private Grip grip;
+    private Tilt tilt;
+    private int wide;
 
     @Override
     protected void onCreate(Bundle kept) {
         super.onCreate(kept);
+        grip = new Grip(this, super::dispatchTouchEvent);
+        tilt = new Tilt(this, grip);
         shown = new WeakReference<>(this);
         owner = Owner.has(this);
         Controls.turn(this);
@@ -358,6 +364,7 @@ public final class MainActivity extends Activity {
         web.onResume();
         owner = Owner.has(this);
         Owner.hold(this);
+        tilt.front(true);
         Recorder.front(this, true);
     }
 
@@ -365,6 +372,7 @@ public final class MainActivity extends Activity {
     protected void onPause() {
         paused = SystemClock.uptimeMillis();
         Recorder.front(this, false);
+        tilt.front(false);
         web.onPause();
         super.onPause();
     }
@@ -380,6 +388,13 @@ public final class MainActivity extends Activity {
     @Override
     public void onConfigurationChanged(Configuration c) {
         super.onConfigurationChanged(c);        // turned: the page fits itself to its new width
+        if (c.screenWidthDp != wide) grip.say("Now " + c.screenWidthDp + " by " + c.screenHeightDp);
+        wide = c.screenWidthDp;
+    }
+
+    @Override
+    public boolean dispatchTouchEvent(MotionEvent e) {
+        return grip.give(e);
     }
 
     /** The volume buttons: how loud it is now */

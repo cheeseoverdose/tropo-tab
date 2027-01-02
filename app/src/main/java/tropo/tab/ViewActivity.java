@@ -8,6 +8,7 @@ import android.os.Build;
 import android.os.Bundle;
 import android.view.Gravity;
 import android.view.KeyEvent;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.WindowInsets;
 import android.widget.Button;
@@ -31,6 +32,8 @@ public final class ViewActivity extends Activity {
     /** What a tap sounds like, on whatever page it is (web/sound.js; once) */
     private static final String TAPS = "if (!window.tropoSound && document.head) { const s = document.createElement('script'); s.src = '/sound.js'; document.head.append(s); }";
     private Web web;
+    private Grip grip;
+    private Tilt tilt;
 
     static void closeAll() {
         for (ViewActivity a : open.toArray(new ViewActivity[0])) if (a != null) a.runOnUiThread(a::finish);
@@ -58,6 +61,8 @@ public final class ViewActivity extends Activity {
     @Override
     protected void onCreate(Bundle kept) {
         super.onCreate(kept);
+        grip = new Grip(this, super::dispatchTouchEvent);
+        tilt = new Tilt(this, grip);
         open.add(this);
         Controls.turn(this);
         String path = getIntent().getStringExtra("path");
@@ -140,6 +145,7 @@ public final class ViewActivity extends Activity {
     protected void onResume() {
         super.onResume();
         Owner.hold(this);
+        tilt.front(true);
         Recorder.front(this, true);
     }
 
@@ -147,7 +153,13 @@ public final class ViewActivity extends Activity {
     protected void onPause() {
         if (isFinishing()) closed = getIntent().getStringExtra("path");
         Recorder.front(this, false);
+        tilt.front(false);
         super.onPause();
+    }
+
+    @Override
+    public boolean dispatchTouchEvent(MotionEvent e) {
+        return grip.give(e);
     }
 
     @Override
