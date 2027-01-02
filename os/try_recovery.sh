@@ -83,6 +83,9 @@ look() {                # everything of Tropo OS in the partition, as it should 
 		[ "$(stat -c '%a %u:%g' "$S/$f")" = "755 0:0" ] || { echo "$f is $(stat -c '%a %u:%g' "$S/$f")"; exit 1; }
 		[ "$(getfattr -n security.selinux --only-values "$S/$f" 2> /dev/null | tr -d '\0')" = u:object_r:system_file:s0 ] || { echo "$f has another label"; exit 1; }
 	done
+	for f in product/app/TropoTab product/priv-app/TropoHelper product/overlay/TropoOverlay.apk; do
+		[ "$(($(date +%s) - $(stat -c %Y "$S/$f")))" -lt 172800 ] || { echo "$f is from $(stat -c %y "$S/$f")"; exit 1; }
+	done
 	[ ! -e "$S/system_ext/priv-app/LineageSetupWizard" ]
 	[ "$(stat -c '%a %u:%g' "$S/build.prop")" = "$1" ]
 	grep -qx 'ro.product.locale=en-NZ' "$S/build.prop"

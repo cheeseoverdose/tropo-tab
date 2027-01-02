@@ -77,6 +77,11 @@ find . -type f | while read -r f; do
 	cp -f ".$f" "$S$f" && chown 0:0 "$S$f" && chmod 644 "$S$f" && chcon $LABEL "$S$f" || exit 1
 done || fail "a file can't be written"
 (cd $S && sha256sum -c $T/sums > /dev/null 2>&1) || fail "what was written doesn't read back the same"
+# (They get the time that this was made. The recovery's clock can begin in 1970, and by that Android would take a program put over
+# another one for the old one still, and go by what it had read of that)
+{ find . -type f; echo ./product/app/TropoTab; echo ./product/priv-app/TropoHelper; } | while read -r f; do
+	touch -t @WHEN@ "$S${f#.}"
+done 2> /dev/null
 . $S/product/etc/tropo/fit.sh
 fit $S || fail "LineageOS's own settings can't be written"
 

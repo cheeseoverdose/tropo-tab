@@ -9,6 +9,7 @@ import argparse
 import hashlib
 import json
 import os
+import time
 import zipfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -51,7 +52,7 @@ def pack(a):
     sums = "".join("%s  %s\n" % (hashlib.sha256(have[f]).hexdigest(), f) for f in sorted(have))
     needs = sum(len(v) for v in have.values()) // 1024 + 20 * 1024
     script = read(os.path.join(HERE, "recovery", "update-binary")).decode()
-    for k, v in (("VERSION", a.version), ("DEVICE", a.device), ("SDK", a.sdk), ("NEEDS", needs)):
+    for k, v in (("VERSION", a.version), ("DEVICE", a.device), ("SDK", a.sdk), ("NEEDS", needs), ("WHEN", time.strftime("%Y%m%d%H%M.%S", time.gmtime()))):
         assert "@%s@" % k in script
         script = script.replace("@%s@" % k, str(v))
     with zipfile.ZipFile(a.out, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as z:
