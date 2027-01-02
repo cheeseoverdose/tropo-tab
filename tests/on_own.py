@@ -107,6 +107,22 @@ def held_there(d):
     step("Android's own settings open over it, and Home comes back")
 
 
+def recents(d):
+    """The Recents button once the tablet has started again: the launcher, which Android has Recents from, is there in full only then. (2 January 2027: it got past Tropo)"""
+    time.sleep(8)
+    look = lambda: sh("dumpsys activity activities | grep -A9 -i 'LockTaskController'; dumpsys activity activities | grep -iE '^ *(\\* )?Task\\{|topResumedActivity=' | cut -c1-230 | head -14", check=False)    # noqa: E731
+    print("   Before Recents:\n" + look(), flush=True)
+    sh("logcat -c", check=False)
+    press("recents", 4)
+    print("   After it:\n" + look(), flush=True)
+    print("   " + "\n   ".join(sh("logcat -d -v time | grep -iE 'lock ?task|RecentsActivity|OverviewCommand|violation|recents' | cut -c1-260 | head -40", check=False).split("\n")), flush=True)
+    past = "Recents" in in_front()
+    d.shot("recents")
+    press("home", 3)
+    tropo_in_front(d, "back from Recents")
+    step("Recents after a restart %s" % ("GETS PAST IT, and Home comes back" if past else "doesn't get past it"))
+
+
 BROWSERS = "cmd package query-activities --brief -a android.intent.action.VIEW -c android.intent.category.BROWSABLE -d https://github.com/"
 
 
@@ -1061,7 +1077,8 @@ def main():
             turned(d, a.turn == "only")
             if a.os:
                 glass(d)
-            numb(d, a.os)
+            if not a.os or a.turn == "only":
+                numb(d, a.os)
         if a.turn == "only":
             return
         time.sleep(5)
@@ -1096,6 +1113,10 @@ def main():
             d.until(held, bool, 120, "the tablet its own again")
             again(d)
             step("taken again from its own page, with a restart")
+            recents(d)
+            if a.turn:                      # (with a restart of its own)
+                numb(d, a.os)
+                recents(d)
         elif a.look:
             sh("am start -W -n %s/tropo.tab.MainActivity" % o.APP)
             time.sleep(5)
