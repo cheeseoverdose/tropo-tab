@@ -550,6 +550,89 @@ def sleeps(d):
     o.Page.let_go()
 
 
+def turned(d):
+    """On its side and upright again, by the tilt chip: awake, with the screen going off at every moment of that, and turned while it is off. Each time a finger on every button of
+    the bar opens its page. (On the real tablet, 2 January 2027, the screen had stayed sideways, and the bar was dead after it had been off and on)"""
+    if sdk() < 28:
+        return
+    its(d, {"set": {"turn": "auto"}})
+    sh("input keyevent 224")
+    g = o.Page("/")
+    d.until(lambda: g.run("typeof tropoTab + (typeof S === 'undefined' || !S)"), lambda c: c == "objectfalse", 60, "its page")
+    lean = lambda side: adb("emu", "sensor", "set", "acceleration", "9.81:0:0" if side else "0:9.81:0")                                     # noqa: E731
+    wide = lambda: g.run("innerWidth > innerHeight")                                                                                        # noqa: E731
+    dead, n = [], 0
+
+    def windows():
+        """What of the screen Android gives to which window, the topmost first: [[name, frame, where a finger on it counts], ...]"""
+        out = []
+        for m in re.finditer(r"name='([^']+)'[^\n]*?(?:frame|bounds)=\[?([\d,\]\[ -]+?)\]?[,;] [^\n]*?touchableRegion=([^,\n]*(?:\]\[?[^,\n;]*)*)", sh("dumpsys input", check=False)):
+            out.append([m.group(1)[-60:], m.group(2), m.group(3)[:90]])
+        return out
+
+    def fingers(what, side):
+        """Each button on the bar pressed where it is seen"""
+        nonlocal n
+        end = time.monotonic() + 15
+        while wide() != side and time.monotonic() < end:
+            time.sleep(0.5)
+        if wide() != side:
+            dead.append("%s: the page is still %s" % (what, "sideways" if wide() else "upright"))
+            print(sh("dumpsys window displays | grep -iE 'rotation|deferr|frozen|transit' | head -30", check=False), flush=True)
+            return
+        time.sleep(1)
+        bars = {k: list(map(int, v)) for k, *v in re.findall(r"type=(statusBars|navigationBars) frame=\[(-?\d+),(-?\d+)\]\[(-?\d+),(-?\d+)\] visible=true", sh("dumpsys window", check=False))}
+        high = bars.get("statusBars", [0, 0, 0, 0])[3]
+        gone = []
+        for to in ("s-more", "s-gps", "s-wx", "s-msg", "s-sum"):
+            x, y, k = g.run("(r => [r.x + r.width / 2, r.y + r.height / 2, devicePixelRatio])(document.querySelector('nav button[data-s=\"%s\"]').getBoundingClientRect())" % to)
+            sh("input tap %d %d" % (round(x * k), round(y * k) + high))
+            n += 1
+            end = time.monotonic() + 5
+            while g.run("cur") != to and time.monotonic() < end:
+                time.sleep(0.2)
+            if g.run("cur") != to:
+                gone.append("%s at %d,%d" % (to, round(x * k), round(y * k) + high))
+        step("%s: %s" % (what, "every button answers" if not gone else "DEAD: " + "; ".join(gone)))
+        if gone:
+            dead.append("%s: %s" % (what, "; ".join(gone)))
+            d.shot("dead-%d" % len(dead))
+        if gone or n == 5:
+            print("\n".join("   %s  frame %s  touch %s" % tuple(w) for w in windows()[:14]), bars, flush=True)
+            if not windows():
+                print(sh("dumpsys input | grep -iE 'touchableRegion|name=' | head -30", check=False)[:6000], flush=True)
+
+    lean(False)
+    fingers("upright", False)
+    for k in range(2):
+        lean(True)
+        fingers("on its side", True)
+        lean(False)
+        fingers("upright again", False)
+    for wait in (0, 0.25, 0.5, 0.8, 1.2, 2):                    # the screen goes off so long after it was turned back
+        lean(True)
+        d.until(wide, bool, 20, "on its side")
+        lean(False)
+        time.sleep(wait)
+        sh("input keyevent 26")
+        time.sleep(2)
+        sh("input keyevent 224")
+        fingers("turned back, and the screen off %.2f s after" % wait, False)
+    for wait in (0, 0.25, 0.5, 0.8, 1.2, 2):                    # ... or so long after it was put on its side, and it is turned back while that is off
+        lean(True)
+        time.sleep(wait)
+        sh("input keyevent 26")
+        time.sleep(1.5)
+        lean(False)
+        time.sleep(1.5)
+        sh("input keyevent 224")
+        fingers("the screen off %.2f s after it was put on its side, turned back in the dark" % wait, False)
+    lean(False)
+    o.Page.let_go()
+    print("   %d fingers, and what went wrong: %s" % (n, "\n   ".join([""] + dead) if dead else "nothing"), flush=True)
+    assert not dead, dead
+
+
 def page(d, radio=None):
     """The window's page, with the tablet its own"""
     time.sleep(4)
@@ -709,6 +792,7 @@ def main():
     ap.add_argument("--browser", help="LineageOS's web browser, into the emulator's system with it")
     ap.add_argument("--kestrel", choices=("too", "only"), help="a pretend Kestrel DROP too, or nothing but that")
     ap.add_argument("--tbeam", help="a pretend T-Beam Supreme too: its program, built for this computer (pretend_tbeam.py)")
+    ap.add_argument("--turn", choices=("too", "only"), help="on its side and back too, in every way, or nothing but that")
     ap.add_argument("--print", action="store_true")
     ap.add_argument("--firmware")
     ap.add_argument("--m4a")
@@ -733,6 +817,10 @@ def main():
         if a.tbeam:
             tbeam(d, a.tbeam)
         if a.kestrel == "only":
+            return
+        if a.turn:
+            turned(d)
+        if a.turn == "only":
             return
         time.sleep(5)
         sh("input keyevent 224")

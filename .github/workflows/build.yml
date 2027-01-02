@@ -306,8 +306,11 @@ jobs:
           repository: cheeseoverdose/tropo-deck
           ref: ${{ env.TBEAM }}
       - run: |
-          sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=20 update -qq
-          sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=20 install -y -qq gcc-multilib > /dev/null
+          # (it has been seen to hang for good: then once more, before the twenty minutes are up)
+          n=0
+          until sudo timeout -k 10 180 sh -c 'apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=20 update -qq && apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=20 install -y -qq gcc-multilib > /dev/null'; do
+            n=$((n + 1)); [ $n -lt 4 ] || exit 1; sleep 10
+          done
           git clone -q --depth 1 -b v5.5.7 --filter=blob:none --sparse https://github.com/espressif/esp-idf "$RUNNER_TEMP/idf"
           cd "$RUNNER_TEMP/idf"
           git sparse-checkout set components/bt/common/include components/bt/porting components/bt/host/nimble components/json
