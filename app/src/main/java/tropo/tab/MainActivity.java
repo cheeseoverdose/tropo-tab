@@ -65,6 +65,7 @@ public final class MainActivity extends Activity {
         super.onCreate(kept);
         grip = new Grip(this, super::dispatchTouchEvent);
         tilt = new Tilt(this, grip);
+        grip.say("Tropo Tab " + Tablet.version(this) + " begins");
         shown = new WeakReference<>(this);
         owner = Owner.has(this);
         Controls.turn(this);

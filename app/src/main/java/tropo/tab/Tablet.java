@@ -210,6 +210,15 @@ public final class Tablet {
         return new Intent(Intent.ACTION_VIEW, Uri.parse("https://claude.ai/new")).addCategory(Intent.CATEGORY_BROWSABLE).setPackage(web.getComponent().getPackageName());
     }
 
+    /** Which version of Tropo Tab this is */
+    static String version(Context c) {
+        try {
+            return c.getPackageManager().getPackageInfo(c.getPackageName(), 0).versionName;
+        } catch (PackageManager.NameNotFoundException e) {
+            return "";
+        }
+    }
+
     /** The browser part of Android that draws the page: its version ("138.0.7204.63"), or "" */
     static String webView(Context c) {
         PackageInfo p = null;
