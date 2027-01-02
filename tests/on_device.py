@@ -156,7 +156,7 @@ def works(d, radio):
     step("how gravity leans, out of the app: New Zealand's map and the world's")
     # What the page of LilyGO's radios says of the USB port, asked of Android itself: none of those, and nothing else but the pretend cable
     v = d.ask("/api/tab/boards")
-    assert {o["product"] for o in v["others"]} <= {"a DM-32UV programming cable"} and len(v["boards"]) == 4 and not any(b["cable"]["in"] for b in v["boards"]) and v["job"] is None, v
+    assert {o["product"] for o in v["others"]} <= {"a DM-32UV programming cable"} and len(v["boards"]) == 5 and not any(b["cable"]["in"] for b in v["boards"]) and v["job"] is None, v
     d.ask("/api/status", headers={"Cookie": "tab=nobody"}, code=403, raw=True)
 
     if radio:
