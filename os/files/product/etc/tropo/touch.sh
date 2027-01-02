@@ -65,7 +65,7 @@ while :; do
 			if [ $((s - last)) -lt 60 ]; then wait=$((wait * 2)); else wait=1; fi
 			[ $wait -gt 60 ] && wait=60
 			n=$((n + 1)) m=fault-$s-$n
-			setprop $SAYS.faults "$n, the last at $(date +%T)"
+			setprop $SAYS.faults "$n, the last at $(date +%T) (${line##*: })"	# (the driver's number for it, -5 mostly)
 			sleep $wait
 			again "fault $n" "$m" && skip=$m
 			now

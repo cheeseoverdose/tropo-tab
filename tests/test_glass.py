@@ -172,7 +172,7 @@ class Glass(unittest.TestCase):
         self.log(STOPPED)
         self.until(lambda: "(fault 2)" in self.says())
         self.assertEqual(self.times(), 2)
-        self.assertRegex(self.says(".faults"), r"^2, the last at \d\d:\d\d:\d\d$")
+        self.assertRegex(self.says(".faults"), r"^2, the last at \d\d:\d\d:\d\d \(-5\)$")
         self.assertRegex(self.once(), r"\(screen off\), try \d; 3 times$")
 
     def test_faults_without_end(self):
