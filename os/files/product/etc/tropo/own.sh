@@ -4,7 +4,15 @@
 TROPO=io.github.cheeseoverdose.tropotab
 LOG=/data/local/tmp/tropo-os.log
 
-[ "$(settings get global tropo_own)" = 0 ] && exit 0
+# The Recents button: nothing, while Tropo has the tablet. Android lets its list of apps past a screen that is held, once the
+# launcher has made it ready, a while after each start
+recents="--lineage system key_app_switch_action"
+if [ "$(settings get global tropo_own)" = 0 ]; then
+	settings delete $recents > /dev/null 2>&1
+	exit 0
+fi
+settings put $recents 0 > /dev/null 2>&1
+
 n=0
 while [ $n -lt 40 ]; do
 	case "$(cmd device_policy list-owners 2>&1)" in *"$TROPO"*) exit 0 ;; esac

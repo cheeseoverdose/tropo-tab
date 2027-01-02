@@ -119,8 +119,8 @@ On Windows: `python tropo-os-install.py --again`. By hand it is step 9 below, an
 
 ## Living with it
 
-- **Home** brings Tropo back from whatever it opened. **Back** goes back within it. The **power button** held has Restart and Power
-  off; so has More > Tablet.
+- **Home** brings Tropo back from whatever it opened. **Back** goes back within it. **Recents** does nothing. The **power button**
+  held has Restart and Power off; so has More > Tablet.
 - **If the screen stops answering**, press the power button twice. If that doesn't help, press Home four times, quickly: the tablet restarts. Should even that do nothing, hold Power and Volume Down for ten
   seconds. Unplug a radio's cable first. (The driver of the touch screen in LineageOS 24.0 of 8 December 2026 gives its chip up after a second fault. A Tropo OS put on since January 2027 starts the chip again itself, after each
   fault and each time the screen goes off: [touch.sh](files/product/etc/tropo/touch.sh). An older one needs [the newest over it](#a-newer-tropo-os-over-the-one-that-is-there) for that.)
