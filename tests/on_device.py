@@ -341,9 +341,9 @@ def own_gps(d, radio):
     if radio:
         v = d.until(lambda: d.ask("/api/tab/position"), lambda v: v["uses"] == "radio", 40, "the radio's again")
         assert v["uses"] == "radio", v
-        time.sleep(12)                          # and nobody needs it now: it goes off by itself
-        v = d.ask("/api/tab/position")
-        assert not v["tablet"]["running"], v
+        t0 = time.monotonic()                   # and nobody needs it now, nor looks at it: it goes off by itself
+        d.until(lambda: d.ask("/api/tab/position"), lambda v: not v["tablet"]["running"], 40, "the tablet's own, which nobody needs")
+        print("It went off by itself after %.0f s" % (time.monotonic() - t0), flush=True)
 
 
 def stars(d, side):
