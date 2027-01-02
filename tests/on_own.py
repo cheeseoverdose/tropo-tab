@@ -448,11 +448,15 @@ def tbeam(d, sim):
         # Its newest firmware, from GitHub onto the tablet. (From its next start on the pretend one has its flash laid out as that has it)
         boards = lambda: d.ask("/api/tab/boards")                                                                               # noqa: E731
         d.ask("/api/tab/boards", {"fetch": True})
-        d.until(boards, lambda b: not b["get"]["running"] and b["boards"][0]["here"], 300, "the firmware from GitHub")
-        sha = json.loads(o.mine("cat files/data/boards/here.json"))["T-BEAM-SUPREME"]["sha256"][:16]
-        table = adb("exec-out", "run-as %s dd if=files/data/boards/%s.bin bs=4096 skip=8 count=1 2>/dev/null" % (o.APP, sha), raw=True)
-        assert len(table) == 4096 and table[:2] == b"\xaa\x50", (len(table), table[:16])
-        word("layout %08x" % zlib.crc32(table))
+        b = d.until(boards, lambda b: not b["get"]["running"] and (b["boards"][0]["here"] or "busy" in (b["boards"][0]["error"] or "")), 300, "the firmware from GitHub")
+        here = b["boards"][0]["here"]
+        if here:
+            sha = json.loads(o.mine("cat files/data/boards/here.json"))["T-BEAM-SUPREME"]["sha256"][:16]
+            table = adb("exec-out", "run-as %s dd if=files/data/boards/%s.bin bs=4096 skip=8 count=1 2>/dev/null" % (o.APP, sha), raw=True)
+            assert len(table) == 4096 and table[:2] == b"\xaa\x50", (len(table), table[:16])
+            word("layout %08x" % zlib.crc32(table))
+        else:                                   # (it answers so many questions an hour from one address, and all of its own computers share a few)
+            step("GitHub is too busy to say what the newest firmware is: no update by Bluetooth this time")
         # Gone and back, each way that it goes
         view("off")
         s = there(False, 30)
@@ -468,26 +472,29 @@ def tbeam(d, sim):
         assert w["addr"] == v["addr"] and w["paired"] == "1", (w, v)
         step("its power gone: known in %.0f s; back: connected again in %.0f s" % (s, there(True, 90)))
         is_(10, paired="1", there="1")
-        # That firmware by Bluetooth: in the middle of it the two lose each other, and the rest goes with the screen off. Then it is away to start with it, and there again
-        b = d.until(boards, lambda b: b["radio"] and b["radio"]["air"] and b["radio"]["takes"], 30, "the T-Beam to take new firmware")
-        assert b["radio"]["firmware"] == "sim", b["radio"]
-        t = time.monotonic()
-        j = d.ask("/api/tab/boards", {"install": "T-BEAM-SUPREME"})["job"]
-        assert j["title"] == "Updating the T-Beam Supreme by Bluetooth", j
-        d.until(boards, lambda b: (b["job"]["progress"] or 0) > 0.3 or not b["job"]["running"], 600, "a third of it")
-        took = time.monotonic() - t
-        view("off")
-        there(False, 30)
-        view("on")
-        there(True, 60)
-        press("power")
-        j = d.until(boards, lambda b: not b["job"]["running"], 900, "the update by Bluetooth")["job"]
-        assert not j["error"] and j["result"]["runs"], j
-        b = d.until(boards, lambda b: (b["radio"] or {}).get("firmware") == j["result"]["version"], 60, "the T-Beam to run it")
-        n = [x for x in said if "restarting as" in x]
-        assert len(n) == 1 and "restarting as %s," % j["result"]["version"] in n[0], (n, j)
-        step("new firmware by Bluetooth: a third of it in %.0f s; all of it, with a break and the start, in %.0f s: %s" % (took, time.monotonic() - t, n[0].split("restarting ")[1]))
-        is_(30, paired="1", there="1")
+        if here:
+            # That firmware by Bluetooth: in the middle of it the two lose each other, and the rest goes with the screen off. Then it is away to start with it, and there again
+            b = d.until(boards, lambda b: b["radio"] and b["radio"]["air"] and b["radio"]["takes"], 30, "the T-Beam to take new firmware")
+            assert b["radio"]["firmware"] == "sim", b["radio"]
+            t = time.monotonic()
+            j = d.ask("/api/tab/boards", {"install": "T-BEAM-SUPREME"})["job"]
+            assert j["title"] == "Updating the T-Beam Supreme by Bluetooth", j
+            d.until(boards, lambda b: (b["job"]["progress"] or 0) > 0.3 or not b["job"]["running"], 600, "a third of it")
+            took = time.monotonic() - t
+            view("off")
+            there(False, 30)
+            view("on")
+            there(True, 60)
+            press("power")
+            j = d.until(boards, lambda b: not b["job"]["running"], 900, "the update by Bluetooth")["job"]
+            assert not j["error"] and j["result"]["runs"], j
+            b = d.until(boards, lambda b: (b["radio"] or {}).get("firmware") == j["result"]["version"], 60, "the T-Beam to run it")
+            n = [x for x in said if "restarting as" in x]
+            assert len(n) == 1 and "restarting as %s," % j["result"]["version"] in n[0], (n, j)
+            step("new firmware by Bluetooth: a third of it in %.0f s; all of it, with a break and the start, in %.0f s: %s" % (took, time.monotonic() - t, n[0].split("restarting ")[1]))
+            is_(30, paired="1", there="1")
+        else:
+            press("power")
         view("off")
         there(False, 30)
         time.sleep(20)
