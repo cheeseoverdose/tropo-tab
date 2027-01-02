@@ -70,7 +70,9 @@ public final class PanelService extends Service {
     private boolean warned;
     private long lit, dark, asleep;                 // when the screen came on and went off; how long the tablet had slept by then, since it was started
     private int fingers;                            // felt by then
-    private boolean dead;                           // ... and not one all the while the screen was on last
+    private int dead;                               // ... and not one all the while the screen was on last: so many times over
+    private boolean glass;                          // the system itself starts the chip of the touch screen again (Os.glass)
+    private String faults = "";                     // ... and what it told of its faults last
 
     static void start(Context c) {
         Intent i = new Intent(c, PanelService.class);
@@ -127,6 +129,7 @@ public final class PanelService extends Service {
     public void onCreate() {
         super.onCreate();
         on = true;
+        glass = Os.glass(this);
         address = pass = failed = null;
         doing = "Starting";
         busy = stay = lily = drop = air = false;
@@ -243,10 +246,10 @@ public final class PanelService extends Service {
     private void dark() {
         long now = SystemClock.elapsedRealtime(), most = Settings.System.getInt(getContentResolver(), Settings.System.SCREEN_OFF_TIMEOUT, 30000);
         // (by the power button, that is, and not by itself; and with the page in front)
-        dead = lit != 0 && now - lit > 3000 && now - lit < most - 1500 && Grip.felt == fingers && (visible || now - hid < 3000);
+        dead = lit != 0 && now - lit > 3000 && now - lit < most - 1500 && Grip.felt == fingers && (visible || now - hid < 3000) ? dead + 1 : 0;
         dark = now;
         asleep = asleep();
-        if (Usb.any(this) || busy) return;              // (a cable keeps it awake by itself)
+        if (glass || Usb.any(this) || busy) return;     // (there the system does it; or a cable keeps it awake by itself)
         napTo = now + NAP_MS;
         AlarmManager m = (AlarmManager) getSystemService(ALARM_SERVICE);
         if (m != null) m.setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, napTo,
@@ -259,8 +262,17 @@ public final class PanelService extends Service {
         fingers = Grip.felt;
         if (dark == 0) return;
         long off = lit - dark, slept = asleep() - asleep;
-        if (dead || off > 60000) Grip.say(this, "Screen on after " + off / 1000 + " s, asleep for " + slept / 1000 + " of them" + (dead ? ". No finger was felt before that" : ""));
-        if (dead && off < 60000 && slept < 300) MainActivity.deaf();
+        if (dead > 0 || off > 60000) Grip.say(this, "Screen on after " + off / 1000 + " s, asleep for " + slept / 1000 + " of them" + (dead > 0 ? ". No finger was felt before that" : ""));
+        if (dead > (glass ? 1 : 0) && off < 60000 && slept < 300) MainActivity.deaf();        // (there it has been started again just now: one more chance)
+        if (glass) new Thread(this::chip, "glass").start();
+    }
+
+    /** Written down where the chip of the touch screen had a fault since the last time, or doesn't start, or no finger had been felt */
+    private void chip() {
+        String[] is = Os.glassSays();
+        if (is[1].equals(faults) && dead == 0 && !is[0].contains("doesn't")) return;
+        faults = is[1];
+        Grip.say(this, "The touch screen's chip: " + is[0] + (is[1].isEmpty() ? "" : "; faults: " + is[1]));
     }
 
     private final Runnable now = this::settle;

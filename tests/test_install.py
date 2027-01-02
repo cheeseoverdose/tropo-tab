@@ -257,6 +257,25 @@ class Installer(unittest.TestCase):
         code, said = self.go([("tablet erased", None, "stop")])
         self.assertIn("Step 1 of 11", said)
 
+    def test_the_newest_over_the_one_that_is_there(self):
+        """--again: one file fetched, one sent, and not a word of erasing it"""
+        self.tablet(mode="off")
+        code, said = self.go([("What does the tablet say", None, "3"), ("Send it once more", self.sideloads, "1"), ("What does the tablet say", None, "1")], "--again") \
+            if self.later(0.5, self.sideloads) else None
+        self.assertEqual(code, 0, said[-2000:])
+        self.assertEqual(self.tablet()["did"], ["sideload tropo-os.zip", "sideload tropo-os.zip"])
+        self.assertEqual([n for n in os.listdir(self.at("here", "tropo-os")) if not n.startswith(".")], ["tropo-os.zip"])
+        self.assertIn("Nothing is erased", said)
+        self.assertNotIn("Step", said)
+        self.assertEqual(self.tablet()["asked"], ["stop tropo-bridge.service", "start tropo-bridge.service"])
+
+    def later(self, s, does):
+        """What they do on the tablet by themselves, a while after it began"""
+        t = threading.Timer(s, does)
+        t.start()
+        self.addCleanup(t.join)
+        return True
+
     def test_begun_further_on_the_files_come_first(self):
         """Never a tablet that is erased, or waits in Download Mode, and then a file that isn't here"""
         code, said = self.go(self.all_well()[1:], "--step", "3")

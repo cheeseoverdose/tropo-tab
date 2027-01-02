@@ -597,7 +597,8 @@ def install(name):
 
 def controls():
     name, h = _ZONE.get(_own["zone"], (_own["zone"], 0.0))
-    os_ = {"version": "1.16", "base": "24.0-20261208-UNOFFICIAL-gta2swifi"} if _given().get("os") else None
+    has = _given().get("os")            # (true, or "old": one that doesn't start the touch screen's chip again)
+    os_ = {"version": "1.16", "base": "24.0-20261208-UNOFFICIAL-gta2swifi", "glass": has != "old"} if has else None
     return dict(_own, now=int(time.time() * 1000), zone_name=name, zone_h=h, owner=owner(), os=os_)
 
 

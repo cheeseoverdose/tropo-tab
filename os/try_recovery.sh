@@ -128,6 +128,36 @@ flash
 inside /tmp/install/bin/backuptool.sh restore "$dev" ext4
 look "$was"
 
+echo "--- the touch screen's chip started again, by the tablet's own shell and programs, with a pretend kernel"
+G=$R/tmp/g D=$G/sys/bus/i2c/drivers/t380_fts8
+mkdir -p "$D" "$G/sys/bus/i2c/devices/3-0049" "$G/sys/power" "$G/dev" "$G/bin"
+echo t380-fts8 > "$G/sys/bus/i2c/devices/3-0049/name"
+touch "$D/bind" "$D/unbind" "$D/3-0049"
+mknod -m 666 "$G/dev/kmsg" c 1 11; mknod -m 666 "$R/dev/kmsg" c 1 11 2> /dev/null || true
+printf '#!/system/bin/sh\ncat "/tmp/g/$1" 2> /dev/null\n' > "$G/bin/getprop"
+printf '#!/system/bin/sh\necho "$2" > "/tmp/g/$1"\n' > "$G/bin/setprop"
+chmod 755 "$G/bin/"*
+cp "$W/ours/system/product/etc/tropo/touch.sh" "$G/touch.sh"
+(while [ -e "$D" ]; do
+	if [ -s "$D/unbind" ]; then : > "$D/unbind"; rm -f "$D/3-0049"; echo unbind >> "$G/did"; fi
+	if [ -s "$D/bind" ]; then : > "$D/bind"; touch "$D/3-0049"; echo bind >> "$G/did"; fi
+	sleep 0.01
+done) &
+chip() { inside /system/bin/env PATH=/tmp/g/bin:/system/bin ROOT=/tmp/g /system/bin/sh /tmp/g/touch.sh "$@"; }
+chip; cat "$G/debug.tropo.touch"; tr '\n' ' ' < "$G/did"; echo
+grep -q 'started again (screen off), try [0-9]*; 1 times' "$G/debug.tropo.touch"
+chip watch &
+sleep 2
+for n in 1 2; do
+	echo 't380_fts8 3-0049: touch IRQ stopped after controller/transfer error: -5' > /dev/kmsg
+	for i in $(seq 1 100); do grep -q "(fault $n)" "$G/debug.tropo.touch" && break; sleep 0.1; done
+	cat "$G/debug.tropo.touch" "$G/debug.tropo.touch.faults"
+	grep -q "(fault $n)" "$G/debug.tropo.touch"
+done
+[ -e "$D/3-0049" ]
+pkill -f '/tmp/g/touch.sh' || true; pkill -x dmesg || true
+rm -rf "$G"
+
 echo "--- and what it must refuse: another tablet's LineageOS, a package that came damaged, no Android at all"
 there; mount "$loop" "$W/seen"; sed -i 's/^ro.lineage.device=.*/ro.lineage.device=gta4lwifi/' "$S/build.prop"; umount "$W/seen"
 refuses "$ours"

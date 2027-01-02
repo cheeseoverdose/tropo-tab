@@ -6,6 +6,7 @@
 #   On a Raspberry Pi or another Linux computer:   sudo python3 tropo-os-install.py
 #   On Windows:                                    python tropo-os-install.py
 #   Only to see whether the tablet is the right one, with nothing changed on it: the same, with --check at the end
+#   On a tablet that has Tropo OS already, to put the newest over it, with nothing erased: the same, with --again at the end
 #
 # It keeps its files and where it was in a folder "tropo-os" beside you: started again, it goes on from there.
 
@@ -351,6 +352,30 @@ class Install:
         self.check()
         say("  Nothing has been changed on it.")
 
+    def again(self):
+        """--again: this Tropo OS over the one that the tablet has. Nothing is erased, and LineageOS stays as it is"""
+        f = self.wants["files"].get("tropo-os.zip")
+        if f:
+            fetch(f["url"], self.at("tropo-os.zip"), f["bytes"], f["sha256"])
+        elif not os.path.exists(self.at("tropo-os.zip")):
+            raise Stop("Tropo OS itself isn't here: take tropo-os-install.py from the release, or put tropo-os.zip in %s." % self.folder)
+        self.t.ready(look=True)
+        self.hush()
+        say("""
+This puts the newest Tropo OS over the one on the tablet. Nothing is erased: maps, messages and settings stay as they are.
+
+  1. Unplug everything from the tablet, a radio's cable first.
+  2. Switch the tablet off: hold Power, then "Power off".
+  3. Hold Power + Home + Volume Up until "LineageOS Recovery" shows, then let go.
+  4. Plug the tablet into this computer.
+
+In its menu, Volume Up and Down move and Power chooses, or touch it. Don't choose "Factory reset": that would erase it.""")
+        while self.tropo():
+            pass
+        say("""
+On the tablet: back to the first menu (the arrow at the top), then "Reboot system now". You can unplug it.
+This start takes a few minutes, and then Tropo is there as it was.""")
+
     def what(self):
         say("""
 This puts Tropo OS on a Samsung Galaxy Tab A 8.0 (2017), model SM-T380 with 16 GB. Before you go on:
@@ -666,6 +691,7 @@ Power + Home + Volume Up for the recovery, and send both packages again (this sc
 def main():
     ap = argparse.ArgumentParser(description="Puts Tropo OS on a Samsung Galaxy Tab A 8.0 (SM-T380), step by step")
     ap.add_argument("--check", action="store_true", help="only look whether the tablet is the right one: nothing is changed on it")
+    ap.add_argument("--again", action="store_true", help="the newest Tropo OS over the one that the tablet has: nothing is erased")
     ap.add_argument("--step", type=int, choices=range(1, 12), metavar="N", help="begin at this step")
     ap.add_argument("--folder", default=FOLDER, help="where its files are kept")
     a = ap.parse_args()
@@ -683,7 +709,7 @@ def main():
     for n in ends:
         signal.signal(n, leave)
     try:
-        i.look() if a.check else i.go()
+        i.look() if a.check else i.again() if a.again else i.go()
     except Stop as e:
         say()
         say(str(e))

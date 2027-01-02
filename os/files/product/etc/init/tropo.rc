@@ -9,3 +9,16 @@ service tropo_own /system/bin/sh /product/etc/tropo/own.sh
 
 on property:sys.boot_completed=1
     start tropo_own
+    start tropo_touch
+
+# The touch screen's chip started again each time the screen goes off, and after each fault: touch.sh says why. That does need
+# root, for this one script, and it has it by LineageOS's own rules for this build
+service tropo_touch /system/bin/sh /product/etc/tropo/touch.sh watch
+    user root
+    group root
+    seclabel u:r:su:s0
+    disabled
+    oneshot
+
+on property:debug.tracing.screen_state=1
+    exec_background u:r:su:s0 root root -- /system/bin/sh /product/etc/tropo/touch.sh

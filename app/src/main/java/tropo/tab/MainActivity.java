@@ -101,6 +101,7 @@ public final class MainActivity extends Activity {
         }, 240000);
         PanelService.start(this);
         came(getIntent());
+        if (kept == null && getIntent() != null && getIntent().hasCategory(Intent.CATEGORY_HOME)) home4();
         look.run();
         if (owner) new Thread(() -> Owner.take(getApplicationContext()), "owner").start();
     }
@@ -144,8 +145,9 @@ public final class MainActivity extends Activity {
 
     private static final int TIMES = 4, WAIT_S = 20;
     private TextView dead;
-    private int homes, homesFelt, left;
-    private long homesFrom;
+    private int left;
+    private static int homes, homesFelt;            // (every window's: the first of them can open another one, as the tablet's home screen)
+    private static long homesFrom;
 
     /** It seems so (PanelService): what to do is said over the page, for half a minute or until a finger is felt after all */
     static void deaf() {
@@ -166,7 +168,7 @@ public final class MainActivity extends Activity {
         box.setStroke(dp(2), Color.rgb(255, 167, 38));
         dead.setBackground(box);
         dead.setKeepScreenOn(true);
-        all.addView(dead, new FrameLayout.LayoutParams(Math.min(dp(520), all.getWidth() - dp(32)), -2, Gravity.CENTER));
+        all.addView(dead, new FrameLayout.LayoutParams(Math.min(dp(520), (all.getWidth() > 0 ? all.getWidth() : getResources().getDisplayMetrics().widthPixels) - dp(32)), -2, Gravity.CENTER));
         left = seconds;
         main.postDelayed(seconds > 0 ? count : untell, seconds > 0 ? 1000 : 30000);
     }

@@ -86,6 +86,18 @@ and Odin; the installer says where each comes in.
 It takes you through eleven steps, does the computer's part, and says what to press on the tablet. Until step 6 nothing on the tablet
 has changed. Stopped, it goes on from where it was when it is started again.
 
+### A newer Tropo OS over the one that is there
+
+The app updates itself. The few things of Tropo's in the tablet's system don't, and seldom need to (January 2027: the touch screen that stopped answering). The newest goes over them from the same computer, in ten
+minutes, and **nothing is erased**: fetch the newest `tropo-os-install.py` as above, into the same folder, and start it with `--again` at the end.
+
+```
+curl -fLO https://github.com/cheeseoverdose/tropo-tab/releases/latest/download/tropo-os-install.py
+sudo python3 tropo-os-install.py --again
+```
+
+On Windows: `python tropo-os-install.py --again`. By hand it is step 9 below, and then "Reboot system now". In the recovery's menu, leave "Factory reset" alone: that would erase the tablet.
+
 ### What it does, to do it by hand
 
 1. Fetches LineageOS and its recovery from [their own release](https://github.com/CitizenEldon/lineageos-sm-t380/releases/tag/24.0-20261208),
@@ -109,10 +121,12 @@ has changed. Stopped, it goes on from where it was when it is started again.
 
 - **Home** brings Tropo back from whatever it opened. **Back** goes back within it. The **power button** held has Restart and Power
   off; so has More > Tablet.
-- **If the screen stops answering**, press Home four times, quickly: the tablet restarts. Should even that do nothing, hold Power and Volume Down for ten seconds. Unplug a radio's cable first.
+- **If the screen stops answering**, press the power button twice. If that doesn't help, press Home four times, quickly: the tablet restarts. Should even that do nothing, hold Power and Volume Down for ten
+  seconds. Unplug a radio's cable first. (The driver of the touch screen in LineageOS 24.0 of 8 December 2026 gives its chip up after a second fault. A Tropo OS put on since January 2027 starts the chip again itself, after each
+  fault and each time the screen goes off: [touch.sh](files/product/etc/tropo/touch.sh). An older one needs [the newest over it](#a-newer-tropo-os-over-the-one-that-is-there) for that.)
 - **Files** saved are in Downloads. Plugged into a computer the tablet shows them there (its USB is set to file transfer).
 - **Android's own settings** are at the end of More > Tablet, for what has no page in Tropo: a hidden Wi-Fi, a hotspot, a limit to charging.
-- **Tropo's updates**: More > Tablet > Updates.
+- **Tropo's updates**: More > Tablet > Updates. They bring the app; what is in the tablet's system stays as it was put on.
 - **LineageOS's updates**: Android's settings > System > Updater. Tropo OS is made to stay when LineageOS is updated (tried on its
   files, not on a tablet). An update of LineageOS that is much newer than the one above can still break something: the app's updates
   matter more.
@@ -133,7 +147,7 @@ Everything on the tablet is erased again, and the Knox flag stays set.
 
 | | |
 |---|---|
-| [`files/`](files) | what goes into the system partition: what starts Tropo's having the tablet ([own.sh](files/product/etc/tropo/own.sh), which does what `adb shell dpm set-device-owner` does from a computer), what the helper may do, and what keeps it all over an update of LineageOS ([70-tropo.sh](files/addon.d/70-tropo.sh)) |
+| [`files/`](files) | what goes into the system partition: what starts Tropo's having the tablet ([own.sh](files/product/etc/tropo/own.sh), which does what `adb shell dpm set-device-owner` does from a computer), what starts the touch screen's chip again ([touch.sh](files/product/etc/tropo/touch.sh), the one thing here that runs as root), what the helper may do, and what keeps it all over an update of LineageOS ([70-tropo.sh](files/addon.d/70-tropo.sh)) |
 | [`helper/`](helper) | a small program of the system's: the first screen of a new tablet in place of Android's set-up wizard, and switching it off |
 | [`overlay/`](overlay) | the few of Android's own settings that only the system can change |
 | [`bootanimation.zip`](bootanimation.zip) | the start-up picture, which [picture.py](picture.py) draws |
@@ -166,5 +180,8 @@ Samsung's Android too.
   All eleven steps went through, the tablet started into Tropo by itself, got onto the Wi-Fi, showed its maps, and has the GPS of a
   DM-32UV over its programming cable.
 
-**Not yet**: the headset jack, a Kestrel, and the way back to Samsung's Android.
+- **The touch screen's chip started again** (January 2027): with a pretend kernel, by this tablet's own shell and programs; and on the emulator, with the touch screen that has there: Tropo stays as it was, and feels the
+  next finger. What it is for, a fault of the tablet's own chip, can't be made to happen.
+
+**Not yet**: the touch screen's chip started again on a real tablet, the headset jack, a Kestrel, and the way back to Samsung's Android.
 

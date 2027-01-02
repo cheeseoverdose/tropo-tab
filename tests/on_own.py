@@ -780,13 +780,68 @@ def turned(d, all_=True):
     assert not dead, dead
 
 
-def numb(d):
-    """A glass that feels nothing, as the real one did once its driver had given up: what to do is said after the power button, twice, with no finger in between; and Home four
-    times over starts the tablet again, unless a finger comes after all"""
+def glass(d):
+    """Tropo OS starts the touch screen's chip again, each time the screen goes off and after each fault that its driver tells of (os/files/product/etc/tropo/touch.sh). The emulator
+    has another touch screen, and its driver stands in for the SM-T380's here: Tropo stays as it was, and feels the next finger"""
+    root, again_ = "/data/local/tmp/glass", "ROOT=/data/local/tmp/glass sh /product/etc/tropo/touch.sh"
+    hand = Hand()
+    again(d)
+    g = o.Page("/")
+    d.until(lambda: g.run("typeof tropoTab + (typeof S === 'undefined' || !S)"), lambda c: c == "objectfalse", 60, "its page")
+    says = lambda n="": sh("getprop debug.tropo.touch" + n).strip()                                                                         # noqa: E731
+    lines = lambda: d.ask("/api/tab/touch")["lines"]                                                                                        # noqa: E731
+    assert (says(), sh("getprop init.svc.tropo_touch").strip()) == ("no such driver", "stopped"), (says(), sh("getprop init.svc.tropo_touch"))
+    sh("input keyevent 224; setprop debug.tropo.touch ''; sleep 2; input keyevent 26")
+    d.until(says, lambda s: s == "no such driver", 20, "the script, by Android's start-up program, as the screen goes off")
+    print("   " + sh("getprop debug.tracing.screen_state; dmesg | grep -a 'touch.sh' | tail -2", check=False).replace("\n", "\n   "), flush=True)
+    sh("input keyevent 224; sleep 2")
+    step("Android's start-up program starts the script as the screen goes off; this emulator's driver is another, and is left alone")
+
+    chip, driver = [sh("readlink -f /sys/class/input/%s/device/device%s" % (os.path.basename(hand.at), x)).strip() for x in ("", "/driver")]
+    chip = os.path.basename(chip)
+    sh("rm -rf {r}; mkdir -p {r}/sys/bus/i2c/drivers {r}/sys/bus/i2c/devices/{c} {r}/dev; ln -s {d} {r}/sys/bus/i2c/drivers/t380_fts8; ln -s /sys/power {r}/sys/power; ln -s /dev/kmsg {r}/dev/kmsg; "
+       "echo t380-fts8 > {r}/sys/bus/i2c/devices/{c}/name; ls -d {d}/{c} {d}/bind {d}/unbind".format(r=root, c=chip, d=driver))
+    g.run("go('s-sum'); window.still = 1")
+
+    def feels(what, said):
+        assert re.search(said, says()), says()
+        hand = Hand()                                           # (it may have another number now)
+        for to in ("s-more", "s-gps", "s-sum"):
+            high = re.search(r"type=statusBars frame=\[0,0\]\[\d+,(\d+)\] visible=true", sh("dumpsys window", check=False))
+            x, y, w = g.run("(r => [r.x + r.width / 2, r.y + r.height / 2, innerWidth])(document.querySelector('nav button[data-s=\"%s\"]').getBoundingClientRect())" % to)
+            hand.tap(x * 800 / w, y * 800 / w + (int(high[1]) if high else 0))
+            d.until(lambda: g.run("cur"), lambda c: c == to, 8, "%s: a finger on %s" % (what, to))
+        assert g.run("window.still") == 1, what + ": the page began anew"
+        step("%s: %s; Tropo is as it was, and feels the finger on %s" % (what, says(), hand.at))
+
+    sh(again_)
+    feels("the chip taken from its driver and given back", r"started again \(screen off\), try \d+; 1 times")
+    hand.down(400, 400)
+    sh(again_)
+    feels("with a finger on the glass meanwhile", "; 2 times")
+    sh(again_ + " watch > /dev/null 2>&1 & echo $!")
+    time.sleep(3)
+    for n in (1, 2):
+        sh("echo 't380_fts8 3-0049: touch IRQ stopped after controller/transfer error: -5' > /dev/kmsg")
+        t = time.monotonic()
+        d.until(says, lambda s: "(fault %d)" % n in s, 20, "the chip started again after a fault")
+        print("   after %.1f s" % (time.monotonic() - t), flush=True)
+        feels("after a fault", r"\(fault %d\)" % n)
+    sh("pkill -f 'touch.sh watch'; pkill -x dmesg", check=False)
+    n = len(lines())
+    sh("input keyevent 26; sleep 3; input keyevent 224")
+    print("   " + "\n   ".join(d.until(lambda: lines()[n:], lambda l: any("faults: 2, the last at" in x for x in l), 20, "the faults, written down")), flush=True)
+    d.shot("glass")
+    o.Page.let_go()
+
+
+def numb(d, os_=False):
+    """A glass that feels nothing, as the real one did once its driver had given up: what to do is said after the power button, twice, with no finger in between (where Tropo OS starts
+    the chip again by itself: the second time over); and Home four times over starts the tablet again, unless a finger comes after all"""
     lines = lambda: d.ask("/api/tab/touch")["lines"]                                                                                        # noqa: E731
     boot = lambda: sh("cat /proc/sys/kernel/random/boot_id").strip()                                                                        # noqa: E731
     was, n = boot(), len(lines())
-    sh("input keyevent 224; sleep 1; input tap 400 20; sleep 1; input keyevent 26; sleep 2; input keyevent 224; sleep 4; input keyevent 26; sleep 2; input keyevent 224")
+    sh("input keyevent 224; sleep 1; input tap 400 20; sleep 1; input keyevent 26; sleep 2; input keyevent 224" + "; sleep 4; input keyevent 26; sleep 2; input keyevent 224" * (2 if os_ else 1))
     said = d.until(lambda: lines()[n:], lambda l: any("Press Home four times" in x for x in l), 15, "what to do, on the screen")
     print("   " + "\n   ".join(said), flush=True)
     time.sleep(1)
@@ -1004,7 +1059,9 @@ def main():
             return
         if a.turn:
             turned(d, a.turn == "only")
-            numb(d)
+            if a.os:
+                glass(d)
+            numb(d, a.os)
         if a.turn == "only":
             return
         time.sleep(5)

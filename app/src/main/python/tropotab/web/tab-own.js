@@ -202,10 +202,9 @@
         for (const b of document.querySelectorAll(".brand b")) txt(b, has && os ? "Tropo OS" : "Tropo Tab");
         look(true);
       }
-      hid($("op-off"), !os); txt($("op-note"), (os ? "" : "To switch it off, hold the power button. ") + "If the screen ever stops answering, press Home four times, quickly: the tablet restarts.");
+      hid($("op-off"), !os); txt($("op-note"), (os ? "" : "To switch it off, hold the power button. ") + "If the screen ever stops answering, " + (os && os.glass ? "press the power button twice. If that doesn't help, " : "") + "press Home four times, quickly: the tablet restarts.");
       hid($("ob-os"), !os); if (os) { txt($("ob-ver"), os.version || "–"); txt($("ob-base"), os.base ? "LineageOS " + os.base.replace(/-UNOFFICIAL.*/, "") : "–"); }
-      txt($("ob-note"), has ? "" :
-        "The tablet restarts into Tropo OS.");
+      txt($("ob-note"), !has ? "The tablet restarts into Tropo OS." : os && !os.glass ? "A newer Tropo OS keeps the touch screen from stopping. It goes on from a computer and erases nothing: github.com/cheeseoverdose/tropo-tab, in the folder \"os\"." : "");
     },
   };
   const went = window.go;

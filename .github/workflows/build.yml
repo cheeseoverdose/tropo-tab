@@ -62,6 +62,7 @@ jobs:
         run: |
           sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=20 install -y -qq heimdall-flash libusb-1.0-0-dev > /dev/null
           python tests/test_install.py
+      - run: python tests/test_glass.py
       - run: python tests/test_weather.py
       - run: python tests/test_fields.py
       - run: python tests/test_fish.py
