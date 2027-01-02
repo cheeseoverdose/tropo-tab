@@ -391,6 +391,7 @@ jobs:
           case " $* " in *" --kestrel "*) pip install -q "bumble[android]==0.0.236" ;; esac
           case " $* " in *" --tbeam "*) sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=20 update -qq; sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=20 install -y -qq libc6-i386 > /dev/null; chmod +x sim/cable-ble-sim ;; esac
           case " $* " in *" --os "*) more=-writable-system ;; *) more= ;; esac
+          case " $* " in *" --turn "*) export KEYS=yes ;; esac
           tools/emulator.sh "$1" "$2" $more
           test=$3 apk=$4
           shift 4

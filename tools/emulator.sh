@@ -4,6 +4,7 @@
 #
 #   tools/emulator.sh 28 x86        Android 9, as Samsung's last for the tablet; 25 is its first (7.1), 30 x86 also runs the tablet's
 #                                   ARM code; 37 x86_64 is Tropo OS's (what more the emulator is told comes after these two)
+#   KEYS=yes tools/emulator.sh ...  Home, Back and Recents under its screen, as the tablet has them, and no bar of Android's on it
 set -eu
 api=$1 abi=$2
 shift 2
@@ -40,7 +41,7 @@ cat >> "$ANDROID_AVD_HOME/tab.avd/config.ini" <<-END
 	hw.audioInput=yes
 	hw.audioOutput=yes
 	hw.keyboard=yes
-	hw.mainKeys=no
+	hw.mainKeys=${KEYS:-no}
 	disk.dataPartition.size=4096M
 END
 # (Tropo OS has a start-up picture of its own: that is to be seen)
